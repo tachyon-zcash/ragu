@@ -237,13 +237,13 @@ fn test_internal_circuit_constraint_counts() {
     check_constraints!(Hashes1Circuit,              mul = 1785, lin = 3018);
     check_constraints!(Hashes2Circuit,              mul = 1873, lin = 2991);
     check_constraints!(CollapseCircuit,             mul = 1599, lin = 2560);
-    check_constraints!(ComputeVCircuit,             mul = 1672, lin = 2458);
-    check_constraints!(BindChallengesCircuit(0),    mul = 1986, lin = 3061);
-    check_constraints!(BindChallengesCircuit(1),    mul = 1991, lin = 3071);
-    check_constraints!(BindChallengesCircuit(2),    mul = 1991, lin = 3071);
-    check_constraints!(BindChallengesCircuit(3),    mul = 1999, lin = 3086);
-    check_constraints!(BindBetaCircuit,             mul = 1888, lin = 3125);
-    check_constraints!(BindEndoscalarCircuit,       mul = 792,  lin = 1529);
+    check_constraints!(ComputeVCircuit,             mul = 1676, lin = 2458);
+    check_constraints!(BindChallengesCircuit(0),    mul = 1991, lin = 3061);
+    check_constraints!(BindChallengesCircuit(1),    mul = 1996, lin = 3071);
+    check_constraints!(BindChallengesCircuit(2),    mul = 1996, lin = 3071);
+    check_constraints!(BindChallengesCircuit(3),    mul = 2003, lin = 3086);
+    check_constraints!(BindBetaCircuit,             mul = 1894, lin = 3125);
+    check_constraints!(BindEndoscalarCircuit,       mul = 797,  lin = 1529);
     // Every native endoscaling step but the last walks eight points and has
     // the same layout; the last walks the 67 inputs' remaining three.
     let last = native::NUM_ENDOSCALING_STEPS as u32 - 1;
@@ -913,7 +913,7 @@ fn test_native_registry_tag() {
         .unwrap();
 
     let expected = Fp::new(udon::fp_hex!(
-        "0x153dc047acbfac6062d0f3f2ce538451a6c1461dcf5f44b6cd29b252b8b735a0"
+        "0x324eb6ff7ac04aff6467952b5402951958913c3f87bf40eacb455c62cd7cb769"
     ));
 
     assert_eq!(

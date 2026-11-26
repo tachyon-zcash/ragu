@@ -204,7 +204,6 @@ where
         let read = |dr: &mut D, raw: &Element<'dr, D>| -> Result<Endoscalar<'dr, D>> {
             Ok(Endoscalar::extract(EndoscalarChallenge::from_element(
                 dr,
-                &mut (),
                 raw.clone(),
             )?))
         };
