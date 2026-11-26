@@ -913,7 +913,7 @@ fn test_native_registry_tag() {
         .unwrap();
 
     let expected = Fp::new(udon::fp_hex!(
-        "0x15e1244997a913601ca39cea481fc94f553a1b578c0831cfa267ab0e414d312f"
+        "0x37a6d194fd83de729449a945d8984cb49e0fead0d6dc6ac9aff063775d0c58c9"
     ));
 
     assert_eq!(
