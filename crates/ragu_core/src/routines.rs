@@ -31,6 +31,14 @@ use crate::{
 /// [`execute`](Routine::execute) method. Drivers can leverage predictions to
 /// execute routines in parallel for witness generation or skip constraint
 /// emission when the emitted constraints are memoized.
+///
+/// The input and the output are [fungible] gadgets: a driver that memoizes a
+/// routine rebuilds the output from its wires alone. Where either holds a
+/// [`WireStream`], it holds one, and the rule on
+/// [`predict`](Routine::predict) applies to the output.
+///
+/// [fungible]: crate::gadgets#fungibility
+/// [`WireStream`]: crate::gadgets::WireStream
 pub trait Routine<F: Field>: Clone + Send {
     /// The kind of a gadget that this routine expects as input
     type Input: GadgetKind<F>;
@@ -60,6 +68,15 @@ pub trait Routine<F: Field>: Clone + Send {
     ///
     /// The returned auxiliary data must be forwarded to
     /// [`execute`](Routine::execute) if the driver proceeds with execution.
+    ///
+    /// A predicted output must hold as many wires as the output that
+    /// [`execute`](Routine::execute) gives for the same input: a driver that
+    /// takes the prediction continues from it in place of that output. An
+    /// output kind with a fixed number of wires, such as an array, holds
+    /// this by its type. One that holds a [`WireStream`] does not: the
+    /// routine must give a stream of the same length from both.
+    ///
+    /// [`WireStream`]: crate::gadgets::WireStream
     ///
     /// # Errors
     ///
