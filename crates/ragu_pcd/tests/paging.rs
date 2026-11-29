@@ -356,14 +356,14 @@ const CUTS: [(usize, &[(&str, &str)]); 3] = [
     (
         4,
         &[
-            ("decompression.native", "82a5bbd4d2d6b883"),
+            ("decompression.native", "3b0d0eb4a3358da5"),
             ("decompression.nested", "c30b7615686cd230"),
         ],
     ),
     (
         9,
         &[
-            ("decompression.native", "a87c4003ea8bd1ea"),
+            ("decompression.native", "9a7f8a47c5851367"),
             ("decompression.nested", "96b5b71c28a3d02d"),
         ],
     ),

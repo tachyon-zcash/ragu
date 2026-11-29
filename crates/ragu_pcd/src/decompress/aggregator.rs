@@ -172,7 +172,7 @@ impl<const HEADER_SIZE: usize> Aggregator<HEADER_SIZE> {
     /// (`decompression_census`, with the crate's `test-utils` feature).
     pub const NATIVE_PAGES: PageCount =
         PageCount::new(if Self::HEADER_SIZE <= PACKED_HEADER_SIZE {
-            58
+            57
         } else {
             68
         })

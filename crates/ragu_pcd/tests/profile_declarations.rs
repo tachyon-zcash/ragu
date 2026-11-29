@@ -731,10 +731,10 @@ fn aggregator_declares_the_decompression() {
         };
     assert_eq!(
         shape,
-        expected(native::num_fixed_rx::<Aggregator<4>>(), 58, 36, pages)
+        expected(native::num_fixed_rx::<Aggregator<4>>(), 57, 36, pages)
     );
     assert_eq!(shape, Shape::of::<Aggregator<19>>());
-    assert_eq!((shape.native_steps, shape.nested_steps), (35, 36));
+    assert_eq!((shape.native_steps, shape.nested_steps), (35, 35));
     assert_eq!(
         Shape::of::<Aggregator<195>>(),
         expected(
@@ -757,7 +757,7 @@ fn aggregator_declares_the_decompression() {
         .into_iter()
         .filter(|id| !id.is_mask())
         .count();
-    assert_eq!((native_circuits, nested_circuits), (99, 75));
+    assert_eq!((native_circuits, nested_circuits), (98, 74));
     assert!(shape.polynomials() > Shape::of::<Standard>().polynomials());
     std::println!(
         "aggregator at header size 4: {shape:?}, {} polynomials",

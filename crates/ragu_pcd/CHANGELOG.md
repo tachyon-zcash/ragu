@@ -126,8 +126,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- For headers up to 19 fields, cut Aggregator decompression into 58 native
-  and 36 nested pages using the existing carry capacities and stages.
+- For headers up to 19 fields, cut Aggregator decompression into 57 native
+  and 36 nested pages using the existing carry capacities and stages. The
+  smaller proof shape also removes one nested Fuse walk step. Both proof
+  schemas move to version 13.
 
 - Pack the native walk's `WalkStage` and check the Standard walk's input
   points in `bind_endoscalar`. Standard fits nine native endoscalings per

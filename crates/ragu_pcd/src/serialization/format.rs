@@ -75,8 +75,8 @@ impl PayloadKind {
         }
     }
 }
-const PROOF_SCHEMA_VERSION: u16 = 12;
-const COMPRESSED_SCHEMA_VERSION: u16 = 12;
+const PROOF_SCHEMA_VERSION: u16 = 13;
+const COMPRESSED_SCHEMA_VERSION: u16 = 13;
 // Matches the verification semantics identified by RAGU_TAG and IPA_TAG.
 // Held at 1 until the first release: nothing is deployed, so a change to
 // the semantics before then, such as the lifted challenges and the run
@@ -343,9 +343,9 @@ mod tests {
 
     // Pin the standard proof layout under the current schema.
     #[test]
-    fn schema_v12_pins_protocol_and_shape() {
-        assert_eq!(PROOF_SCHEMA_VERSION, 12);
-        assert_eq!(COMPRESSED_SCHEMA_VERSION, 12);
+    fn schema_v13_pins_protocol_and_shape() {
+        assert_eq!(PROOF_SCHEMA_VERSION, 13);
+        assert_eq!(COMPRESSED_SCHEMA_VERSION, 13);
         assert_eq!(crate::RAGU_TAG, b"ragu-pcd-v1");
         assert_eq!(crate::ipa::IPA_TAG, b"ragu-ipa-v1");
         assert_eq!(ragu_primitives::ENDOSCALAR_BITS, 143);
@@ -421,7 +421,7 @@ mod tests {
                 ));
             }
             bytes[8..10].copy_from_slice(&ENVELOPE_VERSION.to_le_bytes());
-            for version in [4u16, 5, 6, 7, 8, 9, 10, 11, 13] {
+            for version in [4u16, 5, 6, 7, 8, 9, 10, 11, 12, 14] {
                 bytes[12..14].copy_from_slice(&version.to_le_bytes());
                 assert!(matches!(
                     open(&bytes, kind, Some(TestRank::RANK)),
