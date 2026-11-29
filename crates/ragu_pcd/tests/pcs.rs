@@ -39,7 +39,7 @@ type Evaluation<'a> = (String, &'a Poly, Commitment);
 fn expected_rx_order() -> Vec<RxIndex> {
     use RxIndex::*;
 
-    (0..nested::NumSteps::<crate::profile::Standard>::len())
+    (0..nested::NumStepCircuits::<crate::profile::Standard>::len())
         .map(|step| EndoscalingStep(step.try_into().unwrap()))
         .chain([
             Collapse,
@@ -62,7 +62,7 @@ fn expected_rx_order() -> Vec<RxIndex> {
 fn expected_circuit_order() -> Vec<InternalCircuitIndex> {
     use InternalCircuitIndex::*;
 
-    (0..nested::NumSteps::<crate::profile::Standard>::len())
+    (0..nested::NumStepCircuits::<crate::profile::Standard>::len())
         .map(|step| EndoscalingStep(step.try_into().unwrap()))
         .chain([
             Collapse,

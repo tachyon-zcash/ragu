@@ -332,7 +332,7 @@ parent to bind in the same way.
 ## Nested Claims {#nested-claims}
 
 The nested list has the same shape: for each child, the raw claim and one
-circuit claim for each of the $9$ nested circuits, and then one mask claim
+circuit claim for each of the $8$ nested circuits, and then one mask claim
 for each of the $14$ nested masks.
 
 Here the challenges are $y_q$ and $z_q$ and the registry is $m_q$. We abbreviate
@@ -343,17 +343,17 @@ $$r_q^{(i)}[\text{all}] = \sum_{S} r_q^{(i)}[S] \quad \text{over all twelve nest
 | Position $k$ | Kind | Registry Index | $a$ Side | Target |
 |---|---|---|---|---|
 | $i$ | raw | | $A_q^{(i)}$, with $b$ side $B_q^{(i)}$ | $c_q^{(i)}$ |
-| $2 + 2s + i$, $s < 8$ | circuit | $s$ | $r_q^{(i)}[\texttt{EndoscalingStep}(s)] + r_q^{(i)}[\texttt{EndoscalarStage}] + r_q^{(i)}[\texttt{PointsStage}]$ | $1$ |
-| $18 + i$ | circuit | 8 | $r_q^{(i)}[\texttt{Collapse}] + r_q^{(i)}[\text{all}]$ | $k^{(i)}_{q}(y_q)$ |
-| 20, 21 | mask | 9, 10 | $z_q \, r_q^{(0)}[S] + r_q^{(1)}[S]$ for `EndoscalarStage`, `PointsStage` | $0$ |
-| 22 | mask | 11 | $\text{Horner}_{z_q}$ of `EndoscalingStep(0..=7)` | $0$ |
-| $23, \dots, 32$ | mask | $12, \dots, 21$ | $z_q \, r_q^{(0)}[S] + r_q^{(1)}[S]$ for the nine bridge stages in registry order, then `ChallengeStage` | $0$ |
-| 33 | mask | 22 | $z_q \, r_q^{(0)}[\texttt{Collapse}] + r_q^{(1)}[\texttt{Collapse}] | $0$ |
-| $34, \dots, 87$ | padding | | $0$ | $0$ |
+| $2 + 2s + i$, $s < 7$ | circuit | $s$ | $r_q^{(i)}[\texttt{EndoscalingStep}(s)] + r_q^{(i)}[\texttt{EndoscalarStage}] + r_q^{(i)}[\texttt{PointsStage}]$ | $1$ |
+| $16 + i$ | circuit | 7 | $r_q^{(i)}[\texttt{Collapse}] + r_q^{(i)}[\text{all}]$ | $k^{(i)}_{q}(y_q)$ |
+| 18, 19 | mask | 8, 9 | $z_q \, r_q^{(0)}[S] + r_q^{(1)}[S]$ for `EndoscalarStage`, `PointsStage` | $0$ |
+| 20 | mask | 10 | $\text{Horner}_{z_q}$ of `EndoscalingStep(0..=6)` | $0$ |
+| $21, \dots, 30$ | mask | $11, \dots, 20$ | $z_q \, r_q^{(0)}[S] + r_q^{(1)}[S]$ for the nine bridge stages in registry order, then `ChallengeStage` | $0$ |
+| 31 | mask | 21 | $z_q \, r_q^{(0)}[\texttt{Collapse}] + r_q^{(1)}[\texttt{Collapse}] | $0$ |
+| $32, \dots, 87$ | padding | | $0$ | $0$ |
 
 As on the native side, a Horner list takes the left and then the right instance
-of each named polynomial. Row $22$ is the final mask of the endoscaling steps,
-and row $33$ is the final mask of `Collapse`. Rows $34$ to $87$
+of each named polynomial. Row $20$ is the final mask of the endoscaling steps,
+and row $31$ is the final mask of `Collapse`. Rows $32$ to $87$
 pad the list to $11 \cdot 8 = 88$ claims.
 
 ### Nested Targets {#nested-targets}
@@ -374,8 +374,8 @@ which is claimed once for each child: the first cell is the claim of child $0$
 and the second that of child $1$, as the two cells marked raw are the raw
 claims of child $0$ and of child $1$. The step circuit and each mask
 polynomial appear once. The circuits are the indices $0$ to $9$ of the native
-grid and $0$ to $8$ of the nested grid. The masks are the
-indices $10$ to $25$ and $9$ to $22$. A cell marked $\star$ holds the
+grid and $0$ to $7$ of the nested grid. The masks are the
+indices $10$ to $25$ and $8$ to $21$. A cell marked $\star$ holds the
 randomizer claim, the cell marked half holds the half-claim, and a cell marked
 pad holds the zero claim.
 
@@ -405,9 +405,9 @@ The nested grid has $12$ groups of $9$.
 |:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
 | $g = 0$ | raw | raw | $0$ | $0$ | $1$ | $1$ | $2$ | $2$ | $\star$ |
 | $g = 1$ | $3$ | $3$ | $4$ | $4$ | $5$ | $5$ | $6$ | $6$ | $\star$ |
-| $g = 2$ | $7$ | $7$ | $8$ | $8$ | $9$ | $10$ | $11$ | $12$ | $\star$ |
-| $g = 3$ | $13$ | $14$ | $15$ | $16$ | $17$ | $18$ | $19$ | $20$ | $\star$ |
-| $g = 4$ | $21$ | $22$ | pad | pad | pad | pad | pad | pad | $\star$ |
+| $g = 2$ | $7$ | $7$ | $8$ | $9$ | $10$ | $11$ | $12$ | $13$ | $\star$ |
+| $g = 3$ | $14$ | $15$ | $16$ | $17$ | $18$ | $19$ | $20$ | $21$ | $\star$ |
+| $g = 4$ | pad | pad | pad | pad | pad | pad | pad | pad | $\star$ |
 | $g = 5$ | pad | pad | pad | pad | pad | pad | pad | pad | $\star$ |
 | $g = 6$ | pad | pad | pad | pad | pad | pad | pad | pad | $\star$ |
 | $g = 7$ | pad | pad | pad | pad | pad | pad | pad | pad | $\star$ |

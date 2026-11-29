@@ -382,15 +382,13 @@ fn expected(name: &str, point: &str) -> Census {
         ("compute_v", _) => (632, 11172, 40, 3, 0, 3, 1014, 1, 1013),
         ("bind_challenges_0", "bootstrap") => (632, 13446, 40, 2, 0, 2, 1521, 3, 1518),
         ("bind_challenges_0", "leaves" | "nodes") => (632, 13446, 40, 2, 0, 2, 1519, 1, 1518),
-        ("bind_endoscalar", "bootstrap") => (556, 14357, 40, 247, 0, 247, 271, 1, 270),
-        ("bind_endoscalar", "leaves") => (556, 14357, 40, 247, 0, 247, 272, 1, 271),
-        ("bind_endoscalar", "nodes") => (556, 14357, 40, 247, 0, 247, 268, 1, 267),
+        ("bind_endoscalar", "bootstrap" | "leaves") => (548, 9521, 40, 247, 0, 247, 272, 1, 271),
+        ("bind_endoscalar", "nodes") => (548, 9521, 40, 247, 0, 247, 270, 1, 269),
         (step, _) if step.starts_with("native_endoscaling_step_") => {
-            (556, 22253, 1, 2, 0, 2, 0, 0, 0)
+            (548, 22245, 1, 2, 0, 2, 0, 0, 0)
         }
-        ("endoscaling_step_7", _) => (596, 10267, 0, 2, 0, 2, 0, 0, 0),
-        ("nested_collapse", "bootstrap") => (1484, 7160, 37, 48, 0, 48, 13, 1, 12),
-        ("nested_collapse", "leaves" | "nodes") => (1484, 7160, 37, 49, 0, 49, 11, 0, 11),
+        ("nested_collapse", "bootstrap") => (1476, 16698, 37, 50, 0, 50, 13, 1, 12),
+        ("nested_collapse", "leaves" | "nodes") => (1476, 16698, 37, 51, 0, 51, 11, 0, 11),
         (step, _) if step.starts_with("endoscaling_step_") => (596, 22292, 0, 2, 0, 2, 0, 0, 0),
         other => panic!("no census pinned for {other:?}"),
     };

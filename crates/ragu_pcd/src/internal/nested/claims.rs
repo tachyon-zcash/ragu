@@ -240,7 +240,7 @@ where
             // The final mask of the steps' last stage, over the steps: a
             // paged step is under its pages' mask instead.
             PointsFinalStaged => {
-                let num_steps = super::NumSteps::<P>::len();
+                let num_steps = super::NumStepCircuits::<P>::len();
                 let final_rxs = (0..num_steps as u32)
                     .filter(|&step| paged(EndoscalingStep(step)).is_none())
                     .flat_map(|step| source.rx(Rx(RxIndex::EndoscalingStep(step))));
@@ -310,7 +310,7 @@ pub fn ky_values<P: Profile, S: KySource>(source: &S) -> impl Iterator<Item = S:
 /// - One copy of the per-proof ones per extension circuit of profile `P`,
 ///   except the binding and online helper circuits, which use their targets
 pub fn ky_prefix<P: Profile, S: KySource>(source: &S) -> impl Iterator<Item = S::Ky> {
-    let num_steps = super::NumSteps::<P>::len();
+    let num_steps = super::NumStepCircuits::<P>::len();
 
     source
         .raw_c()

@@ -123,7 +123,7 @@ codec! {
     bridge_ab_rx => serialization::DefaultEncoding,
 
     // Nested endoscaling data (ScalarField, NestedCurve commitment)
-    nested_endoscaling_step_rxs => serialization::FixedSequence<serialization::DefaultEncoding, nested::NumSteps<C::Profile>>,
+    nested_endoscaling_step_rxs => serialization::FixedSequence<serialization::DefaultEncoding, nested::NumStepCircuits<C::Profile>>,
     nested_extension_circuit_rxs => serialization::FixedSequence<serialization::DefaultEncoding, nested::NumExtensionCircuits<C::Profile>>,
     nested_extension_stage_rxs => serialization::FixedSequence<serialization::DefaultEncoding, nested::NumExtensionStages<C::Profile>>,
     nested_endoscalar_rx => serialization::DefaultEncoding,
@@ -153,7 +153,7 @@ codec! {
     nested_collapse_rx => serialization::DefaultEncoding,
 
     // Nested endoscaling commitment caches
-    nested_endoscaling_step_commitments => serialization::FixedSequence<CachedPoint, nested::NumSteps<C::Profile>>,
+    nested_endoscaling_step_commitments => serialization::FixedSequence<CachedPoint, nested::NumStepCircuits<C::Profile>>,
     nested_extension_circuit_commitments => serialization::FixedSequence<CachedPoint, nested::NumExtensionCircuits<C::Profile>>,
     nested_extension_stage_commitments => serialization::FixedSequence<CachedPoint, nested::NumExtensionStages<C::Profile>>,
     nested_endoscalar_commitment => CachedPoint,

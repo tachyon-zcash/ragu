@@ -104,6 +104,18 @@ pub(crate) const NUM_ENDOSCALING_STEPS: usize =
 /// [`NUM_ENDOSCALING_STEPS`].
 pub type NumSteps<P> = endoscalar::NumStepsLen<NumPoints<P>, Endoscalings<P>>;
 
+/// Standalone nested walk circuits in Standard. Collapse checks the last step.
+pub const NUM_ENDOSCALING_STEP_CIRCUITS: usize = NUM_ENDOSCALING_STEPS - 1;
+
+/// Length of a profile's standalone nested walk trace list.
+pub struct NumStepCircuits<P: Profile>(PhantomData<P>);
+
+impl<P: Profile> Len for NumStepCircuits<P> {
+    fn len() -> usize {
+        NumSteps::<P>::len() - usize::from(P::NESTED_TAIL_IN_COLLAPSE)
+    }
+}
+
 /// Length type for the circuits of the profile's nested extension.
 pub struct NumExtensionCircuits<P: Profile>(PhantomData<P>);
 
@@ -190,7 +202,7 @@ pub const FOLD_GROUP_SIZE: usize = 9;
 /// claim across both.
 pub fn num_claims<P: Profile>() -> usize {
     let extension = crate::profile::extension_lengths::<P>(true);
-    let circuits = NUM_INSTANCE_CIRCUITS + NumSteps::<P>::len() + extension.circuits;
+    let circuits = NUM_INSTANCE_CIRCUITS + NumStepCircuits::<P>::len() + extension.circuits;
     let masks = NUM_FIXED_MASKS + extension.masks;
     2 + 2 * circuits + masks
 }
@@ -356,7 +368,7 @@ pub enum InternalCircuitIndex {
 impl InternalCircuitIndex {
     /// The number of internal circuits registered by [`register_all`],
     /// equal to the number of entries in [`InternalCircuitIndex::ALL`].
-    pub const NUM: usize = NUM_ENDOSCALING_STEPS + NUM_FIXED_INTERNAL;
+    pub const NUM: usize = NUM_ENDOSCALING_STEP_CIRCUITS + NUM_FIXED_INTERNAL;
 
     /// All variants in canonical iteration order.
     ///
@@ -375,7 +387,7 @@ impl InternalCircuitIndex {
         let mut c = 0;
         {
             let mut step = 0;
-            while step < NUM_ENDOSCALING_STEPS {
+            while step < NUM_ENDOSCALING_STEP_CIRCUITS {
                 push(&mut slots, &mut c, Self::EndoscalingStep(step as u32));
                 step += 1;
             }
@@ -402,7 +414,7 @@ impl InternalCircuitIndex {
     /// The number of internal circuits registered by [`register_all`] in
     /// profile `P`, equal to the length of [`all`](Self::all).
     pub fn num<P: Profile>() -> usize {
-        NumSteps::<P>::len()
+        NumStepCircuits::<P>::len()
             + NUM_FIXED_INTERNAL
             + crate::profile::nested_extension::<P>().internal()
     }
@@ -413,7 +425,7 @@ impl InternalCircuitIndex {
     /// masks last.
     /// The index tests compare this order with [`Self::circuit_index`].
     pub fn all<P: Profile>() -> Vec<Self> {
-        let num_steps = NumSteps::<P>::len();
+        let num_steps = NumStepCircuits::<P>::len();
         let extension = crate::profile::nested_extension::<P>();
         let mut all = Vec::with_capacity(Self::num::<P>());
         for &id in &Self::ALL {
@@ -440,7 +452,7 @@ impl InternalCircuitIndex {
     /// order: internal circuits first, then internal masks.
     pub fn circuit_index<P: Profile>(self) -> CircuitIndex {
         use InternalCircuitIndex::*;
-        let steps = NumSteps::<P>::len();
+        let steps = NumStepCircuits::<P>::len();
         let extension = crate::profile::extension_lengths::<P>(true);
         let mask = steps + NUM_INSTANCE_CIRCUITS + extension.circuits;
         let pos = match self {
@@ -548,7 +560,7 @@ pub enum RxIndex {
 impl RxIndex {
     /// The number of rx components in the nested field,
     /// equal to the number of entries in [`RxIndex::ALL`].
-    pub const NUM: usize = NUM_ENDOSCALING_STEPS + NUM_FIXED_RX;
+    pub const NUM: usize = NUM_ENDOSCALING_STEP_CIRCUITS + NUM_FIXED_RX;
 
     /// The rx polynomials of the instance circuits, in
     /// [`InternalCircuitIndex::INSTANCE`] order.
@@ -603,7 +615,7 @@ impl RxIndex {
         let mut c = 0;
         {
             let mut step = 0;
-            while step < NUM_ENDOSCALING_STEPS {
+            while step < NUM_ENDOSCALING_STEP_CIRCUITS {
                 push(&mut slots, &mut c, Self::EndoscalingStep(step as u32));
                 step += 1;
             }
@@ -636,7 +648,7 @@ impl RxIndex {
     /// then the profile's extension circuits' and stages' polynomials.
     /// The index tests compare this order with [`Self::position`].
     pub fn all<P: Profile>() -> Vec<Self> {
-        let num_steps = NumSteps::<P>::len();
+        let num_steps = NumStepCircuits::<P>::len();
         let extension = crate::profile::nested_extension::<P>();
         let mut all = Vec::with_capacity(Self::num::<P>());
         for &id in &Self::ALL {
@@ -657,7 +669,7 @@ impl RxIndex {
     /// The position of `self` in [`all`](Self::all), for profile `P`.
     pub fn position<P: Profile>(self) -> usize {
         use RxIndex::*;
-        let steps = NumSteps::<P>::len();
+        let steps = NumStepCircuits::<P>::len();
         match self {
             EndoscalingStep(i) => super::checked_index(i, steps),
             Collapse => steps,

@@ -224,7 +224,7 @@ impl Circuit {
             (
                 vec![Self::NestedCollapse],
                 Self::NestedEndoscalingStep,
-                nested::NumSteps::<P>::len(),
+                nested::NumStepCircuits::<P>::len(),
             )
         } else {
             (
@@ -1411,7 +1411,7 @@ pub fn native_walk_census<C: super::ProfiledCycle, R: Rank>() -> Result<Vec<Sizi
 #[cfg(feature = "test-utils")]
 pub fn nested_walk_census<C: super::ProfiledCycle, R: Rank>() -> Result<Vec<Sizing>> {
     let count = C::Profile::PAGE_COUNTS.nested_endoscaling_step;
-    (0..nested::NumSteps::<C::Profile>::len())
+    (0..nested::NumStepCircuits::<C::Profile>::len())
         .map(|step| {
             sized(
                 "nested.endoscaling_step",

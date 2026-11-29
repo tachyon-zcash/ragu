@@ -215,11 +215,12 @@ the final step.
 | Circuit | Index | Last Stage | Loaded |
 |---|---|---|---|
 | `EndoscalingStep(s)` | $s$ | `PointsStage` | `EndoscalarStage`, `PointsStage` |
-| `Collapse` | 8 | `ChallengeStage` | all twelve stages |
+| `Collapse` | 7 | `ChallengeStage` | all twelve stages |
 
 Every nested stage is loaded unenforced. `Collapse` re-emits the two contracts
 that the nested walk depends on, in its items 1 and 2, and binds the walk's
-inputs to the bridge stages in its item 3. `Collapse` also computes the nested
+inputs to the bridge stages in its item 3. Standard checks the final walk
+step in `Collapse` on the same challenge stage chain. `Collapse` also computes the nested
 fold's $v$.
 
 ### `EndoscalingStep(s)` {#nested-endoscaling-step}
@@ -291,7 +292,7 @@ The same circuit checks the nested batched opening and provides the slot
 4. The lift of the `EndoscalarStage` endoscalar, computed in circuit, equals the
    challenge stage's $\beta_q$.
 5. $v_q$ is computed by the [batch formula](batch.md#batch-structure) over the
-   $85$ nested openings and the $59$ evaluations of the `BridgeEval` stage.
+   $82$ nested openings and the $57$ evaluations of the `BridgeEval` stage.
 
 Item 4 binds the endoscalar that the nested walk used to $\text{pre\_beta}$: a
 parent's native `collapse` binds the challenge stage's $\beta_q$, and a lift

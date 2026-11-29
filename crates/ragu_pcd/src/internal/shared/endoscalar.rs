@@ -38,8 +38,8 @@ use ragu_core::{
     maybe::Maybe,
 };
 use ragu_primitives::{
-    ENDOSCALAR_BITS, ENDOSCALAR_DIGITS, ENDOSCALAR_PRODUCTS, GadgetExt, NonzeroBank,
-    PackedEndoscalar, Point, Uendo,
+    ENDOSCALAR_BITS, ENDOSCALAR_DIGITS, ENDOSCALAR_PRODUCTS, GadgetExt, HoistedEndoscalar,
+    NonzeroBank, PackedEndoscalar, Point, Uendo,
     consistent::Consistent,
     vec::{FixedVec, Len},
 };
@@ -317,6 +317,45 @@ impl<C: Affine, R: Rank, N: Len, E: Len, G> EndoscalingStep<C, R, N, E, G> {
     fn input_range(&self) -> core::ops::Range<usize> {
         input_range(E::len(), self.step, InputsLen::<N>::len())
     }
+
+    /// Enforce this step over an already loaded walk.
+    pub(crate) fn enforce<'dr, D: Driver<'dr, F = C::Base>>(
+        &self,
+        dr: &mut D,
+        endoscalar: &HoistedEndoscalar<'dr, D>,
+        points: &Points<'dr, D, C, N, E>,
+    ) -> Result<()> {
+        // acc = initial or previous interstitial, depending on step index
+        let initial = self
+            .step
+            .checked_sub(1)
+            .map(|i| &points.interstitials[i])
+            .unwrap_or(&points.initial)
+            .clone();
+
+        let input_range = self.input_range();
+
+        // Horner's rule: scale and add each input. With only the initial
+        // point, the empty loop leaves it to be constrained to the output.
+        //
+        // TODO(#503): every scaling is the same block of gates, repeated
+        // for each input of each step, and none of it is a routine: the
+        // wiring evaluators can share none of it across the steps, or
+        // across the pages a profile cuts them into. A routine for the
+        // scaling, and for the addition after it, whose nonzero checks the
+        // bank holds for the whole loop, is what would let them.
+        let acc = NonzeroBank::scope(dr, |dr, bank| {
+            let mut acc = initial;
+            for idx in input_range {
+                let scaled = endoscalar.group_scale(dr, &acc)?;
+                acc = scaled.add_incomplete(dr, &points.inputs[idx], bank)?;
+            }
+            Ok(acc)
+        })?;
+
+        // Constrain output
+        acc.enforce_equal(dr, &points.interstitials[self.step])
+    }
 }
 
 /// Witness for an endoscaling step.
@@ -366,36 +405,7 @@ where
             .unpack(dr)?;
         let points = points_guard.unenforced(dr, witness.as_ref().map(|w| w.points))?;
 
-        // acc = initial or previous interstitial, depending on step index
-        let initial = self
-            .step
-            .checked_sub(1)
-            .map(|i| &points.interstitials[i])
-            .unwrap_or(&points.initial)
-            .clone();
-
-        let input_range = self.input_range();
-
-        // Horner's rule: scale and add each input. With only the initial
-        // point, the empty loop leaves it to be constrained to the output.
-        //
-        // TODO(#503): every scaling is the same block of gates, repeated
-        // for each input of each step, and none of it is a routine: the
-        // wiring evaluators can share none of it across the steps, or
-        // across the pages a profile cuts them into. A routine for the
-        // scaling, and for the addition after it, whose nonzero checks the
-        // bank holds for the whole loop, is what would let them.
-        let acc = NonzeroBank::scope(dr, |dr, bank| {
-            let mut acc = initial;
-            for idx in input_range {
-                let scaled = endoscalar.group_scale(dr, &acc)?;
-                acc = scaled.add_incomplete(dr, &points.inputs[idx], bank)?;
-            }
-            Ok(acc)
-        })?;
-
-        // Constrain output
-        acc.enforce_equal(dr, &points.interstitials[self.step])?;
+        self.enforce(dr, &endoscalar, &points)?;
 
         Ok(WithAux::new((), D::unit()))
     }

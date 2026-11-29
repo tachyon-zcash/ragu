@@ -137,7 +137,7 @@ curves, see the [detailed Fuse PIOP](../iop.md).
 34. Lift the eight challenges so far. Compute the sign $\sigma$ from
     $\text{hdr}_L$ and $\text{hdr}_R$. Compute the first group’s partial sum for the
     [challenge stage commitment](stage_contents.md#challenge-stage).
-35. Evaluate the $67$ native batched polynomials at $u$ and the $59$ nested
+35. Evaluate the $67$ native batched polynomials at $u$ and the $57$ nested
     ones at $u_q$.
 36. Repeat until $\text{pre\_beta} < 2^{254}$: set $r[\texttt{Eval}]$ to the
     stage of the native evaluations and the partial sums; set
@@ -153,9 +153,9 @@ curves, see the [detailed Fuse PIOP](../iop.md).
 38. Compute $p$. Run the [nested walk](walks.md#nested-walk) over the $68$
     native commitments: set $r_q[\texttt{EndoscalarStage}]$ and
     $r_q[\texttt{PointsStage}]$ to their stages and
-    $r_q[\texttt{EndoscalingStep}(s)]$ to the trace of each endoscaling step.
+    $r_q[\texttt{EndoscalingStep}(s)]$ to the trace of each standalone step. Nested `Collapse` checks the final step.
     Set $P$ to the last interstitial.
-39. Compute $p_q$. Run the [native walk](walks.md#native-walk) over the $60$
+39. Compute $p_q$. Run the [native walk](walks.md#native-walk) over the $58$
     nested commitments: set $r[\texttt{PointsWalk}]$ to its stage and
     $r[\texttt{EndoscalingStep}(s)]$ to the trace of each standalone step. Set $P_q$ to the last
     interstitial, which `bind_endoscalar` checks.

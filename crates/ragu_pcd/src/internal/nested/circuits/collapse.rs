@@ -2,6 +2,7 @@
 //! two-layer revdot fold of the children's nested claims and computes the
 //! [nested batch evaluation](super::compute_v).
 //!
+//! In Standard it checks the nested walk's final accumulation step.
 //! It also pins the nested unified instance's lifted x, y and u to the
 //! challenge stage and its exported commitments to their stage copies, and
 //! holds the endoscaling walk to the transcript. The walk reads its points
@@ -99,7 +100,10 @@ use ragu_core::{
     maybe::Maybe,
 };
 use ragu_primitives::{
-    Element, GadgetExt as _, Point, allocator::Standard, consistent::Consistent, vec::FixedVec,
+    Element, GadgetExt as _, Point,
+    allocator::Standard,
+    consistent::Consistent,
+    vec::{FixedVec, Len},
 };
 use udon::curve::EndomorphismAffine as Affine;
 
@@ -110,7 +114,7 @@ use crate::{
         ky,
         native::RxIndex,
         nested::{
-            RevdotParameters,
+            EndoscalingStep, NumSteps, RevdotParameters,
             claims::{TwoProofKySource, ky_values},
             stages::{self, challenges},
             unified,
@@ -255,6 +259,11 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
         // bits, each gadget re-emitted on the stage's wires.
         stages.points.enforce_consistent(dr)?;
         stages.endoscalar.enforce_consistent(dr)?;
+
+        if P::NESTED_TAIL_IN_COLLAPSE {
+            let last = EndoscalingStep::<C, R, P>::new(NumSteps::<P>::len() - 1);
+            last.enforce(dr, &stages.endoscalar, &stages.points)?;
+        }
 
         // The walked points: each one is the copy a bridge stage holds.
         enforce_walked_points(dr, &stages)?;

@@ -373,7 +373,7 @@ impl<C: ProfiledCycle, R: Rank> Proof<C, R> {
     /// cannot be ignored.
     pub(crate) fn well_formed(&self) -> bool {
         let native_steps = native::NumStepCircuits::<C::Profile>::len();
-        let nested_steps = nested::NumSteps::<C::Profile>::len();
+        let nested_steps = nested::NumStepCircuits::<C::Profile>::len();
         let native_extension = crate::profile::native_extension::<C::Profile>();
         let nested_extension = crate::profile::nested_extension::<C::Profile>();
 

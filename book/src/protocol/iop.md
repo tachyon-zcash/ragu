@@ -398,7 +398,7 @@ instance that the parent binds to `BridgeHash`.
 
 $\mathcal{P}$ forms the two batched polynomials
 $$p = \beta^{67} f + \sum_{j < 67} \beta^{66 - j} \psi_j,\qquad
-p_q = \beta_q^{59} f_q + \sum_{j < 59} \beta_q^{58 - j} \psi_{q,j}.$$
+p_q = \beta_q^{57} f_q + \sum_{j < 57} \beta_q^{56 - j} \psi_{q,j}.$$
 It sends $c=\revdot{A}{B}$, $v=p(u)$, $c_q=\revdot{A_q}{B_q}$,
 $v_q=p_q(u_q)$ and the bridge-hash coordinates $(h_x,h_y)$.
 The [uncompressed proof](construction/proof.md#accumulator) carries $p,p_q$

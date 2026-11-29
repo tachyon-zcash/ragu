@@ -52,7 +52,7 @@ use crate::{
             stages::points::{self as native_points, Inputs, WalkWitness},
         },
         nested::{
-            self, EndoscalingStep, EndoscalingStepWitness, NumPoints, NumSteps, PointsStage,
+            self, EndoscalingStep, EndoscalingStepWitness, NumPoints, NumStepCircuits, PointsStage,
             PointsWitness, pcs,
         },
     },
@@ -401,7 +401,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             &witness,
         )?;
 
-        let num_steps = NumSteps::<C::Profile>::len();
+        let num_steps = NumStepCircuits::<C::Profile>::len();
         let mut step_rxs = Vec::with_capacity(num_steps);
         let (registry, points) = (&self.nested_registry, &witness);
         // A paged step is traced once for each of its pages.

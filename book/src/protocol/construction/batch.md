@@ -310,9 +310,9 @@ The claimed values are fields of the
 | 14, 15 | $A_q^{(1)}$, $B_q^{(1)}$ | $x_q z_q$, $x_q$ | `right.a_poly_at_xz`, `right.b_poly_at_x` |
 | 16, 17 | $A_q$, $B_q$ | $x_q z_q$, $x_q$ | $\text{ax}_q$, $\text{bx}_q$, [computed in circuit](#ax-bx) |
 | 18, 19 | $a_{q,\star}$, $b_{q,\star}$ | $x_q z_q$, $x_q$ | `randomizer_a_at_xz`, `randomizer_b_at_x` |
-| $20 + t$, $t < 21$ | $r_q^{(0)}[\cdot]$ in rx order | $x_q z_q$ | `left.rx` |
-| $41 + t$, $t < 21$ | $r_q^{(1)}[\cdot]$ in rx order | $x_q z_q$ | `right.rx` |
-| $62 + j$, $j < 23$ | $m_q(W, x_q, y_q)$ | $\omega_{q,j}$ | `fixed_registry` |
+| $20 + t$, $t < 20$ | $r_q^{(0)}[\cdot]$ in rx order | $x_q z_q$ | `left.rx` |
+| $40 + t$, $t < 20$ | $r_q^{(1)}[\cdot]$ in rx order | $x_q z_q$ | `right.rx` |
+| $60 + j$, $j < 22$ | $m_q(W, x_q, y_q)$ | $\omega_{q,j}$ | `fixed_registry` |
 
 The nested list has no opening at the index of a step circuit, because every
 nested circuit has a fixed registry index. It also has no online openings.
@@ -321,13 +321,13 @@ nested circuit has a fixed registry index. It also has no online openings.
 
 | $j$ | Batched Polynomial $\psi_{q,j}$ |
 |---|---|
-| $25i + t$, $t < 21$ | $r_q^{(i)}[\cdot]$ in rx order |
-| $25i + 21$, $25i + 22$ | $A_q^{(i)}$, $B_q^{(i)}$ |
-| $25i + 23$ | $m_q(W, x_q^{(i)}, y_q^{(i)})$ |
-| $25i + 24$ | $p_q^{(i)}$ |
-| 50, 51 | $m_q(w_q, x_q^{(0)}, Y)$, $m_q(w_q, x_q^{(1)}, Y)$ |
-| 52 | $m_q(w_q, X, y_q)$ |
-| 53, 54 | $A_q$, $B_q$ |
-| 55 | $m_q(W, x_q, y_q)$ |
-| 56, 57 | $a_{q,\star}$, $b_{q,\star}$ |
-| 58 | $p_{q,\star}$ |
+| $24i + t$, $t < 20$ | $r_q^{(i)}[\cdot]$ in rx order |
+| $24i + 20$, $24i + 21$ | $A_q^{(i)}$, $B_q^{(i)}$ |
+| $24i + 22$ | $m_q(W, x_q^{(i)}, y_q^{(i)})$ |
+| $24i + 23$ | $p_q^{(i)}$ |
+| 48, 49 | $m_q(w_q, x_q^{(0)}, Y)$, $m_q(w_q, x_q^{(1)}, Y)$ |
+| 50 | $m_q(w_q, X, y_q)$ |
+| 51, 52 | $A_q$, $B_q$ |
+| 53 | $m_q(W, x_q, y_q)$ |
+| 54, 55 | $a_{q,\star}$, $b_{q,\star}$ |
+| 56 | $p_{q,\star}$ |

@@ -53,8 +53,8 @@ that the transcript absorbed.
 
 Two kinds of circuit check the walk.
 
-- Each `EndoscalingStep(s)` checks one line of the recurrence.
-- `Collapse` checks that every point of the `PointsStage` is on the curve, that
+- The seven standalone `EndoscalingStep(s)` circuits check the first seven lines.
+- `Collapse` checks the four updates in the final line. It also checks that every point of the `PointsStage` is on the curve, that
   every $C_k$ equals its bridge-stage field in the table above, that the
   `EndoscalarStage` holds bits and their products, and that the exported $E_8$
   equals $I_7$. It checks that the lift of the `EndoscalarStage` endoscalar equals the
@@ -62,15 +62,15 @@ Two kinds of circuit check the walk.
 
 ## Native Walk {#native-walk}
 
-The native walk runs in circuits over $\F_p$ and folds $60$ points of $\E_p$
+The native walk runs in circuits over $\F_p$ and folds $58$ points of $\E_p$
 into $P_q$. The points are $C_{q,0} = [f_q]$ and $C_{q,j+1} = [\psi_{q,j}]$ for
 the [nested batched polynomials](batch.md#nested-p).
 
 $$I_{q,-1} = C_{q,0}, \qquad I_{q,s} = \beta_q^9 \cdot I_{q,s-1} + \sum_{t=0}^{8} \beta_q^{8-t} \cdot C_{q,9s+t+1} \quad (s = 0, \dots, 5),$$
 
-$$I_{q,6} = \beta_q^5 \cdot I_{q,5} + \sum_{t=0}^{4} \beta_q^{4-t} \cdot C_{q,55+t}, \qquad P_q = I_{q,6} = \sum_{k=0}^{59} \beta_q^{59-k} \cdot C_{q,k}.$$
+$$I_{q,6} = \beta_q^3 \cdot I_{q,5} + \sum_{t=0}^{2} \beta_q^{2-t} \cdot C_{q,55+t}, \qquad P_q = I_{q,6} = \sum_{k=0}^{57} \beta_q^{57-k} \cdot C_{q,k}.$$
 
-The last line takes in the five points that remain after six lines of nine.
+The last line takes in the three points that remain after six lines of nine.
 
 Unlike the nested walk, the native walk reads its points from the stages in
 which they were first committed, so it has no second copy to compare. Each of
@@ -81,18 +81,18 @@ opened at $w_q$. A parent opens that commitment at its own $w_q$ instead.
 | Point $k$ | $C_{q,k}$ | Held In |
 |---|---|---|
 | 0 | $[f_q]$ | `points::FStage` |
-| $1 + 25i + t$, $t < 11$ | $R_q^{(i)}[\cdot]$ of `EndoscalingStep(0..=7)`, `Collapse`, `EndoscalarStage`, `PointsStage` | `points::PreambleStage` |
-| $12 + 25i + t$, $t < 9$ | $R_q^{(i)}[\cdot]$ of the nine bridge stages | `points::BindingStage` |
-| $21 + 25i$ | $R_q^{(i)}[\texttt{ChallengeStage}]$ | `points::BindingStage` |
-| $22 + 25i$, $23 + 25i$ | $[A_q^{(i)}]$, $[B_q^{(i)}]$ | `points::BindingStage` |
-| $24 + 25i$ | $[m_q(W, x_q^{(i)}, y_q^{(i)})]$ | `points::BindingStage` |
-| $25 + 25i$ | $P_q^{(i)}$ | `points::BindingStage` |
-| 51, 52 | $[m_q(w_q, x_q^{(0)}, Y)]$, $[m_q(w_q, x_q^{(1)}, Y)]$ | `points::RegistryWxStage` |
-| 53 | $[m_q(w_q, X, y_q)]$ | `points::AbStage` |
-| 54, 55 | $[A_q]$, $[B_q]$ | `points::AbStage` |
-| 56 | $[m_q(W, x_q, y_q)]$ | `points::FStage` |
-| 57, 58 | $[a_{q,\star}]$, $[b_{q,\star}]$ | `points::RegistryWxStage` |
-| 59 | $[p_{q,\star}]$ | `points::FStage` |
+| $1 + 24i + t$, $t < 10$ | $R_q^{(i)}[\cdot]$ of `EndoscalingStep(0..=6)`, `Collapse`, `EndoscalarStage`, `PointsStage` | `points::PreambleStage` |
+| $11 + 24i + t$, $t < 9$ | $R_q^{(i)}[\cdot]$ of the nine bridge stages | `points::BindingStage` |
+| $20 + 24i$ | $R_q^{(i)}[\texttt{ChallengeStage}]$ | `points::BindingStage` |
+| $21 + 24i$, $22 + 24i$ | $[A_q^{(i)}]$, $[B_q^{(i)}]$ | `points::BindingStage` |
+| $23 + 24i$ | $[m_q(W, x_q^{(i)}, y_q^{(i)})]$ | `points::BindingStage` |
+| $24 + 24i$ | $P_q^{(i)}$ | `points::BindingStage` |
+| 49, 50 | $[m_q(w_q, x_q^{(0)}, Y)]$, $[m_q(w_q, x_q^{(1)}, Y)]$ | `points::RegistryWxStage` |
+| 51 | $[m_q(w_q, X, y_q)]$ | `points::AbStage` |
+| 52, 53 | $[A_q]$, $[B_q]$ | `points::AbStage` |
+| 54 | $[m_q(W, x_q, y_q)]$ | `points::FStage` |
+| 55, 56 | $[a_{q,\star}]$, $[b_{q,\star}]$ | `points::RegistryWxStage` |
+| 57 | $[p_{q,\star}]$ | `points::FStage` |
 
 The `points::WalkStage` holds $e$ with its products and the interstitials
 $I_{q,s}$. Three kinds of circuit check the walk.

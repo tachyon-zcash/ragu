@@ -93,7 +93,7 @@ use crate::{
     internal::{
         endoscalar::EndoscalarStage,
         native::{self, online, stages::points as native_points, total_circuit_counts},
-        nested::{self, EndoscalingStep, EndoscalingStepWitness, NumSteps, PointsStage},
+        nested::{self, EndoscalingStep, EndoscalingStepWitness, NumStepCircuits, PointsStage},
         transcript::Transcript,
     },
     profile::{Profile, ProfiledCycle},
@@ -1160,7 +1160,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         ]
         .concat();
 
-        for step in 0..NumSteps::<C::Profile>::len() {
+        for step in 0..NumStepCircuits::<C::Profile>::len() {
             let circuit =
                 MultiStage::new(EndoscalingStep::<C::HostCurve, R, C::Profile>::new(step));
             let spec = CircuitSpec {
@@ -1310,11 +1310,26 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 if base_case { &["c"] } else { &[] },
             )
         })?;
+        let final_interstitial = if C::Profile::NESTED_TAIL_IN_COLLAPSE {
+            stage_wire_indices::<C::ScalarField, R, PointsStage<C::HostCurve, C::Profile>>(
+                |points| {
+                    wires_of(
+                        points
+                            .interstitials
+                            .last()
+                            .expect("the walk has a final step"),
+                    )
+                },
+            )?
+        } else {
+            Vec::new()
+        };
         let collapse_spec = CircuitSpec {
             name: "nested_collapse".into(),
             outputs: collapse_covered
                 .into_iter()
                 .map(OutputRef::Instance)
+                .chain(final_interstitial.into_iter().map(OutputRef::Stage))
                 .chain(
                     stage_wire_indices::<
                         C::ScalarField,

@@ -621,14 +621,14 @@ fn standard_is_the_crate_layout() {
             native_rx: 21,
             nested_points: 68,
             nested_steps: 8,
-            nested_rx: 21,
+            nested_rx: 20,
             nested_online: 0,
-            native_points: 60,
+            native_points: 58,
             native_steps: 7,
             source_polynomials: 0,
         }
     );
-    assert_eq!(shape.polynomials(), 52);
+    assert_eq!(shape.polynomials(), 51);
 }
 
 #[test]
@@ -720,7 +720,11 @@ fn aggregator_declares_the_decompression() {
                 21,
                 21,
                 (per_step, 1 + paging::added(pages.endoscaling_step)),
-                (per_step, 1 + paging::added(pages.nested_endoscaling_step)),
+                (
+                    per_step,
+                    1 + paging::added(pages.nested_endoscaling_step),
+                    false,
+                ),
             );
             shape.source_polynomials = 2;
             shape
@@ -820,7 +824,7 @@ fn solve_finds_a_fixed_point_for_wider_profiles() {
             0,
             0,
             (4, 1),
-            (4, 1),
+            (4, 1, false),
         );
         assert_eq!(
             again, shape,
