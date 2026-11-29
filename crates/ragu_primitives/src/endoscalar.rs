@@ -38,15 +38,14 @@
 //! check this pairing.
 
 use alloc::{boxed::Box, vec::Vec};
+use core::marker::PhantomData;
 
 use ragu_core::{
     Coeff, Error, Result,
-    drivers::{
-        Driver, DriverValue,
-        emulator::{Emulator, Wireless},
-    },
-    gadgets::Gadget,
-    maybe::{Always, Maybe},
+    drivers::{Driver, DriverValue, emulator::Emulator},
+    gadgets::{Bound, Gadget, Kind},
+    maybe::Maybe,
+    routines::{Prediction, Routine},
 };
 use udon::{
     curve::{EndomorphismAffine as Affine, EndomorphismProjective, Projective},
@@ -55,7 +54,6 @@ use udon::{
 
 use crate::{
     Boolean, Element, Nonzero, NonzeroBank, Point,
-    allocator::Allocator,
     boolean::decompose,
     consistent::Consistent,
     promotion::Demoted,
@@ -226,14 +224,14 @@ pub struct EndoscalarChallenge<'dr, D: Driver<'dr>> {
 impl<'dr, D: Driver<'dr>> EndoscalarChallenge<'dr, D> {
     /// Validates an in-range element as an endoscalar challenge.
     ///
-    /// The single-attempt constructor, which emits the binding decomposition
-    /// directly.
+    /// The single-attempt constructor. It emits the binding decomposition
+    /// inside the extraction routine, which allocates with its own allocator,
+    /// so its constraints do not depend on the caller's allocator.
     ///
-    /// It serves the in-circuit verifier path, where an honest prover has
-    /// already ground the challenge into range and it is only re-derived
-    /// (see the `compute_v` internal circuit). Native provers sampling a fresh
-    /// challenge must use [`sample`] instead, which owns the rejection-sampling
-    /// loop and so cannot be skipped.
+    /// Circuit callers use this after the prover has sampled an in-range
+    /// challenge. In fuse, `hashes_2` derives `pre_beta` from the transcript,
+    /// and `compute_v` reads it from the unified instance and decomposes it.
+    /// Native provers use [`Uendo::sample`] to sample fresh challenges.
     ///
     /// # Soundness
     ///
@@ -243,10 +241,10 @@ impl<'dr, D: Driver<'dr>> EndoscalarChallenge<'dr, D> {
     ///
     /// # Completeness
     ///
-    /// Honest proving succeeds only when `elem` is in range. The witness value
-    /// is checked directly as well, so the emulators — which compute witness
-    /// data without evaluating constraints — reject an out-of-range element
-    /// rather than returning a truncated endoscalar.
+    /// Honest proving succeeds only when `elem` is in range. The extraction
+    /// routine's prediction also checks the witness value, so the emulators —
+    /// which compute witness data without evaluating constraints — reject an
+    /// out-of-range element rather than returning a truncated endoscalar.
     ///
     /// # Errors
     ///
@@ -256,26 +254,8 @@ impl<'dr, D: Driver<'dr>> EndoscalarChallenge<'dr, D> {
     /// candidate challenges can detect with
     /// [`Error::invalid_witness_source`]. Any other error propagates
     /// unchanged.
-    ///
-    /// [`sample`]: EndoscalarChallenge::sample
-    pub fn from_element<A: Allocator<'dr, D>>(
-        dr: &mut D,
-        allocator: &mut A,
-        elem: Element<'dr, D>,
-    ) -> Result<Self> {
-        // Emulator drivers never evaluate the decomposition constraints, so
-        // also reject an out-of-range witness value directly; `try_just` runs
-        // only during witness generation and emits nothing, leaving circuit
-        // structure untouched.
-        D::try_just(|| {
-            if !endoscalar_in_range(*elem.value().take()) {
-                return Err(Error::InvalidWitness(Box::new(EndoscalarRangeError)));
-            }
-
-            Ok(())
-        })?;
-
-        let endoscalar = Endoscalar::extract_element(dr, allocator, &elem)?;
+    pub fn from_element(dr: &mut D, elem: Element<'dr, D>) -> Result<Self> {
+        let endoscalar = dr.routine(Extract, elem.clone())?;
 
         Ok(Self { elem, endoscalar })
     }
@@ -288,60 +268,23 @@ impl<'dr, D: Driver<'dr>> EndoscalarChallenge<'dr, D> {
     }
 }
 
-type NativeEmulator<F> = Emulator<Wireless<Always<()>, F>>;
-
-impl<'dr, F: Field> EndoscalarChallenge<'dr, NativeEmulator<F>> {
-    /// Attempts to validate an element as an endoscalar challenge, reporting an
-    /// out-of-range element as `Ok(None)` rather than an error.
+impl Uendo {
+    /// Samples a transcript challenge in endoscalar range, retrying until one
+    /// is accepted, and returns it with its endoscalar.
     ///
-    /// The rejection-sampling primitive behind [`sample`], and the prover-side
-    /// counterpart to [`from_element`]: it delegates validation to
-    /// [`from_element`] — the single place the range rule is checked — and
-    /// translates its typed range failure ([`EndoscalarRangeError`]) into the
-    /// *expected* out-of-range outcome (`Ok(None)`, a retry signal). Every
-    /// other failure is a *genuine* error, to propagate, not retry.
+    /// `produce` draws fresh randomness and returns a candidate challenge with
+    /// a `payload` of side state derived from it. A candidate in range (below
+    /// $2^{\mathtt{CAPACITY}}$) is returned with its endoscalar and payload.
+    /// For an out-of-range candidate, `produce` is called again.
     ///
-    /// # Errors
+    /// Each retry reruns `produce`, which must redraw the randomness the
+    /// candidate depends on. This happens during native witness generation.
     ///
-    /// An out-of-range element is reported as `Ok(None)` rather than as an
-    /// error; errors arise only while validating an in-range element.
-    ///
-    /// [`sample`]: EndoscalarChallenge::sample
-    /// [`from_element`]: EndoscalarChallenge::from_element
-    pub(crate) fn try_from_element(
-        dr: &mut NativeEmulator<F>,
-        elem: Element<'dr, NativeEmulator<F>>,
-    ) -> Result<Option<Self>> {
-        match Self::from_element(dr, &mut (), elem) {
-            Ok(challenge) => Ok(Some(challenge)),
-            Err(err)
-                if err
-                    .invalid_witness_source::<EndoscalarRangeError>()
-                    .is_some() =>
-            {
-                Ok(None)
-            }
-            Err(err) => Err(err),
-        }
-    }
-
-    /// Produces a validated endoscalar challenge by rejection sampling.
-    ///
-    /// `produce` is invoked to (re)sample fresh randomness, returning a
-    /// candidate challenge [`Element`] together with a `payload` of side state
-    /// derived from it. The candidate is validated by `try_from_element`: on
-    /// acceptance the challenge and its payload are returned; on an
-    /// out-of-range candidate `produce` is called again with fresh randomness.
-    ///
-    /// Baking the loop into the constructor means a native prover cannot
-    /// obtain a challenge from a rejected sample: [`from_element`] refuses an
-    /// out-of-range element outright, so no [`EndoscalarChallenge`] can exist
-    /// whose element is out of range, and this is the only constructor that
-    /// retries rather than fails.
-    ///
-    /// `produce` is required to differ between calls rather than to agree with
-    /// itself: it runs during native witness generation, never on a driver
-    /// walk, so the determinism requirement on circuit code does not apply.
+    /// Validation goes through [`extract_endoscalar`], which emulates
+    /// [`EndoscalarChallenge::from_element`]. This check serves completeness
+    /// only: it keeps an honest prover from storing a challenge the circuits
+    /// cannot decompose. [`EndoscalarChallenge::from_element`] constrains the
+    /// decomposition of the transcript-bound challenge in circuit.
     ///
     /// # Completeness
     ///
@@ -352,33 +295,40 @@ impl<'dr, F: Field> EndoscalarChallenge<'dr, NativeEmulator<F>> {
     /// # Errors
     ///
     /// An error from `produce`, or from validating an in-range candidate,
-    /// propagates immediately; the loop retries only on the expected
-    /// out-of-range condition and so cannot spin on a real error.
-    ///
-    /// [`from_element`]: EndoscalarChallenge::from_element
-    pub fn sample<T>(
-        dr: &mut NativeEmulator<F>,
-        mut produce: impl FnMut(&mut NativeEmulator<F>) -> Result<(Element<'dr, NativeEmulator<F>>, T)>,
-    ) -> Result<(Self, T)> {
+    /// propagates immediately. The loop retries only on an out-of-range
+    /// candidate, so it cannot spin on a real error.
+    pub fn sample<F: Field, T>(
+        mut produce: impl FnMut() -> Result<(F, T)>,
+    ) -> Result<(F, Self, T)> {
         loop {
-            let (elem, payload) = produce(dr)?;
-            if let Some(challenge) = Self::try_from_element(dr, elem)? {
-                return Ok((challenge, payload));
+            let (value, payload) = produce()?;
+            if let Some(endo) = Self::try_extract(value)? {
+                return Ok((value, endo, payload));
             }
         }
     }
 
-    /// Extracts the native endoscalar from this validated challenge.
+    /// Extracts the endoscalar of `value`, reporting an out-of-range value as
+    /// `Ok(None)` rather than an error.
     ///
-    /// Returns the low [`ENDOSCALAR_BITS`] bits of the challenge's canonical
-    /// bit decomposition, the native, wireless counterpart to
-    /// [`Endoscalar::extract`], intended for native provers that constructed the
-    /// challenge via [`sample`]. Because an [`EndoscalarChallenge`] already
-    /// contains the constrained extraction, this operation is infallible.
+    /// The rejection-sampling primitive behind [`sample`]. It translates the
+    /// typed range failure ([`EndoscalarRangeError`]) of
+    /// [`extract_endoscalar`] into `Ok(None)`, the retry signal. Every other
+    /// failure is a genuine error, to propagate, not retry.
     ///
-    /// [`sample`]: EndoscalarChallenge::sample
-    pub fn extract_native(&self) -> Uendo {
-        *self.endoscalar.value.snag()
+    /// [`sample`]: Uendo::sample
+    fn try_extract<F: Field>(value: F) -> Result<Option<Self>> {
+        match extract_endoscalar(value) {
+            Ok(endo) => Ok(Some(endo)),
+            Err(err)
+                if err
+                    .invalid_witness_source::<EndoscalarRangeError>()
+                    .is_some() =>
+            {
+                Ok(None)
+            }
+            Err(err) => Err(err),
+        }
     }
 }
 
@@ -391,9 +341,10 @@ impl<'dr, F: Field> EndoscalarChallenge<'dr, NativeEmulator<F>> {
 /// decomposition is set, so it is `true` exactly when that in-circuit
 /// decomposition is satisfiable.
 ///
-/// An implementation detail of `from_element`, which reports an out-of-range
-/// value as a typed [`EndoscalarRangeError`] failure that rejection-sampling
-/// callers detect with [`Error::invalid_witness_source`].
+/// An implementation detail of the extraction routine's prediction, which
+/// reports an out-of-range value as a typed [`EndoscalarRangeError`] failure
+/// that rejection-sampling callers detect with
+/// [`Error::invalid_witness_source`].
 fn endoscalar_in_range<F: Field>(value: F) -> bool {
     !Field::to_le_bits(&value).as_ref()[F::CAPACITY as usize..]
         .iter()
@@ -455,29 +406,6 @@ impl<'dr, D: Driver<'dr>> Endoscalar<'dr, D> {
         challenge.endoscalar
     }
 
-    /// Constrains `elem` to its canonical decomposition and returns its low
-    /// [`ENDOSCALAR_BITS`] bits as an endoscalar.
-    fn extract_element<A: Allocator<'dr, D>>(
-        dr: &mut D,
-        allocator: &mut A,
-        elem: &Element<'dr, D>,
-    ) -> Result<Self> {
-        let bits = decompose(dr, allocator, elem)?;
-
-        let value = elem.value().map(|v| {
-            let le_bits = Field::to_le_bits(v);
-            Uendo::from_le_bits(le_bits.as_ref().iter().take(ENDOSCALAR_BITS).copied())
-        });
-
-        let bits = bits
-            .iter()
-            .take(ENDOSCALAR_BITS)
-            .map(|bit| Demoted::new(bit))
-            .try_collect_fixed()?;
-
-        Ok(Endoscalar { bits, value })
-    }
-
     /// Scale a point by the endoscalar.
     ///
     /// The bits are read least significant first as two initial bits
@@ -514,7 +442,8 @@ impl<'dr, D: Driver<'dr>> Endoscalar<'dr, D> {
     /// curve's only in its constant term, and the addition formulas never
     /// read that term.
     ///
-    /// This costs $3 + 4 + 10 n + 3$ gates, $480$ here.
+    /// This costs $3 + 4 + 10 n + 3$ gates, $480$ here, in one routine
+    /// invocation.
     ///
     /// # Exceptional Cases
     ///
@@ -539,57 +468,33 @@ impl<'dr, D: Driver<'dr>> Endoscalar<'dr, D> {
     ///
     /// # Errors
     ///
-    /// Returns a witness-generation error if witness input falls into an
+    /// Returns a witness-generation error if the witness value of `p` is not
+    /// a point on the curve, or if witness input falls into an
     /// incomplete-addition exceptional case.
     pub fn group_scale<C: Affine<Base = D::F>>(
         &self,
         dr: &mut D,
         p: &Point<'dr, D, C>,
     ) -> Result<Point<'dr, D, C>> {
-        let zeta = D::F::ZETA;
-        let one = Element::one();
-        let two = D::F::from(2);
-        let third = D::F::from(3)
-            .invert()
-            .expect("3 is invertible in a field of large characteristic");
-        let zm1 = zeta - D::F::ONE;
-        let z2m1 = zeta.square() - D::F::ONE;
-        let four_ninths_zm1 = zm1 * third.square().double().double();
-        let zm1_third = zm1 * third;
-        let four_zeta_third = zeta * third.double().double();
-        let neg_two_zeta_third = -(zeta * third.double());
+        dr.routine(GroupScale::new(), (self.clone(), p.clone()))
+    }
 
-        let mut bits = self.bits();
-        let s0 = bits.next().unwrap().element();
-        let e0 = bits.next().unwrap().element();
-
-        // D = (-1)^s {P, φP, φ²P, P - φP}[u, v], in three gates: with
-        // h = (r + (4/9)(ζ-1) u) ((ζ-1) u + (ζ²-1) v) and j = (u + v - 1) h,
-        // x_D = r + h + ((ζ-1)/3) j + (4ζ/3) u and
-        // y_D = (1 - 2s) (r - (2ζ/3) j).
-        let point = walk(dr, p, (s0, e0), |dr, r| {
-            let s = bits.next().unwrap().element();
-            let u = bits.next().unwrap().element();
-            let v = bits.next().unwrap().element();
-
-            let lhs = r.add_coeff(dr, &u, Coeff::Arbitrary(four_ninths_zm1));
-            let rhs = u
-                .scale(dr, Coeff::Arbitrary(zm1))
-                .add_coeff(dr, &v, Coeff::Arbitrary(z2m1));
-            let h = lhs.mul(dr, &rhs)?;
-            let j = u.add(dr, &v).sub(dr, &one).mul(dr, &h)?;
-            let xd = r
-                .add(dr, &h)
-                .add_coeff(dr, &j, Coeff::Arbitrary(zm1_third))
-                .add_coeff(dr, &u, Coeff::Arbitrary(four_zeta_third));
-            let sign = one.add_coeff(dr, &s, Coeff::NegativeArbitrary(two));
-            let yd_unsigned = r.add_coeff(dr, &j, Coeff::Arbitrary(neg_two_zeta_third));
-            let yd = sign.mul(dr, &yd_unsigned)?;
-            Ok((xd, yd))
-        })?;
-        assert!(bits.next().is_none());
-
-        Ok(point)
+    /// Scales a point while allowing a page cut within the scaling.
+    ///
+    /// This emits the same constraints as [`Self::group_scale`] without
+    /// grouping the walk into a single routine. Use it when the circuit's
+    /// page layout needs to cut between digits of the walk.
+    ///
+    /// # Errors
+    ///
+    /// Returns a witness-generation error if the walk encounters an
+    /// incomplete-addition exceptional case.
+    pub fn group_scale_inline<C: Affine<Base = D::F>>(
+        &self,
+        dr: &mut D,
+        p: &Point<'dr, D, C>,
+    ) -> Result<Point<'dr, D, C>> {
+        GroupScale::new().execute(dr, (self.clone(), p.clone()), D::unit())
     }
 
     /// Scales a constant base by this endoscalar.
@@ -1014,6 +919,198 @@ impl<'dr, D: Driver<'dr>> PackedEndoscalar<'dr, D> {
     }
 }
 
+/// [`Routine`] behind [`EndoscalarChallenge::from_element`]: constrains an
+/// element to its canonical decomposition and returns its low
+/// [`ENDOSCALAR_BITS`] bits as an endoscalar.
+///
+/// The body allocates the bits with the stateless allocator. A caller's
+/// allocator would make the emitted gates depend on its pool, and the
+/// spare wires the bits donate would leave the routine.
+///
+/// The prediction is the low bits of the witness value. It rejects an
+/// out-of-range value, for which the body's constraints are unsatisfiable.
+#[derive(Clone)]
+struct Extract;
+
+impl<F: Field> Routine<F> for Extract {
+    type Input = Kind![F; Element<'_, _>];
+    type Output = Kind![F; Endoscalar<'_, _>];
+    type Aux<'dr> = ();
+
+    fn execute<'dr, D: Driver<'dr, F = F>>(
+        &self,
+        dr: &mut D,
+        elem: Bound<'dr, D, Self::Input>,
+        _: DriverValue<D, Self::Aux<'dr>>,
+    ) -> Result<Bound<'dr, D, Self::Output>> {
+        let bits = decompose(dr, &mut (), &elem)?;
+        let value = elem.value().map(|v| low_bits(*v));
+        let bits = bits
+            .iter()
+            .take(ENDOSCALAR_BITS)
+            .map(|bit| Demoted::new(bit))
+            .try_collect_fixed()?;
+
+        Ok(Endoscalar { bits, value })
+    }
+
+    fn predict<'dr, D: Driver<'dr, F = F, Wire = ()>>(
+        &self,
+        dr: &mut D,
+        elem: &Bound<'dr, D, Self::Input>,
+    ) -> Result<Prediction<Bound<'dr, D, Self::Output>, DriverValue<D, Self::Aux<'dr>>>> {
+        let value = D::try_just(|| {
+            let value = *elem.value().take();
+            if !endoscalar_in_range(value) {
+                return Err(Error::InvalidWitness(Box::new(EndoscalarRangeError)));
+            }
+
+            Ok(low_bits(value))
+        })?;
+
+        Ok(Prediction::Known(Endoscalar::alloc(dr, value)?, D::unit()))
+    }
+}
+
+/// The low [`ENDOSCALAR_BITS`] bits of the canonical decomposition of
+/// `value`.
+fn low_bits<F: Field>(value: F) -> Uendo {
+    let le_bits = Field::to_le_bits(&value);
+    Uendo::from_le_bits(le_bits.as_ref().iter().take(ENDOSCALAR_BITS).copied())
+}
+
+/// [`Routine`] behind [`Endoscalar::group_scale`]: scales a point on the
+/// curve `C` by an endoscalar.
+///
+/// The routine carries no state, so its constraints depend only on `C`.
+///
+/// The prediction is the native walk of [`group_scale_native`] on the
+/// witness values. The walk has no exceptional case for an on-curve input
+/// (see [`Endoscalar::group_scale`]), so the prediction agrees with every
+/// satisfying execution.
+struct GroupScale<C> {
+    _marker: PhantomData<fn() -> C>,
+}
+
+impl<C> GroupScale<C> {
+    fn new() -> Self {
+        Self {
+            _marker: PhantomData,
+        }
+    }
+}
+
+impl<C> Clone for GroupScale<C> {
+    fn clone(&self) -> Self {
+        Self::new()
+    }
+}
+
+impl<C: Affine> Routine<C::Base> for GroupScale<C> {
+    type Input = Kind![C::Base; (Endoscalar<'_, _>, Point<'_, _, C>)];
+    type Output = Kind![C::Base; Point<'_, _, C>];
+    type Aux<'dr> = ();
+
+    fn execute<'dr, D: Driver<'dr, F = C::Base>>(
+        &self,
+        dr: &mut D,
+        (endoscalar, p): Bound<'dr, D, Self::Input>,
+        _: DriverValue<D, Self::Aux<'dr>>,
+    ) -> Result<Bound<'dr, D, Self::Output>> {
+        let zeta = D::F::ZETA;
+        let one = Element::one();
+        let two = D::F::from(2);
+        let third = D::F::from(3)
+            .invert()
+            .expect("3 is invertible in a field of large characteristic");
+        let zm1 = zeta - D::F::ONE;
+        let z2m1 = zeta.square() - D::F::ONE;
+        let four_ninths_zm1 = zm1 * third.square().double().double();
+        let zm1_third = zm1 * third;
+        let four_zeta_third = zeta * third.double().double();
+        let neg_two_zeta_third = -(zeta * third.double());
+
+        let mut bits = endoscalar.bits();
+        let s0 = bits.next().unwrap().element();
+        let e0 = bits.next().unwrap().element();
+
+        // D = (-1)^s {P, φP, φ²P, P - φP}[u, v], in three gates: with
+        // h = (r + (4/9)(ζ-1) u) ((ζ-1) u + (ζ²-1) v) and j = (u + v - 1) h,
+        // x_D = r + h + ((ζ-1)/3) j + (4ζ/3) u and
+        // y_D = (1 - 2s) (r - (2ζ/3) j).
+        let point = walk(dr, &p, (s0, e0), |dr, r| {
+            let s = bits.next().unwrap().element();
+            let u = bits.next().unwrap().element();
+            let v = bits.next().unwrap().element();
+
+            let lhs = r.add_coeff(dr, &u, Coeff::Arbitrary(four_ninths_zm1));
+            let rhs = u
+                .scale(dr, Coeff::Arbitrary(zm1))
+                .add_coeff(dr, &v, Coeff::Arbitrary(z2m1));
+            let h = lhs.mul(dr, &rhs)?;
+            let j = u.add(dr, &v).sub(dr, &one).mul(dr, &h)?;
+            let xd = r
+                .add(dr, &h)
+                .add_coeff(dr, &j, Coeff::Arbitrary(zm1_third))
+                .add_coeff(dr, &u, Coeff::Arbitrary(four_zeta_third));
+            let sign = one.add_coeff(dr, &s, Coeff::NegativeArbitrary(two));
+            let yd_unsigned = r.add_coeff(dr, &j, Coeff::Arbitrary(neg_two_zeta_third));
+            let yd = sign.mul(dr, &yd_unsigned)?;
+            Ok((xd, yd))
+        })?;
+        assert!(bits.next().is_none());
+
+        Ok(point)
+    }
+
+    fn predict<'dr, D: Driver<'dr, F = C::Base, Wire = ()>>(
+        &self,
+        dr: &mut D,
+        (endoscalar, p): &Bound<'dr, D, Self::Input>,
+    ) -> Result<Prediction<Bound<'dr, D, Self::Output>, DriverValue<D, Self::Aux<'dr>>>> {
+        let scaled = D::try_just(|| {
+            let x = *p.x.value().take();
+            let y = *p.y.value().take();
+            let p = C::from_xy(x, y).ok_or_else(|| {
+                Error::InvalidWitness("endoscaling base point is not on the curve".into())
+            })?;
+
+            Ok(group_scale_native(endoscalar.value.snag(), &p))
+        })?;
+
+        Ok(Prediction::Known(Point::alloc(dr, scaled)?, D::unit()))
+    }
+}
+
+/// The native counterpart to [`Endoscalar::group_scale`]: the same radix-3
+/// walk in projective coordinates, with the digit multiples of `p` formed by
+/// the endomorphism.
+fn group_scale_native<C: Affine>(endo: &Uendo, p: &C) -> C {
+    let bit = |i: usize| endo.bit(i);
+    let p = p.to_projective();
+
+    let mut acc = if bit(1) { p.endomorphism() } else { p };
+    if bit(0) {
+        acc = -acc;
+    }
+    acc = acc.double();
+
+    for i in 0..ENDOSCALAR_DIGITS {
+        let base = 2 + 3 * i;
+        let mut d = match (bit(base + 1), bit(base + 2)) {
+            (false, false) => p,
+            (true, false) => p.endomorphism(),
+            (false, true) => p.endomorphism().endomorphism(),
+            (true, true) => p + (-p.endomorphism()),
+        };
+        if bit(base) {
+            d = -d;
+        }
+        acc = acc.double() + acc + d;
+    }
+    acc.into()
+}
+
 /// The radix-3 walk shared by [`Endoscalar::group_scale`] and
 /// [`HoistedEndoscalar::group_scale`]: normalizes `p` to $(r, r)$, forms the
 /// initial point from the two initial bits, then for each digit adds the
@@ -1197,11 +1294,10 @@ pub fn lift_endoscalar<F: Field>(endo: Uendo) -> F {
 /// Returns the low [`ENDOSCALAR_BITS`] bits of the element's canonical bit
 /// decomposition, the native counterpart to [`Endoscalar::extract`].
 ///
-/// A low-level helper: prefer [`EndoscalarChallenge::extract_native`], which
-/// upholds the precondition below as a type invariant. This function is exposed
-/// directly only for native setup paths with no [`EndoscalarChallenge`] in
-/// scope (e.g. the dummy proof construction over a constant that is in range
-/// by inspection).
+/// A low-level helper: a prover sampling a fresh challenge uses
+/// [`Uendo::sample`], which owns the rejection-sampling loop. This function is
+/// for native paths that check a given value instead (e.g. verifiers, and the
+/// dummy proof construction over a constant that is in range by inspection).
 ///
 /// # Completeness
 ///
@@ -1225,7 +1321,7 @@ pub fn lift_endoscalar<F: Field>(endo: Uendo) -> F {
 pub fn extract_endoscalar<F: Field>(value: F) -> Result<Uendo> {
     Emulator::emulate_wireless(value, |dr, witness| {
         let elem = Element::alloc(dr, &mut (), witness)?;
-        let challenge = EndoscalarChallenge::from_element(dr, &mut (), elem)?;
+        let challenge = EndoscalarChallenge::from_element(dr, elem)?;
         let endo = Endoscalar::extract(challenge);
         Ok(*endo.value.snag())
     })
@@ -1236,16 +1332,17 @@ mod tests {
     use ragu_core::{
         Result,
         drivers::emulator::Wireless,
+        maybe::Always,
         pasta::{EpAffine, Fp},
     };
     use rand::{Rng, RngExt};
     use udon::{
-        curve::{Affine as _, EndomorphismAffine as Affine, EndomorphismProjective, Projective},
+        curve::{Affine as _, EndomorphismAffine as Affine},
         field::Field,
     };
 
     use super::{
-        Always, Boolean, Consistent, Demoted, Element, Emulator, Endoscalar, EndoscalarChallenge,
+        Boolean, Consistent, Demoted, Element, Emulator, Endoscalar, EndoscalarChallenge,
         EndoscalarRangeError, HoistedEndoscalar, Maybe, Point, Uendo,
     };
     use crate::{Simulator, allocator::Standard, vec::CollectFixed};
@@ -1260,32 +1357,10 @@ mod tests {
     }
 
     impl EndoscalarTest {
-        /// The radix-3 walk of [`Endoscalar::group_scale`], in projective
-        /// coordinates with the digit multiples formed by the endomorphism.
+        /// The radix-3 walk of [`Endoscalar::group_scale`], from
+        /// [`super::group_scale_native`].
         pub fn scale<C: Affine>(&self, p: &C) -> C {
-            let bit = |i: usize| self.value.bit(i);
-            let p = p.to_projective();
-
-            let mut acc = if bit(1) { p.endomorphism() } else { p };
-            if bit(0) {
-                acc = -acc;
-            }
-            acc = acc.double();
-
-            for i in 0..super::ENDOSCALAR_DIGITS {
-                let base = 2 + 3 * i;
-                let mut d = match (bit(base + 1), bit(base + 2)) {
-                    (false, false) => p,
-                    (true, false) => p.endomorphism(),
-                    (false, true) => p.endomorphism().endomorphism(),
-                    (true, true) => p + (-p.endomorphism()),
-                };
-                if bit(base) {
-                    d = -d;
-                }
-                acc = acc.double() + acc + d;
-            }
-            acc.into()
+            super::group_scale_native(&self.value, p)
         }
 
         /// The scalar of the walk above, from [`super::lift_endoscalar`].
@@ -1346,7 +1421,7 @@ mod tests {
             let allocator = &mut Standard::new();
             let r = Element::alloc(dr, allocator, r)?;
             let constraints_before_challenge = dr.num_constraints();
-            let r = EndoscalarChallenge::from_element(dr, allocator, r)?;
+            let r = EndoscalarChallenge::from_element(dr, r)?;
             let constraints_after_challenge = dr.num_constraints();
             assert!(constraints_after_challenge > constraints_before_challenge);
             let my_extracted = Endoscalar::extract(r);
@@ -1380,7 +1455,7 @@ mod tests {
 
         let result = Simulator::<Fp>::simulate(-Fp::ONE, |dr, witness| {
             let elem = Element::alloc(dr, &mut (), witness)?;
-            EndoscalarChallenge::from_element(dr, &mut (), elem)?;
+            EndoscalarChallenge::from_element(dr, elem)?;
             Ok(())
         });
 
@@ -1401,7 +1476,7 @@ mod tests {
         let result =
             Emulator::<Wireless<Always<()>, Fp>>::emulate_wireless(-Fp::ONE, |dr, value| {
                 let elem = Element::alloc(dr, &mut (), value)?;
-                EndoscalarChallenge::from_element(dr, &mut (), elem)?;
+                EndoscalarChallenge::from_element(dr, elem)?;
                 Ok(())
             });
 
@@ -1464,37 +1539,27 @@ mod tests {
     }
 
     /// `sample` grinds an out-of-range candidate away and returns the accepted
-    /// candidate together with its payload; `extract_native` then matches the
+    /// candidate together with its payload; its endoscalar matches the
     /// in-circuit extraction.
     #[test]
     fn test_sample_grinds_until_in_range() -> Result<()> {
         // Feed one out-of-range candidate followed by an in-range one. `sample`
         // must reject the first, accept the second, and thread the payload
-        // through unchanged. The wireless emulator is the only driver `sample`
-        // accepts (native witness generation, `Wire = ()`).
+        // through unchanged.
         let in_range = Fp::from(0x0123_4567_89ab_cdefu64);
+        let candidates = [(-Fp::ONE, 7u32), (in_range, 9u32)];
+        let mut attempt = 0usize;
 
-        Emulator::<Wireless<Always<()>, Fp>>::emulate_wireless(in_range, |dr, in_range| {
-            let in_range = in_range.take();
-            let candidates = [(-Fp::ONE, 7u32), (in_range, 9u32)];
-            let mut attempt = 0usize;
-
-            let (challenge, payload) = EndoscalarChallenge::sample(dr, |dr| {
-                let (value, tag) = candidates[attempt];
-                attempt += 1;
-                let elem = Element::alloc(dr, &mut (), Always::<Fp>::just(|| value))?;
-                Ok((elem, tag))
-            })?;
-
-            assert_eq!(attempt, 2, "expected exactly one rejection");
-            assert_eq!(payload, 9, "accepted candidate's payload must be returned");
-            assert_eq!(
-                challenge.extract_native(),
-                super::extract_endoscalar(in_range)?,
-            );
-
-            Ok(())
+        let (value, endo, payload) = Uendo::sample(|| {
+            let candidate = candidates[attempt];
+            attempt += 1;
+            Ok(candidate)
         })?;
+
+        assert_eq!(attempt, 2, "expected exactly one rejection");
+        assert_eq!(value, in_range);
+        assert_eq!(endo, super::extract_endoscalar(in_range)?);
+        assert_eq!(payload, 9, "accepted candidate's payload must be returned");
 
         Ok(())
     }
@@ -1504,31 +1569,23 @@ mod tests {
     /// outcome, never on a real error.
     #[test]
     fn test_sample_propagates_produce_error() -> Result<()> {
-        // The wireless emulator is the sole driver `sample` accepts; the
-        // witness is unused here.
-        Emulator::<Wireless<Always<()>, Fp>>::emulate_wireless((), |dr, _| {
-            let mut calls = 0usize;
-            let outcome = EndoscalarChallenge::sample(dr, |_dr| {
-                calls += 1;
-                Result::<(Element<'_, _>, ())>::Err(ragu_core::Error::InvalidWitness(
-                    "produce failure".into(),
-                ))
-            });
+        let mut calls = 0usize;
+        let outcome = Uendo::sample(|| {
+            calls += 1;
+            Result::<(Fp, ())>::Err(ragu_core::Error::InvalidWitness("produce failure".into()))
+        });
 
-            assert!(outcome.is_err(), "produce error must surface as Err");
-            assert_eq!(calls, 1, "produce error must not be retried");
-
-            Ok(())
-        })?;
+        assert!(outcome.is_err(), "produce error must surface as Err");
+        assert_eq!(calls, 1, "produce error must not be retried");
 
         Ok(())
     }
 
-    /// `try_from_element` classifies an out-of-range element as `Ok(None)` (the
-    /// retry signal) and an in-range element as `Ok(Some(_))`, pinning the
-    /// acceptance boundary at `2^CAPACITY`.
+    /// `try_extract` classifies an out-of-range value as `Ok(None)` (the retry
+    /// signal) and an in-range value as `Ok(Some(_))`, pinning the acceptance
+    /// boundary at `2^CAPACITY`.
     #[test]
-    fn test_try_from_element_classifies_range() -> Result<()> {
+    fn test_try_extract_classifies_range() -> Result<()> {
         let largest_in_range = {
             let mut acc = Fp::ZERO;
             for _ in 0..(Fp::CAPACITY as usize) {
@@ -1538,12 +1595,7 @@ mod tests {
         };
 
         let check = |value: Fp, expect_in_range: bool| -> Result<()> {
-            Emulator::<Wireless<Always<()>, Fp>>::emulate_wireless(value, |dr, value| {
-                let elem = Element::alloc(dr, &mut (), value)?;
-                let classified = EndoscalarChallenge::try_from_element(dr, elem)?;
-                assert_eq!(classified.is_some(), expect_in_range);
-                Ok(())
-            })?;
+            assert_eq!(Uendo::try_extract(value)?.is_some(), expect_in_range);
             Ok(())
         };
 
@@ -1572,6 +1624,106 @@ mod tests {
 
             Ok(())
         })?;
+
+        Ok(())
+    }
+
+    /// The extraction routine's prediction, which the wireless emulator
+    /// returns without executing the body, equals the bits the body
+    /// constrains, in both fields of the cycle: at the edges of the range and
+    /// of the endoscalar's bits, and at random in-range values.
+    #[test]
+    fn test_extract_prediction_matches_execution() -> Result<()> {
+        use ragu_core::pasta::Fq;
+
+        fn check<F: Field>() -> Result<()> {
+            let pow2 = |k: usize| (0..k).fold(F::ONE, |acc, _| acc.double());
+            let mut values = alloc::vec![
+                F::ZERO,
+                F::ONE,
+                pow2(super::ENDOSCALAR_BITS) - F::ONE,
+                pow2(super::ENDOSCALAR_BITS),
+                pow2(F::CAPACITY as usize) - F::ONE,
+            ];
+            while values.len() < 13 {
+                let value = F::random(|bytes| rand::rng().fill_bytes(bytes));
+                if super::endoscalar_in_range(value) {
+                    values.push(value);
+                }
+            }
+
+            for value in values {
+                let predicted = super::extract_endoscalar(value)?;
+                Simulator::<F>::simulate(value, |dr, witness| {
+                    let elem = Element::alloc(dr, &mut (), witness)?;
+                    let endoscalar =
+                        Endoscalar::extract(EndoscalarChallenge::from_element(dr, elem)?);
+                    let executed =
+                        Uendo::from_le_bits(endoscalar.bits().map(|bit| *bit.wire() == F::ONE));
+                    assert_eq!(executed, predicted);
+
+                    Ok(())
+                })?;
+            }
+
+            Ok(())
+        }
+
+        check::<Fp>()?;
+        check::<Fq>()
+    }
+
+    /// The scaling routine's prediction, which the wireless emulator returns
+    /// without executing the body, equals the point the body constrains, on
+    /// both curves of the cycle: for the generator and a random point, each
+    /// scaled by the all-zero and all-one endoscalars, by those with one bit
+    /// flipped at either end, and by random ones.
+    #[test]
+    fn test_group_scale_prediction_matches_execution() -> Result<()> {
+        use ragu_core::pasta::{EqAffine, Fq};
+
+        fn check<C: Affine>(p: C, r: Uendo) -> Result<()> {
+            let predicted = Emulator::emulate_wireless((p, r), |dr, witness| {
+                let (p, r) = witness.cast();
+                let p = Point::alloc(dr, p)?;
+                let r = Endoscalar::alloc(dr, r)?;
+                Ok(r.group_scale(dr, &p)?.value().take())
+            })?;
+            assert_eq!(predicted, EndoscalarTest { value: r }.scale(&p));
+
+            Simulator::simulate((p, r), |dr, witness| {
+                let (p, r) = witness.cast();
+                let p = Point::alloc(dr, p)?;
+                let r = Endoscalar::alloc(dr, r)?;
+                let scaled = r.group_scale(dr, &p)?;
+                let executed = C::from_xy(*scaled.x.wire(), *scaled.y.wire())
+                    .expect("the scaled point is on the curve");
+                assert_eq!(executed, predicted);
+
+                Ok(())
+            })?;
+
+            Ok(())
+        }
+
+        let ones = Uendo::from_le_bits((0..Uendo::BITS).map(|_| true));
+        let mut endoscalars = alloc::vec![Uendo::ZERO, ones];
+        for i in [0, 1, 2, Uendo::BITS - 3, Uendo::BITS - 2, Uendo::BITS - 1] {
+            endoscalars.push(Uendo::ZERO.flip_bit(i));
+            endoscalars.push(ones.flip_bit(i));
+        }
+        endoscalars.extend((0..4).map(|_| random_endoscalar()));
+
+        let ep = EpAffine::generator();
+        let ep_random: EpAffine = (ep * Fq::random(|bytes| rand::rng().fill_bytes(bytes))).into();
+        let eq = EqAffine::generator();
+        let eq_random: EqAffine = (eq * Fp::random(|bytes| rand::rng().fill_bytes(bytes))).into();
+        for r in endoscalars {
+            check(ep, r)?;
+            check(ep_random, r)?;
+            check(eq, r)?;
+            check(eq_random, r)?;
+        }
 
         Ok(())
     }

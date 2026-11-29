@@ -204,7 +204,6 @@ where
         let read = |dr: &mut D, raw: &Element<'dr, D>| -> Result<Endoscalar<'dr, D>> {
             Ok(Endoscalar::extract(EndoscalarChallenge::from_element(
                 dr,
-                &mut (),
                 raw.clone(),
             )?))
         };
@@ -682,7 +681,7 @@ where
         point: C::NestedCurve,
     ) -> Result<()> {
         let point = Point::constant(dr, point)?;
-        let term = endoscalar.group_scale(dr, &point)?;
+        let term = endoscalar.group_scale_inline(dr, &point)?;
         *sum = Some(match sum.take() {
             None => term,
             Some(sum) => NonzeroBank::scope(dr, |dr, bank| sum.add_incomplete(dr, &term, bank))?,

@@ -8,21 +8,22 @@ variable {p : ℕ} [Fact p.Prime]
 
 /-- `Endoscalar::extract` in its canonical-decomposition form: the challenge
 element is decomposed into its `n = F::CAPACITY` little-endian bits and the
-low `ENDOSCALAR_BITS = 143` of them are the endoscalar. Mirrors `EndoscalarChallenge::from_element`
-in `crates/ragu_primitives/src/endoscalar.rs` — every challenge constructor
-(`sample` included) goes through it, and it is the only place constraints are
-emitted; `Endoscalar::extract` itself just projects the bits out.
+low `ENDOSCALAR_BITS = 143` of them are the endoscalar.
+`EndoscalarChallenge::from_element` in `crates/ragu_primitives/src/endoscalar.rs`
+emits the decomposition constraints. `Endoscalar::extract` projects the bits
+out. Native `Uendo::sample` validates candidates through `extract_endoscalar`,
+which emulates `EndoscalarChallenge::from_element`.
 
-The Rust body is `Endoscalar::extract_element`: delegate to
+The Rust body is the `Extract` routine's `execute`: delegate to
 `boolean.rs::decompose`, then keep the first 143 bits. The reimpl delegates
 the same way — `Boolean.Decompose` emits every constraint, and this circuit
 only projects — so the decomposition's canonicity argument lives with
-`Decompose`. Taking 143 bits needs `143 ≤ n`, mirroring `extract_element`'s
+`Decompose`. Taking 143 bits needs `143 ≤ n`, mirroring `execute`'s
 `try_collect_fixed` over the first 143 decomposition bits.
 
-The native range check in `from_element` (`try_just`) runs only during witness
-generation and emits nothing, so it has no counterpart here;
-`ProverAssumptions` carries it.
+The native range check lives in the `Extract` routine's `predict`. It runs
+only during witness generation and emits nothing, so it has no counterpart
+here; `ProverAssumptions` carries it.
 
 Extraction instance: `qa/fv/extraction/src/instances/endoscalar_extract.rs`
 (drives the real gadget). Formal instance:
@@ -34,8 +35,8 @@ def main (n : ℕ) (h_cap : 2 ^ n < p) (h_len : 143 ≤ n) (input : Var field (F
   return Vector.ofFn fun (i : Fin 143) => bits[i.val]'(by have := i.isLt; omega)
 
 /-- Honest-prover precondition: the element is in range. An out-of-range
-element has no `n`-bit decomposition — the case `from_element` rejects and
-`EndoscalarChallenge::sample` resamples away. -/
+element has no `n`-bit decomposition. The native range check rejects it, and
+`Uendo::sample` retries with a fresh candidate. -/
 def ProverAssumptions (n : ℕ) (input : F p) (_data : ProverData (F p))
     (_hint : ProverHint (F p)) :=
   input.val < 2 ^ n

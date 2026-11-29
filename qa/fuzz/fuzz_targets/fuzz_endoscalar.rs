@@ -114,7 +114,7 @@ fuzz_target!(|input: Input| {
     // decomposition range fails extraction with a typed `EndoscalarRangeError`
     // source, so the prover must retry the sampled transcript state instead of
     // extracting it. Classifying on that error exercises the same path
-    // `EndoscalarChallenge::sample` grinds on; any other failure is a bug.
+    // `Uendo::sample` grinds on; any other failure is a bug.
     let extracted = match extract_endoscalar::<Fp>(r) {
         Ok(extracted) => extracted,
         Err(err) => {
@@ -161,7 +161,7 @@ fuzz_target!(|input: Input| {
             let allocator = &mut Standard::new();
             let (r_val, _endo_val, p_val, p2_val, bool_vals) = witness.cast();
             let r_elem = Element::alloc(dr, allocator, r_val)?;
-            let r_elem = EndoscalarChallenge::from_element(dr, allocator, r_elem)?;
+            let r_elem = EndoscalarChallenge::from_element(dr, r_elem)?;
             let endo = Endoscalar::extract(r_elem);
 
             // Circuit lift must match native lift

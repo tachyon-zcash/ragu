@@ -213,9 +213,9 @@ fn test_internal_circuit_constraint_counts() {
     }
 
     check_constraints!(HashesCircuit,             mul = 4012, lin = 7648);
-    check_constraints!(ComputeVCircuit,           mul = 2980, lin = 5131);
-    check_constraints!(BindChallengesCircuit(0),   mul = 3462, lin = 6069);
-    check_constraints!(BindEndoscalarCircuit,      mul = 2015, lin = 4085);
+    check_constraints!(ComputeVCircuit,           mul = 2984, lin = 5131);
+    check_constraints!(BindChallengesCircuit(0),   mul = 3463, lin = 6062);
+    check_constraints!(BindEndoscalarCircuit,      mul = 2020, lin = 4085);
     for step in 0..native::NUM_ENDOSCALING_STEP_CIRCUITS as u32 {
         check_constraints!(EndoscalingStep(step),  mul = 4072, lin = 7872);
     }
@@ -852,7 +852,7 @@ fn test_native_registry_tag() {
         .unwrap();
 
     let expected = Fp::new(udon::fp_hex!(
-        "0x300bf8a1ee8ac1cde62cb43edf445b0be6ef6136e4d3369ed9d11beb238a78d1"
+        "0x0539b08278048b6b3d25ecb87c1af244aeecf43a4b6781af763c29cb4e5dceb1"
     ));
 
     assert_eq!(

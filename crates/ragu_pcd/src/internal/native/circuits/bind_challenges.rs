@@ -11,8 +11,8 @@
 //! The first group checks its sum against the partial in the [`eval`] stage.
 //! The second group continues from that partial and adds the sign, reading the
 //! base case off the [`preamble`] as the native circuits do. In Standard the
-//! final binder adds the $\beta$ term from the unified instance and pins
-//! the full commitment to [`nested_challenges_binding`]. The parent's
+//! final binder adds the $\beta$ term from the unified instance and provides
+//! the full commitment as [`nested_challenges_binding`]. The parent's
 //! [`collapse`](super::collapse) compares it with the walked commitment.
 //! Profiles with separate hashes and collapse bind the sum through the
 //! sign here and add the $\beta$ term in the parent's collapse circuit.
@@ -149,7 +149,7 @@ where
     let generators = C::nested_generators(params);
     for i in range {
         let challenge = read(dr, allocator, i)?;
-        let challenge = EndoscalarChallenge::from_element(dr, allocator, challenge)?;
+        let challenge = EndoscalarChallenge::from_element(dr, challenge)?;
         let bits = Endoscalar::extract(challenge);
         let generator = generators.g()[native_eval::generator_index::<C, R>(i)];
         let term = if C::Profile::NATIVE_COMPUTE_V_CHALLENGES != 0 {
@@ -282,17 +282,14 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, const K: usize>
             acc = NonzeroBank::scope(dr, |dr, bank| acc.add_incomplete(dr, &term, bank))?;
             if C::Profile::MERGE_NATIVE_HASHES_COLLAPSE {
                 let pre_beta = unified_output.pre_beta.read(dr, allocator)?;
-                let pre_beta = EndoscalarChallenge::from_element(dr, allocator, pre_beta)?;
+                let pre_beta = EndoscalarChallenge::from_element(dr, pre_beta)?;
                 let bits = Endoscalar::extract(pre_beta);
                 let base = generators.g()
                     [native_eval::generator_index::<C, R>(nested::stages::challenges::BETA_INDEX)];
                 let beta_term = bits.group_scale_fixed(dr, base)?;
                 acc = NonzeroBank::scope(dr, |dr, bank| acc.add_incomplete(dr, &beta_term, bank))?;
             }
-            let binding = unified_output
-                .nested_challenges_binding
-                .receive(dr, allocator)?;
-            acc.enforce_equal(dr, &binding)?;
+            unified_output.nested_challenges_binding.provide(acc);
         }
 
         let (output, aux) = unified_output.finish(dr, allocator)?;

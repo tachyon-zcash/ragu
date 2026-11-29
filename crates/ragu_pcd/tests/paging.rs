@@ -352,7 +352,7 @@ macro_rules! cuts {
 /// it no longer verify: it fails here, where the fuse fixtures tell of it
 /// at one header size alone. After an intended change, replace the table
 /// with the one the failure prints.
-const CUTS: [(usize, &[(&str, &str)]); 3] = [
+const CUTS: [(usize, &[(&str, &str)]); 4] = [
     (
         4,
         &[
@@ -365,6 +365,13 @@ const CUTS: [(usize, &[(&str, &str)]); 3] = [
         &[
             ("decompression.native", "9a7f8a47c5851367"),
             ("decompression.nested", "96b5b71c28a3d02d"),
+        ],
+    ),
+    (
+        19,
+        &[
+            ("decompression.native", "61981845c172fed8"),
+            ("decompression.nested", "41826e6e305ba8a4"),
         ],
     ),
     (
@@ -383,6 +390,7 @@ fn the_aggregators_cuts_are_pinned() -> Result<()> {
     let found = [
         (4, cuts!(Aggregator<4>)),
         (9, cuts!(Aggregator<9>)),
+        (19, cuts!(Aggregator<19>)),
         (195, cuts!(Aggregator<195>)),
     ];
     let mut table = String::new();

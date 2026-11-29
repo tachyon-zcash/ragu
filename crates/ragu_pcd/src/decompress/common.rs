@@ -1251,9 +1251,7 @@ where
         challenge: &Challenge<'dr, D>,
     ) -> Result<Endoscalar<'dr, D>> {
         Ok(match &challenge.raw {
-            Some(raw) => {
-                Endoscalar::extract(EndoscalarChallenge::from_element(dr, &mut (), raw.clone())?)
-            }
+            Some(raw) => Endoscalar::extract(EndoscalarChallenge::from_element(dr, raw.clone())?),
             None => {
                 let bits = self.witness.as_ref().map(|w| w.aux.read(challenge.key));
                 let endoscalar = Endoscalar::alloc(dr, bits)?;
@@ -1308,7 +1306,7 @@ where
                                 endoscalar
                             }
                         };
-                        endoscalar.group_scale(dr, &point)?
+                        endoscalar.group_scale_inline(dr, &point)?
                     }
                     None => point,
                 };
@@ -1377,7 +1375,7 @@ where
             acc = NonzeroBank::scope(dr, |dr, bank| {
                 let mut acc = acc;
                 for add in stretch {
-                    let scaled = endoscalar.group_scale(dr, &acc)?;
+                    let scaled = endoscalar.group_scale_inline(dr, &acc)?;
                     acc = match add {
                         Some(add) => {
                             let add = add.point(dr)?;
@@ -1732,9 +1730,9 @@ where
             let scaled = Point::alloc(dr, value)?;
             let endoscalar = self.endoscalar(dr, &round_challenge(j))?;
             endoscalar
-                .group_scale(dr, &scaled)?
+                .group_scale_inline(dr, &scaled)?
                 .enforce_equal(dr, &self.message_point(l(j)))?;
-            let scaled_r = endoscalar.group_scale(dr, &self.message_point(r(j)))?;
+            let scaled_r = endoscalar.group_scale_inline(dr, &self.message_point(r(j)))?;
             left = NonzeroBank::scope(dr, |dr, bank| {
                 left.add_incomplete(dr, &scaled, bank)?
                     .add_incomplete(dr, &scaled_r, bank)
