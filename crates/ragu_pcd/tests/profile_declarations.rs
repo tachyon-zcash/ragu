@@ -707,29 +707,53 @@ fn aggregator_declares_the_decompression() {
     // native stages; its nested pages and its nested stages. A paged
     // circuit of the fuse adds a polynomial for each page before its last
     // and for each carry stage, and a paged step takes that many more.
-    let expected = |native_pages: usize, nested_pages: usize, pages: crate::profile::PageCounts| {
-        let mut shape = Shape::solve_with_online(
-            native::num_fixed_rx::<Aggregator<4>>()
-                + native_pages
-                + 1
-                + aggregator::NATIVE_STAGES
-                + batch
-                + paging::rxs::<Aggregator<4>>(&pages, false),
-            nested_pages + nested_stages + batch + paging::rxs::<Aggregator<4>>(&pages, true),
-            21,
-            21,
-            (per_step, 1 + paging::added(pages.endoscaling_step)),
-            (per_step, 1 + paging::added(pages.nested_endoscaling_step)),
-        );
-        shape.source_polynomials = 2;
-        shape
-    };
-    assert_eq!(shape, expected(62, 40, pages));
-    assert_eq!((shape.native_steps, shape.nested_steps), (36, 37));
+    let expected =
+        |native_fixed: usize, native_pages: usize, nested_pages: usize, pages: PageCounts| {
+            let mut shape = Shape::solve_with_online(
+                native_fixed
+                    + native_pages
+                    + 1
+                    + aggregator::NATIVE_STAGES
+                    + batch
+                    + paging::rxs::<Aggregator<4>>(&pages, false),
+                nested_pages + nested_stages + batch + paging::rxs::<Aggregator<4>>(&pages, true),
+                21,
+                21,
+                (per_step, 1 + paging::added(pages.endoscaling_step)),
+                (per_step, 1 + paging::added(pages.nested_endoscaling_step)),
+            );
+            shape.source_polynomials = 2;
+            shape
+        };
+    assert_eq!(
+        shape,
+        expected(native::num_fixed_rx::<Aggregator<4>>(), 59, 37, pages)
+    );
+    assert_eq!(shape, Shape::of::<Aggregator<19>>());
+    assert_eq!((shape.native_steps, shape.nested_steps), (35, 36));
     assert_eq!(
         Shape::of::<Aggregator<195>>(),
-        expected(68, 42, Aggregator::<195>::PAGE_COUNTS),
+        expected(
+            native::num_fixed_rx::<Aggregator<195>>(),
+            68,
+            42,
+            Aggregator::<195>::PAGE_COUNTS,
+        ),
     );
+    assert_eq!(
+        Shape::of::<Aggregator<20>>(),
+        Shape::of::<Aggregator<195>>()
+    );
+    // Includes the statement circuit and the two online batch helpers.
+    let native_circuits = native::InternalCircuitIndex::all::<Aggregator<19>>()
+        .into_iter()
+        .filter(|id| !id.is_mask())
+        .count();
+    let nested_circuits = nested::InternalCircuitIndex::all::<Aggregator<19>>()
+        .into_iter()
+        .filter(|id| !id.is_mask())
+        .count();
+    assert_eq!((native_circuits, nested_circuits), (100, 76));
     assert!(shape.polynomials() > Shape::of::<Standard>().polynomials());
     std::println!(
         "aggregator at header size 4: {shape:?}, {} polynomials",

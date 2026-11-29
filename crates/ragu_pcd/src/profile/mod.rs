@@ -313,10 +313,10 @@ pub trait Profile: Copy + Default + Eq + fmt::Debug + Send + Sync + 'static {
     /// Nested counterpart of [`Self::NATIVE_ONLINE_CONSUMERS`].
     const NESTED_ONLINE_CONSUMERS: &'static [u32] = &[];
 
-    /// Whether the native evaluation circuit also checks the first three
-    /// terms of the nested challenge commitment. The remaining five terms
-    /// are checked by a single standalone binder.
-    const BIND_FIRST_CHALLENGES_IN_COMPUTE_V: bool = false;
+    /// How many of the nested challenge commitment's first three terms the
+    /// native evaluation circuit checks. A single binder checks the remainder
+    /// when this count is positive. A count of zero uses two standalone binders.
+    const NATIVE_COMPUTE_V_CHALLENGES: usize = 0;
 
     /// The endoscalings a native endoscaling step performs: what fits a
     /// step beside the stages it reserves at the profile's rank. The walk
@@ -870,9 +870,15 @@ pub trait Profile: Copy + Default + Eq + fmt::Debug + Send + Sync + 'static {
     /// a statement circuit, which only the native side carries; if an
     /// extension's binding names a stage, an output header slot or a batch
     /// polynomial the step does not have; if the native extension's binding
-    /// names an output header slot at all; or if the product of the two
+    /// names an output header slot at all; if the native evaluation circuit
+    /// binds more than three challenges; or if the product of the two
     /// endoscaling counts is at most four.
     fn check() -> Result<()> {
+        if Self::NATIVE_COMPUTE_V_CHALLENGES > 3 {
+            return Err(Error::Initialization(
+                "the native evaluation circuit can bind at most three challenges".into(),
+            ));
+        }
         Self::NATIVE_ONLINE.check()?;
         Self::NESTED_ONLINE.check()?;
         for (mesh, layout, domain) in [
@@ -1696,7 +1702,7 @@ pub struct Standard;
 
 impl Profile for Standard {
     const NAME: &'static str = "standard";
-    const BIND_FIRST_CHALLENGES_IN_COMPUTE_V: bool = true;
+    const NATIVE_COMPUTE_V_CHALLENGES: usize = 3;
     const BUILT_IN: Option<BuiltIn> = Some(BuiltIn(TypeId::of::<Self>));
     const NATIVE_EXTENSION: usize = 0;
     const NESTED_EXTENSION: usize = 0;

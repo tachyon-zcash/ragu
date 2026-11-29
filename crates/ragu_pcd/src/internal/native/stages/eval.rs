@@ -17,7 +17,7 @@
 //! $f(X)$) at $u$ for all the queried polynomials.
 //!
 //! It also carries the partial sum from the first group of nested challenge
-//! terms. Standard checks it in `compute_v`. Other profiles use a separate
+//! terms. The profile checks it in `compute_v` or a separate
 //! `bind_challenges` circuit. The final binder includes this partial in the
 //! nested challenge stage commitment without its $\beta$ term and pins the
 //! result to the unified instance.

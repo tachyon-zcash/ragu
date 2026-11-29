@@ -1485,8 +1485,8 @@ mod aggregator {
     fn stage_pins_follow_the_header_size() {
         type Narrow = Aggregator<19>;
         type Wide = Aggregator<20>;
-        assert_eq!(Narrow::NATIVE_PAGES.num_pages(), 62);
-        assert_eq!(Narrow::NESTED_PAGES.num_pages(), 40);
+        assert_eq!(Narrow::NATIVE_PAGES.num_pages(), 59);
+        assert_eq!(Narrow::NESTED_PAGES.num_pages(), 37);
         assert_eq!(Wide::NATIVE_PAGES.num_pages(), 68);
         assert_eq!(Wide::NESTED_PAGES.num_pages(), 42);
         assert_eq!(Narrow::NATIVE_PAGES.carry(), Wide::NATIVE_PAGES.carry());
@@ -1495,6 +1495,8 @@ mod aggregator {
         assert_eq!(Narrow::NESTED_PAGES, P::NESTED_PAGES);
         assert_eq!(Wide::NATIVE_PAGES, Aggregator::<195>::NATIVE_PAGES);
         assert_eq!(Wide::NESTED_PAGES, Aggregator::<195>::NESTED_PAGES);
+        assert_eq!(Narrow::NATIVE_COMPUTE_V_CHALLENGES, 1);
+        assert_eq!(Wide::NATIVE_COMPUTE_V_CHALLENGES, 0);
     }
 
     /// A rank other than the aggregator's.

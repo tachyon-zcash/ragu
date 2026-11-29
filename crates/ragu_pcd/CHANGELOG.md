@@ -126,6 +126,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- For headers up to 19 fields, Aggregator uses 59 native and 37 nested
+  decompression pages. Its native batch evaluation binds the first nested
+  challenge, leaving one binder for the other seven. Both proof schemas
+  move to version 8.
+
 - Standard combines the first three challenge bindings with the native batch
   evaluation. One binder checks the remaining five. Fixed-base multiplication
   keeps the two circuits within the wallet rank's budget at wider headers.

@@ -29,8 +29,8 @@
 //! - Compute $v = f(u) + \text{effective\_beta} \cdot \text{eval}$
 //! - Set computed [$v$] in unified output, enforcing correctness
 //!
-//! The standard profile also checks the first three terms of the nested
-//! challenge commitment against the eval stage's partial.
+//! Profiles can also check the first terms of the nested challenge
+//! commitment against the eval stage's partial.
 //!
 //! ## Staging
 //!
@@ -270,7 +270,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> MultiStageCircuit<C::C
         let w = unified_output.w.read(dr, allocator)?;
         let y = unified_output.y.read(dr, allocator)?;
         let z = unified_output.z.read(dr, allocator)?;
-        if C::Profile::BIND_FIRST_CHALLENGES_IN_COMPUTE_V {
+        if C::Profile::NATIVE_COMPUTE_V_CHALLENGES != 0 {
             let challenges = [&w, &y, &z];
             super::bind_challenges::enforce_first_group::<C, R, _, _>(
                 dr,

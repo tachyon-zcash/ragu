@@ -956,7 +956,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 .into_iter()
                 .map(OutputRef::Instance)
                 .collect();
-        if C::Profile::BIND_FIRST_CHALLENGES_IN_COMPUTE_V {
+        if C::Profile::NATIVE_COMPUTE_V_CHALLENGES != 0 {
             compute_v_outputs.extend(
                 stage_wire_indices::<_, R, Eval<C, R, HEADER_SIZE>>(|stage| {
                     wires_of(&stage.partials[0])

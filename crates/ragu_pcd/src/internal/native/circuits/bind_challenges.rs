@@ -79,10 +79,10 @@ pub const NUM_CHALLENGE_GROUPS: usize = 2;
 
 /// Where the first group ends in challenge-stage order.
 pub const fn first_group_len<P: Profile>() -> usize {
-    if P::BIND_FIRST_CHALLENGES_IN_COMPUTE_V {
-        3
-    } else {
+    if P::NATIVE_COMPUTE_V_CHALLENGES == 0 {
         4
+    } else {
+        P::NATIVE_COMPUTE_V_CHALLENGES
     }
 }
 
@@ -157,7 +157,7 @@ where
         let challenge = EndoscalarChallenge::from_element(dr, allocator, challenge)?;
         let bits = Endoscalar::extract(challenge);
         let generator = generators.g()[native_eval::generator_index::<C, R>(i)];
-        let term = if C::Profile::BIND_FIRST_CHALLENGES_IN_COMPUTE_V {
+        let term = if C::Profile::NATIVE_COMPUTE_V_CHALLENGES != 0 {
             bits.group_scale_fixed(dr, generator)?
         } else {
             let generator = Point::constant(dr, generator)?;
@@ -255,7 +255,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, const K: usize>
         let mut unified_output = OutputBuilder::new(witness.map(|w| w.unified));
         let generators = C::nested_generators(self.params);
 
-        let group = K + C::Profile::BIND_FIRST_CHALLENGES_IN_COMPUTE_V as usize;
+        let group = K + (C::Profile::NATIVE_COMPUTE_V_CHALLENGES != 0) as usize;
         let mut read = |dr: &mut D, allocator: &mut _, i| {
             read_challenge(&mut unified_output, dr, allocator, i)
         };

@@ -92,7 +92,8 @@ const NESTED_CARRY: usize = 192;
 ///
 /// Decompression takes header sizes from 1 through 195 field elements.
 /// At widths up to 19 fields, the decompression layout uses fewer pages
-/// and the smaller proof shortens both Fuse walks.
+/// and the smaller proof shortens both Fuse walks. Native `compute_v`
+/// checks the first nested challenge, and one binder checks the other seven.
 /// Finalization checks the gate budget for the selected width, which
 /// must match on both sides of decompression.
 /// The profile declares its page counts at compile time, and a side's
@@ -171,7 +172,7 @@ impl<const HEADER_SIZE: usize> Aggregator<HEADER_SIZE> {
     /// (`decompression_census`, with the crate's `test-utils` feature).
     pub const NATIVE_PAGES: PageCount =
         PageCount::new(if Self::HEADER_SIZE <= PACKED_HEADER_SIZE {
-            62
+            59
         } else {
             68
         })
@@ -181,7 +182,7 @@ impl<const HEADER_SIZE: usize> Aggregator<HEADER_SIZE> {
     /// [`NATIVE_PAGES`](Self::NATIVE_PAGES) for the native side.
     pub const NESTED_PAGES: PageCount =
         PageCount::new(if Self::HEADER_SIZE <= PACKED_HEADER_SIZE {
-            40
+            37
         } else {
             42
         })
@@ -276,6 +277,7 @@ impl<const HEADER_SIZE: usize> Aggregator<HEADER_SIZE> {
 impl<const HEADER_SIZE: usize> Profile for Aggregator<HEADER_SIZE> {
     const NAME: &'static str = AGGREGATOR_NAME;
     const BUILT_IN: Option<BuiltIn> = Some(BuiltIn(TypeId::of::<Self>));
+    const NATIVE_COMPUTE_V_CHALLENGES: usize = (HEADER_SIZE <= PACKED_HEADER_SIZE) as usize;
     // The pages, the statement circuit and the stages on the native side;
     // the pages and the stages on the nested side. A side's last page is
     // its binding circuit.

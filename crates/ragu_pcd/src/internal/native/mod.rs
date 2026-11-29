@@ -169,7 +169,7 @@ pub const NUM_BINDERS: usize = num_binders::<crate::profile::Standard>();
 
 /// Standalone native challenge binders.
 pub(crate) const fn num_binders<P: Profile>() -> usize {
-    circuits::bind_challenges::NUM_CHALLENGE_GROUPS - P::BIND_FIRST_CHALLENGES_IN_COMPUTE_V as usize
+    circuits::bind_challenges::NUM_CHALLENGE_GROUPS - (P::NATIVE_COMPUTE_V_CHALLENGES != 0) as usize
 }
 
 /// The default fixed native polynomial count for a profile with two
