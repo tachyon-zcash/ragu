@@ -8,10 +8,11 @@ variable {p : ℕ} [Fact p.Prime]
 
 /-- `Endoscalar::extract` in its canonical-decomposition form: the challenge
 element is decomposed into its `n = F::CAPACITY` little-endian bits and the
-low `ENDOSCALAR_BITS = 143` of them are the endoscalar. Mirrors `EndoscalarChallenge::from_element`
-in `crates/ragu_primitives/src/endoscalar.rs` — every challenge constructor
-(`sample` included) goes through it, and it is the only place constraints are
-emitted; `Endoscalar::extract` itself just projects the bits out.
+low `ENDOSCALAR_BITS = 143` of them are the endoscalar.
+`EndoscalarChallenge::from_element` in `crates/ragu_primitives/src/endoscalar.rs`
+emits the decomposition constraints. `Endoscalar::extract` projects the bits
+out. Native `Uendo::sample` validates candidates through `extract_endoscalar`,
+which emulates `EndoscalarChallenge::from_element`.
 
 The Rust body is the `Extract` routine's `execute`: delegate to
 `boolean.rs::decompose`, then keep the first 143 bits. The reimpl delegates
@@ -34,8 +35,8 @@ def main (n : ℕ) (h_cap : 2 ^ n < p) (h_len : 143 ≤ n) (input : Var field (F
   return Vector.ofFn fun (i : Fin 143) => bits[i.val]'(by have := i.isLt; omega)
 
 /-- Honest-prover precondition: the element is in range. An out-of-range
-element has no `n`-bit decomposition — the case `from_element` rejects and
-`EndoscalarChallenge::sample` resamples away. -/
+element has no `n`-bit decomposition. The native range check rejects it, and
+`Uendo::sample` retries with a fresh candidate. -/
 def ProverAssumptions (n : ℕ) (input : F p) (_data : ProverData (F p))
     (_hint : ProverHint (F p)) :=
   input.val < 2 ^ n

@@ -228,11 +228,10 @@ impl<'dr, D: Driver<'dr>> EndoscalarChallenge<'dr, D> {
     /// inside the extraction routine, which allocates with its own allocator,
     /// so its constraints do not depend on the caller's allocator.
     ///
-    /// It serves the in-circuit verifier path, where an honest prover has
-    /// already ground the challenge into range and it is only re-derived
-    /// (see the `compute_v` internal circuit). Native provers sampling a fresh
-    /// challenge use [`Uendo::sample`] instead, which owns the
-    /// rejection-sampling loop and so cannot be skipped.
+    /// Circuit callers use this after the prover has sampled an in-range
+    /// challenge. In fuse, `hashes_2` derives `pre_beta` from the transcript,
+    /// and `compute_v` reads it from the unified instance and decomposes it.
+    /// Native provers use [`Uendo::sample`] to sample fresh challenges.
     ///
     /// # Soundness
     ///
@@ -278,19 +277,14 @@ impl Uendo {
     /// $2^{\mathtt{CAPACITY}}$) is returned with its endoscalar and payload.
     /// For an out-of-range candidate, `produce` is called again.
     ///
-    /// The retry loop wraps the code that produces the candidate, so a prover
-    /// cannot retry only the final squeeze: each retry reruns `produce`, which
-    /// must redraw the randomness the candidate depends on. `produce` is
-    /// required to differ between calls. It runs during native witness
-    /// generation, never on a driver walk, so the determinism requirement on
-    /// circuit code does not apply.
+    /// Each retry reruns `produce`, which must redraw the randomness the
+    /// candidate depends on. This happens during native witness generation.
     ///
     /// Validation goes through [`extract_endoscalar`], which emulates
     /// [`EndoscalarChallenge::from_element`]. This check serves completeness
     /// only: it keeps an honest prover from storing a challenge the circuits
-    /// cannot decompose. Soundness comes from the in-circuit decomposition,
-    /// when a circuit re-derives the challenge and passes it to
-    /// [`EndoscalarChallenge::from_element`].
+    /// cannot decompose. [`EndoscalarChallenge::from_element`] constrains the
+    /// decomposition of the transcript-bound challenge in circuit.
     ///
     /// # Completeness
     ///
