@@ -1251,9 +1251,7 @@ where
         challenge: &Challenge<'dr, D>,
     ) -> Result<Endoscalar<'dr, D>> {
         Ok(match &challenge.raw {
-            Some(raw) => {
-                Endoscalar::extract(EndoscalarChallenge::from_element(dr, &mut (), raw.clone())?)
-            }
+            Some(raw) => Endoscalar::extract(EndoscalarChallenge::from_element(dr, raw.clone())?),
             None => {
                 let bits = self.witness.as_ref().map(|w| w.aux.read(challenge.key));
                 let endoscalar = Endoscalar::alloc(dr, bits)?;
