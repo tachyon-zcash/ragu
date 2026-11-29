@@ -1,14 +1,15 @@
-//! Circuit binding the native endoscaling walk at both ends: the walk
-//! stage's endoscalar bits to `pre_beta`, every points stage to the curve,
-//! and the persistent polynomial commitments to the unified instance.
+//! The final step of the native endoscaling walk. It also binds the walk
+//! stage's endoscalar bits to `pre_beta` and the persistent polynomial
+//! commitments to the unified instance.
 //!
 //! The endoscaling steps walk the nested batch's commitments with the bits
 //! and hoisted bit products the [`WalkStage`] holds. This circuit reads
 //! `pre_beta` from the unified instance, extracts the endoscalar from it
 //! exactly as `compute_v` does, hoists its products, and enforces the stage's
 //! gadget equal to that wire by wire, so that the walk is by the transcript's
-//! $\beta$. It loads every input stage enforced, so that every
-//! point the walk consumes lies on the curve. It covers the
+//! $\beta$. Like the preceding steps, it checks curve membership of the
+//! points it consumes. It also checks the nested online input-stage
+//! commitment, which is outside the walk. It covers the
 //! [`nested_p_commitment`] slot, enforcing it equal to the walk's last
 //! interstitial: a parent walks the cached $P_n$ and holds that copy against
 //! this slot in its native `collapse`, which is what makes the nested batch's
@@ -47,16 +48,21 @@ use ragu_core::{
 use ragu_primitives::{
     Endoscalar, EndoscalarChallenge, GadgetExt as _, HoistedEndoscalar, Point, WithSuffix,
     allocator::Standard,
+    consistent::Consistent,
     io::Write,
-    vec::{CollectFixed, FixedVec},
+    vec::{CollectFixed, FixedVec, Len},
 };
 
-use super::super::{
-    stages::points::{
-        AbStage, BindingStage, FStage, Inputs, PreambleStage, RegistryWxStage, WalkStage,
-        WalkWitness,
+use super::{
+    super::{
+        NumStepCircuits,
+        stages::points::{
+            AbStage, BindingStage, FStage, Inputs, PreambleStage, RegistryWxStage, WalkInputs,
+            WalkStage, WalkWitness,
+        },
+        unified::{self, OutputBuilder},
     },
-    unified::{self, OutputBuilder},
+    endoscaling_step::enforce_step,
 };
 use crate::profile::{
     ProfiledCycle,
@@ -73,9 +79,8 @@ pub struct Output<'dr, D: Driver<'dr>, C: ProfiledCycle<CircuitField = D::F>> {
     pub online_points: FixedVec<Point<'dr, D, C::NestedCurve>, PolynomialsLen<C::Profile, Nested>>,
 }
 
-/// Circuit binding the walk stage's endoscalar bits to `pre_beta`, the
-/// points stages to the curve and the persistent polynomial commitments
-/// to the instance.
+/// Circuit checking the final walk step and binding its bits and outputs
+/// to the unified instance.
 pub struct Circuit<C: Cycle, R> {
     _marker: PhantomData<(C, R)>,
 }
@@ -134,14 +139,27 @@ impl<C: ProfiledCycle, R: Rank> MultiStageCircuit<C::CircuitField, R> for Circui
         let (walk, builder) = builder.add_stage::<WalkStage<C::NestedCurve, C::Profile>>()?;
         let dr = builder.finish();
 
-        // Enforced: every point the walk consumes lies on the curve.
         let inputs = witness.as_ref().map(|w| w.inputs);
-        let _ = binding.enforced(dr, inputs.as_ref().map(|i| &i.binding))?;
-        let preamble = preamble.enforced(dr, inputs.as_ref().map(|i| &i.preamble))?;
-        let registry_wx = registry_wx.enforced(dr, inputs.as_ref().map(|i| &i.registry_wx))?;
-        let ab = ab.enforced(dr, inputs.as_ref().map(|i| &i.ab))?;
-        let f = f.enforced(dr, inputs.as_ref().map(|i| &i.f))?;
+        let binding = binding.unenforced(dr, inputs.as_ref().map(|i| &i.binding))?;
+        let preamble = preamble.unenforced(dr, inputs.as_ref().map(|i| &i.preamble))?;
+        let registry_wx = registry_wx.unenforced(dr, inputs.as_ref().map(|i| &i.registry_wx))?;
+        let ab = ab.unenforced(dr, inputs.as_ref().map(|i| &i.ab))?;
+        let f = f.unenforced(dr, inputs.as_ref().map(|i| &i.f))?;
         let walk = walk.unenforced(dr, witness.as_ref().map(|w| w.walk))?;
+
+        binding.online_input.enforce_consistent(dr)?;
+        enforce_step(
+            dr,
+            NumStepCircuits::<C::Profile>::len(),
+            &WalkInputs {
+                binding: &binding,
+                preamble: &preamble,
+                registry_wx: &registry_wx,
+                ab: &ab,
+                f: &f,
+            },
+            &walk,
+        )?;
 
         let allocator = &mut Standard::new();
         let mut unified_output = OutputBuilder::new(witness.map(|w| w.unified));

@@ -7,13 +7,10 @@
 //! - **Collapse**: pins the nested [`unified`] instance to its stages,
 //!   holds the [`PointsStage`] inputs to the bridge stage commitments of the
 //!   current step, and verifies both layers of the children's nested fold.
-//! - **Compute v**: recomputes the nested batch evaluation $v_n$, the mirror
-//!   of the native `compute_v`.
+//!   It also recomputes the nested batch evaluation $v_n$.
 //!
-//! The collapse and compute-v circuits share the [`unified`]
-//! instance as their public input, each constraining the slots it owns.
-//! Both load every nested stage. A relation between two stages belongs in
-//! collapse, which also holds the stages' contracts.
+//! Collapse loads every nested stage, holds their contracts, and binds the
+//! entire nested unified instance.
 //!
 //! [`PointsStage`]: crate::internal::endoscalar::PointsStage
 
@@ -163,8 +160,8 @@ pub type EndoscalingStepWitness<'source, C, P> =
     endoscalar::EndoscalingStepWitness<'source, C, NumPoints<P>, Endoscalings<P>>;
 
 /// The number of circuits whose public input is the nested [`unified`]
-/// instance: collapse and compute-v.
-pub const NUM_INSTANCE_CIRCUITS: usize = 2;
+/// instance: collapse.
+pub const NUM_INSTANCE_CIRCUITS: usize = 1;
 
 /// The nested rx polynomials that are not endoscaling steps: the instance
 /// circuits', the endoscalar and points stages', the nine bridge stages'
@@ -318,8 +315,6 @@ pub enum InternalCircuitIndex {
     EndoscalingStep(u32),
     /// Circuit binding the nested instance and verifying the children's nested fold.
     Collapse,
-    /// Circuit computing the nested batch evaluation $v_n$.
-    ComputeV,
     /// A circuit of the profile's nested extension (see
     /// [`Extension`](crate::profile::Extension)).
     ExtensionCircuit(u32),
@@ -363,10 +358,6 @@ impl InternalCircuitIndex {
     /// equal to the number of entries in [`InternalCircuitIndex::ALL`].
     pub const NUM: usize = NUM_ENDOSCALING_STEPS + NUM_FIXED_INTERNAL;
 
-    /// The circuits whose public input is the nested [`unified`] instance,
-    /// in claim order.
-    pub const INSTANCE: [Self; NUM_INSTANCE_CIRCUITS] = [Self::Collapse, Self::ComputeV];
-
     /// All variants in canonical iteration order.
     ///
     /// This order must match the registry finalization concatenation order
@@ -390,7 +381,6 @@ impl InternalCircuitIndex {
             }
         }
         push(&mut slots, &mut c, Self::Collapse);
-        push(&mut slots, &mut c, Self::ComputeV);
         push(&mut slots, &mut c, Self::EndoscalarStage);
         push(&mut slots, &mut c, Self::PointsStage);
         push(&mut slots, &mut c, Self::PointsFinalStaged);
@@ -432,7 +422,7 @@ impl InternalCircuitIndex {
                     all.extend((0..num_steps as u32).map(Self::EndoscalingStep))
                 }
                 Self::EndoscalingStep(_) => {}
-                Self::ComputeV => {
+                Self::Collapse => {
                     all.push(id);
                     all.extend((0..extension.circuits.len() as u32).map(Self::ExtensionCircuit));
                 }
@@ -452,12 +442,13 @@ impl InternalCircuitIndex {
         use InternalCircuitIndex::*;
         let steps = NumSteps::<P>::len();
         let extension = crate::profile::extension_lengths::<P>(true);
-        let mask = steps + 2 + extension.circuits;
+        let mask = steps + NUM_INSTANCE_CIRCUITS + extension.circuits;
         let pos = match self {
             EndoscalingStep(i) => super::checked_index(i, steps),
             Collapse => steps,
-            ComputeV => steps + 1,
-            ExtensionCircuit(i) => steps + 2 + super::checked_index(i, extension.circuits),
+            ExtensionCircuit(i) => {
+                steps + NUM_INSTANCE_CIRCUITS + super::checked_index(i, extension.circuits)
+            }
             EndoscalarStage => mask,
             PointsStage => mask + 1,
             PointsFinalStaged => mask + 2,
@@ -503,7 +494,7 @@ impl InternalCircuitIndex {
     pub fn is_mask(self) -> bool {
         use InternalCircuitIndex::*;
         match self {
-            EndoscalingStep(_) | Collapse | ComputeV | ExtensionCircuit(_) => false,
+            EndoscalingStep(_) | Collapse | ExtensionCircuit(_) => false,
             EndoscalarStage | PointsStage | PointsFinalStaged | BridgePreamble | BridgeHash
             | BridgeSPrime | BridgeInnerError | BridgeOuterError | BridgeAB | BridgeQuery
             | BridgeF | BridgeEval | ChallengeStage | ChallengeFinalStaged | ExtensionMask(_) => {
@@ -524,8 +515,6 @@ pub enum RxIndex {
     EndoscalingStep(u32),
     /// Collapse circuit rx polynomial.
     Collapse,
-    /// Compute-v circuit rx polynomial.
-    ComputeV,
     /// The rx polynomial of a circuit of the profile's nested extension.
     ExtensionCircuit(u32),
     /// EndoscalarStage rx polynomial.
@@ -563,7 +552,7 @@ impl RxIndex {
 
     /// The rx polynomials of the instance circuits, in
     /// [`InternalCircuitIndex::INSTANCE`] order.
-    pub const INSTANCE: [Self; NUM_INSTANCE_CIRCUITS] = [Self::Collapse, Self::ComputeV];
+    pub const INSTANCE: [Self; NUM_INSTANCE_CIRCUITS] = [Self::Collapse];
 
     /// The twelve nested stages, in the order of their gates: the chain an
     /// instance circuit reserves and loads (see
@@ -620,7 +609,6 @@ impl RxIndex {
             }
         }
         push(&mut slots, &mut c, Self::Collapse);
-        push(&mut slots, &mut c, Self::ComputeV);
         push(&mut slots, &mut c, Self::EndoscalarStage);
         push(&mut slots, &mut c, Self::PointsStage);
         push(&mut slots, &mut c, Self::BridgePreamble);
@@ -673,27 +661,26 @@ impl RxIndex {
         match self {
             EndoscalingStep(i) => super::checked_index(i, steps),
             Collapse => steps,
-            ComputeV => steps + 1,
-            EndoscalarStage => steps + 2,
-            PointsStage => steps + 3,
-            BridgePreamble => steps + 4,
-            BridgeHash => steps + 5,
-            BridgeSPrime => steps + 6,
-            BridgeInnerError => steps + 7,
-            BridgeOuterError => steps + 8,
-            BridgeAB => steps + 9,
-            BridgeQuery => steps + 10,
-            BridgeF => steps + 11,
-            BridgeEval => steps + 12,
-            ChallengeStage => steps + 13,
+            EndoscalarStage => steps + 1,
+            PointsStage => steps + 2,
+            BridgePreamble => steps + 3,
+            BridgeHash => steps + 4,
+            BridgeSPrime => steps + 5,
+            BridgeInnerError => steps + 6,
+            BridgeOuterError => steps + 7,
+            BridgeAB => steps + 8,
+            BridgeQuery => steps + 9,
+            BridgeF => steps + 10,
+            BridgeEval => steps + 11,
+            ChallengeStage => steps + 12,
             ExtensionCircuit(i) => {
                 steps
-                    + 14
+                    + 13
                     + super::checked_index(i, crate::profile::extension_lengths::<P>(true).circuits)
             }
             ExtensionStage(i) => {
                 steps
-                    + 14
+                    + 13
                     + crate::profile::extension_lengths::<P>(true).circuits
                     + super::checked_index(i, crate::profile::extension_lengths::<P>(true).stages)
             }
@@ -788,10 +775,6 @@ pub fn register_all<'params, C: ProfiledCycle, R: Rank>(
             }
             Collapse => {
                 let circuit = circuits::collapse::Circuit::<C::HostCurve, R, C::Profile>::new();
-                pages.circuit(registry, MultiStage::new(circuit))?
-            }
-            ComputeV => {
-                let circuit = circuits::compute_v::Circuit::<C::HostCurve, R, C::Profile>::new();
                 pages.circuit(registry, MultiStage::new(circuit))?
             }
             EndoscalarStage => registry.register_mask(<endoscalar::EndoscalarStage as StageExt<

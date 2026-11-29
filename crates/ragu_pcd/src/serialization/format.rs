@@ -75,8 +75,8 @@ impl PayloadKind {
         }
     }
 }
-const PROOF_SCHEMA_VERSION: u16 = 5;
-const COMPRESSED_SCHEMA_VERSION: u16 = 5;
+const PROOF_SCHEMA_VERSION: u16 = 6;
+const COMPRESSED_SCHEMA_VERSION: u16 = 6;
 // Matches the verification semantics identified by RAGU_TAG and IPA_TAG.
 // Held at 1 until the first release: nothing is deployed, so a change to
 // the semantics before then, such as the lifted challenges and the run
@@ -341,20 +341,20 @@ mod tests {
         );
     }
 
-    // Schema v5 pins the standard profile's shape after the native Fuse
+    // Schema v6 pins the standard profile's shape after the native Fuse
     // consolidation at the wallet rank.
     #[test]
-    fn schema_v5_pins_protocol_and_shape() {
-        assert_eq!(PROOF_SCHEMA_VERSION, 5);
-        assert_eq!(COMPRESSED_SCHEMA_VERSION, 5);
+    fn schema_v6_pins_protocol_and_shape() {
+        assert_eq!(PROOF_SCHEMA_VERSION, 6);
+        assert_eq!(COMPRESSED_SCHEMA_VERSION, 6);
         assert_eq!(crate::RAGU_TAG, b"ragu-pcd-v1");
         assert_eq!(crate::ipa::IPA_TAG, b"ragu-ipa-v1");
         assert_eq!(ragu_primitives::ENDOSCALAR_BITS, 143);
         assert_eq!(
             Shape::of::<Standard>(),
             Shape {
-                native_rx: 26,
-                nested_points: 78,
+                native_rx: 25,
+                nested_points: 76,
                 nested_steps: 10,
                 nested_rx: 24,
                 nested_online: 0,
@@ -387,11 +387,11 @@ mod tests {
             Proof::<Pasta, WalletRank>::encoded_len(),
             28 + payload::<WalletRank>()
         );
-        // 61 instance points; 17 instance scalars; per side 6+2R points,
+        // 60 instance points; 17 instance scalars; per side 6+2R points,
         // 21 scalars; plus the circuit index and common envelope.
         assert_eq!(
             CompressedProof::<Pasta>::encoded_len::<WalletRank>(),
-            28 + 4 + (61 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
+            28 + 4 + (60 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
         );
     }
 
@@ -422,15 +422,17 @@ mod tests {
                 ));
             }
             bytes[8..10].copy_from_slice(&ENVELOPE_VERSION.to_le_bytes());
-            bytes[12..14].copy_from_slice(&4u16.to_le_bytes());
-            assert!(matches!(
-                open(&bytes, kind, Some(TestRank::RANK)),
-                Err(Error::Invalid {
-                    offset: 12,
-                    reason: "unsupported proof schema version",
-                    ..
-                })
-            ));
+            for version in [4u16, 5] {
+                bytes[12..14].copy_from_slice(&version.to_le_bytes());
+                assert!(matches!(
+                    open(&bytes, kind, Some(TestRank::RANK)),
+                    Err(Error::Invalid {
+                        offset: 12,
+                        reason: "unsupported proof schema version",
+                        ..
+                    })
+                ));
+            }
         }
     }
 

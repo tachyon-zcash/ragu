@@ -44,7 +44,7 @@ follows:
   `EndoscalingStep` polynomials;
 - the `ChallengeStage`;
 - the polynomials of the ten native internal circuits other than the
-  endoscaling steps, and of the nested `Collapse` and `ComputeV`.
+  endoscaling steps, and of the nested `Collapse`.
 
 The prover computes the commitment of the `BridgeHash` stage in round 1,
 together with the point that it hashes, and the transcript does not absorb that

@@ -27,7 +27,7 @@ gate   0       1..28                 29..28+h  29+h..46+h   47+h..99+h
        SYSTEM  points::BindingStage  preamble  outer_error  inner_error
 round          1                     2         4            3
 
-gate   0       1..28                 29..28+h  29+h..77+h   78+h..117+h
+gate   0       1..28                 29..28+h  29+h..76+h   77+h..115+h
        SYSTEM  points::BindingStage  preamble  query        eval
 round          1                     2         6            8
 
@@ -51,8 +51,8 @@ message, after $\text{pre\_beta}$ is drawn.
 | `preamble` | `points::BindingStage` | $3H + 95$ | 29 |
 | `outer_error` | `preamble` | 35 | $29 + h$ |
 | `inner_error` | `outer_error` | 106 | $47 + h$ |
-| `query` | `preamble` | 98 | $29 + h$ |
-| `eval` | `query` | 79 | $78 + h$ |
+| `query` | `preamble` | 95 | $29 + h$ |
+| `eval` | `query` | 77 | $77 + h$ |
 | `points::PreambleStage` | `points::BindingStage` | 56 | 29 |
 | `points::RegistryWxStage` | `points::PreambleStage` | 8 | 57 |
 | `points::AbStage` | `points::RegistryWxStage` | 6 | 61 |
@@ -149,28 +149,28 @@ The quotients and collapsed values are defined with the
 
 | Field | Type | Count | Value |
 |---|---|---|---|
-| `fixed_registry` | element | 32 | $m(\omega_j, x, y)$ for $j = 0, \dots, 31$ |
+| `fixed_registry` | element | 31 | $m(\omega_j, x, y)$ for $j = 0, \dots, 30$ |
 | `registry_wxy` | element | 1 | $m(w, x, y)$ |
 | `registry_xy_at_circuit_id` | element | 1 | $m(\omega_{\text{id}}, x, y)$ |
 | `application_at_xz`, `application_stage_at_xz` | element | 2 | $r{[\texttt{Application}]}(xz)$, $r{[\texttt{ApplicationStage}]}(xz)$ |
 | `randomizer_a_at_xz`, `randomizer_b_at_x` | element | 2 | $a_\star(xz)$, $b_\star(x)$ |
-| `left.rx`, `right.rx` | element | $2 \cdot 26$ | $r^{(i)}{[\cdot]}(xz)$ in native [rx order](setup.md#rx-order) |
+| `left.rx`, `right.rx` | element | $2 \cdot 25$ | $r^{(i)}{[\cdot]}(xz)$ in native [rx order](setup.md#rx-order) |
 | `a_poly_at_xz` | element | 2 | $A^{(i)}(xz)$ |
 | `b_poly_at_x` | element | 2 | $B^{(i)}(x)$ |
 | `child_registry_xy_at_current_w` | element | 2 | $m(w, x^{(i)}, y^{(i)})$ |
 | `current_registry_wy_at_child_x` | element | 2 | $m(w, x^{(i)}, y)$ |
 
-The fields of each child are consecutive, with its $26$ `rx` values first: all
-$30$ values of child $0$, then all $30$ of child $1$.
+The fields of each child are consecutive, with its $25$ `rx` values first: all
+$29$ values of child $0$, then all $29$ of child $1$.
 
 ### `eval` {#native-eval}
 
-Every evaluation is at $u$. The first $77$ values are the evaluations of the
+Every evaluation is at $u$. The first $75$ values are the evaluations of the
 polynomials [folded into $p$](batch.md#native-p), in the same order.
 
 | Field | Type | Count | Value |
 |---|---|---|---|
-| `left`, `right` | element | $2 \cdot 30$ | per child: $r^{(i)}{[\cdot]}(u)$ in rx order, then $A^{(i)}(u)$, $B^{(i)}(u)$, $m(u, x^{(i)}, y^{(i)})$, $p^{(i)}(u)$ |
+| `left`, `right` | element | $2 \cdot 29$ | per child: $r^{(i)}{[\cdot]}(u)$ in rx order, then $A^{(i)}(u)$, $B^{(i)}(u)$, $m(u, x^{(i)}, y^{(i)})$, $p^{(i)}(u)$ |
 | `registry_wx0`, `registry_wx1` | element | 2 | $m(w, x^{(0)}, u)$, $m(w, x^{(1)}, u)$ |
 | `application`, `application_stage` | element | 2 | $r{[\texttt{Application}]}(u)$, $r{[\texttt{ApplicationStage}]}(u)$ |
 | `registry_wy` | element | 1 | $m(w, u, y)$ |
@@ -190,7 +190,7 @@ and its interstitials.
 
 | Stage | Field | Value |
 |---|---|---|
-| `points::PreambleStage` | `points` | per child, $14$ points: $R_q^{(i)}[\cdot]$ of `EndoscalingStep(0..=9)`, `Collapse`, `ComputeV`, `EndoscalarStage`, `PointsStage` |
+| `points::PreambleStage` | `points` | per child, $13$ points: $R_q^{(i)}[\cdot]$ of `EndoscalingStep(0..=9)`, `Collapse`, `EndoscalarStage`, `PointsStage` |
 | `points::RegistryWxStage` | `registry_wx0`, `registry_wx1` | $[m_q(w_q, x_q^{(0)}, Y)]$, $[m_q(w_q, x_q^{(1)}, Y)]$ |
 | | `randomizer_a`, `randomizer_b` | $[a_{q,\star}]$, $[b_{q,\star}]$ |
 | `points::AbStage` | `registry_wy`, `a`, `b` | $[m_q(w_q, X, y_q)]$, $[A_q]$, $[B_q]$ |
@@ -206,16 +206,16 @@ The nested stages form one chain.
 |---|---|---|---|---|
 | `EndoscalarStage` | 237 | 1 | final message | random |
 | `BridgeHash` | 2 | 120 | round 1, not absorbed | zero |
-| `PointsStage` | 176 | 121 | final message | random |
-| `BridgePreamble` | 148 | 209 | round 1 | random |
-| `BridgeSPrime` | 14 | 283 | round 2 | random |
-| `BridgeInnerError` | 101 | 290 | round 3 | random |
-| `BridgeOuterError` | 25 | 341 | round 4 | random |
-| `BridgeAB` | 6 | 354 | round 5 | $\v{a}_0 = \texttt{bridge\_alpha}^2$, the blind gate zero |
-| `BridgeQuery` | 89 | 357 | round 6 | random |
-| `BridgeF` | 6 | 402 | round 7 | random |
-| `BridgeEval` | 67 | 405 | round 8 | random, drawn again on each attempt at $\text{pre\_beta}$ |
-| `ChallengeStage` | 20 | 439 | final message | zero |
+| `PointsStage` | 172 | 121 | final message | random |
+| `BridgePreamble` | 144 | 207 | round 1 | random |
+| `BridgeSPrime` | 14 | 279 | round 2 | random |
+| `BridgeInnerError` | 101 | 286 | round 3 | random |
+| `BridgeOuterError` | 25 | 337 | round 4 | random |
+| `BridgeAB` | 6 | 350 | round 5 | $\v{a}_0 = \texttt{bridge\_alpha}^2$, the blind gate zero |
+| `BridgeQuery` | 89 | 353 | round 6 | random |
+| `BridgeF` | 6 | 398 | round 7 | random |
+| `BridgeEval` | 67 | 401 | round 8 | random, drawn again on each attempt at $\text{pre\_beta}$ |
+| `ChallengeStage` | 20 | 435 | final message | zero |
 
 The parent of each stage is the stage above it in the table. The nine stages
 named `Bridge...` are the **bridge stages**. They hold native commitments, and
@@ -233,7 +233,7 @@ nested walk have the first gates of the chain and are committed last, with the
 |---|---|---|
 | `EndoscalarStage` | `endoscalar` | the $143$ bits and $94$ products of $\text{endo}(\text{pre\_beta})$ |
 | `PointsStage` | `initial` | $C_0 = [f]$ |
-| | `inputs` | $C_1, \dots, C_{77}$ |
+| | `inputs` | $C_1, \dots, C_{75}$ |
 | | `interstitials` | $I_0, \dots, I_9$ |
 
 The points $C_k$ and $I_s$ belong to the [nested walk](walks.md#nested-walk).
@@ -279,14 +279,14 @@ For child $i$:
 | `hashes`, `collapse`, `compute_v` | point | 3 | $R^{(i)}[\cdot]$ of the circuit of that name |
 | `bind_challenges` | point | 2 | $R^{(i)}[\texttt{BindChallenges}(k)]$ |
 | `bind_endoscalar` | point | 1 | $R^{(i)}[\texttt{BindEndoscalar}]$ |
-| `endoscaling_steps` | point | 9 | $R^{(i)}[\texttt{EndoscalingStep}(s)]$ |
+| `endoscaling_steps` | point | 7 | $R^{(i)}[\texttt{EndoscalingStep}(s)]$ |
 | `points_walk` | point | 1 | $R^{(i)}[\texttt{PointsWalk}]$ |
 | `stashed_preamble` to `stashed_online_commitments` | point | 16 | $E^{(i)}_0, \dots, E^{(i)}_{15}$ in the order `preamble`, `inner_error`, `outer_error`, `query`, `eval`, `ab_a`, `ab_b`, `registry_xy`, `p`, `points_binding`, `points_preamble`, `points_registry_wx`, `points_ab`, `points_f`, `online_commitments` |
 | `nested` | element | 5 | $c_q^{(i)}, v_q^{(i)}, x_q^{(i)}, y_q^{(i)}, u_q^{(i)}$ |
 
 The $16$ stashed points and the five scalars are the child's
-[nested unified instance](proof.md#nested-unified). Together, the other $38$
-points and the $16$ stashed ones are the child's $26$ native rx commitments,
+[nested unified instance](proof.md#nested-unified). Together, the other $14$
+points and the $16$ stashed ones are the child's $24$ native rx commitments,
 $[A^{(i)}]$, $[B^{(i)}]$, $[m(W, x^{(i)}, y^{(i)})]$, $P^{(i)}$, $O^{(i)}_0$ and
 $O^{(i)}_1$.
 
@@ -327,10 +327,10 @@ challenges at which the claim of the step circuit is folded.
 |---|---|---|---|
 | `native_query` | point | 1 | $R[\texttt{Query}]$ |
 | `registry_xy` | point | 1 | $[m(W, x, y)]$ |
-| `fixed_registry` | element | 26 | $m_q(\omega_{q,j}, x_q, y_q)$ for $j = 0, \dots, 25$ |
+| `fixed_registry` | element | 25 | $m_q(\omega_{q,j}, x_q, y_q)$ for $j = 0, \dots, 24$ |
 | `registry_wxy` | element | 1 | $m_q(w_q, x_q, y_q)$ |
 | `randomizer_a_at_xz`, `randomizer_b_at_x` | element | 2 | $a_{q,\star}(x_q z_q)$, $b_{q,\star}(x_q)$ |
-| `left.rx`, `right.rx` | element | $2 \cdot 24$ | $r_q^{(i)}{[\cdot]}(x_q z_q)$ in nested rx order |
+| `left.rx`, `right.rx` | element | $2 \cdot 23$ | $r_q^{(i)}{[\cdot]}(x_q z_q)$ in nested rx order |
 | `a_poly_at_xz` | element | 2 | $A_q^{(i)}(x_q z_q)$ |
 | `b_poly_at_x` | element | 2 | $B_q^{(i)}(x_q)$ |
 | `child_registry_xy_at_current_w` | element | 2 | $m_q(w_q, x_q^{(i)}, y_q^{(i)})$ |
@@ -404,21 +404,21 @@ no challenge is left to depend on it.
 ```mermaid
 flowchart TB
     accTitle: Binding of the challenge stage across generations
-    accDescr: This fuse's bind_challenges circuits recompute a partial sum held in its eval stage and export nested_challenges_partial, which has the eight lifts and the sign and no term for beta. The parent holds this fuse's unified instance in its preamble stage. The parent's native collapse adds the term for this fuse's beta and equates the sum with a point of its points binding stage. The parent's native walk folds that point into its nested batched commitment, the parent's nested batch opens this fuse's challenge stage polynomial against it, and the opened value enters this fuse's Collapse and ComputeV claims in the parent's fold. At the root, the decider or the compressed verifier rebuilds the challenge stage polynomial instead.
+    accDescr: This fuse's bind_challenges circuits recompute a partial sum held in its eval stage and export nested_challenges_partial, which has the eight lifts and the sign and no term for beta. The parent holds this fuse's unified instance in its preamble stage. The parent's native collapse adds the term for this fuse's beta and equates the sum with a point of its points binding stage. The parent's native walk folds that point into its nested batched commitment, the parent's nested batch opens this fuse's challenge stage polynomial against it, and the opened value enters this fuse's Collapse claim in the parent's fold. At the root, the decider or the compressed verifier rebuilds the challenge stage polynomial instead.
     subgraph F["This fuse"]
         CH["challenges w, y, z, mu,<br/>mu', x, alpha, u<br/>in the unified instance"]
         EV["eval stage<br/>partial sum after<br/>4 lifts"]
         BC["bind_challenges, two circuits<br/>recompute the sums,<br/>add the sign"]
         NP["nested_challenges_partial<br/>8 lifts and the sign,<br/>no term for beta"]
         CS["ChallengeStage<br/>8 lifts, the sign and<br/>the lift of pre_beta"]
-        NC["Collapse and ComputeV<br/>read their challenges<br/>from ChallengeStage"]
+        NC["Collapse<br/>reads its challenges<br/>from ChallengeStage"]
     end
     subgraph P["Parent fuse"]
         PR["preamble stage<br/>holds this fuse's<br/>unified instance"]
         BB["native collapse<br/>adds this fuse's beta term,<br/>equates the sum with a point<br/>of points::BindingStage"]
         WK["native walk<br/>folds that point into<br/>the parent's P_q"]
         NB["nested batch<br/>opens ChallengeStage's<br/>polynomial against P_q"]
-        FD["fold<br/>the opened value enters<br/>this fuse's Collapse and<br/>ComputeV claims"]
+        FD["fold<br/>the opened value enters<br/>this fuse's Collapse claim"]
     end
     RT["Root, in place of a parent<br/>the decider or the compressed<br/>verifier rebuilds ChallengeStage<br/>and compares"]
     CH --> BC
@@ -457,8 +457,7 @@ The stage's contents are bound by the following chain.
 4. The parent's native walk folds that same point into its $P_q$.
 5. The parent's nested batch opens $r_q^{(i)}[\texttt{ChallengeStage}]$ against
    $P_q$.
-6. The opened value enters the $a$ sides of this fuse's `Collapse` and
-   `ComputeV` claims in the parent's fold.
+6. The opened value enters the $a$ sides of this fuse's `Collapse` claim in the parent's fold.
 
 The stage's free coefficients are zero in the recomputed commitment, and the
 commitment scheme is binding, so those claims are about the polynomial that

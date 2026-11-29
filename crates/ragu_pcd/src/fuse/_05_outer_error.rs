@@ -428,7 +428,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 // preamble holds.
                 let left_binding = ky::binding_ky(dr, &nested_y, &preamble.left.bound())?;
                 let right_binding = ky::binding_ky(dr, &nested_y, &preamble.right.bound())?;
-                // Build k(y) values in nested claim order: the `compute_v`
+                // Build k(y) values in nested claim order: the collapse
                 // circuit's over the children's online helper values and
                 // online batch commitments.
                 let (left_compute_v, left_online_helper) = ky::nested_online_ky::<_, _, C::Profile>(
@@ -460,8 +460,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                     dr,
                     left_c,
                     right_c,
-                    left_unified,
-                    right_unified,
                     left_compute_v,
                     right_compute_v,
                     left_online_helper,

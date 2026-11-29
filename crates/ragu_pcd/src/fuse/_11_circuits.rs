@@ -228,12 +228,8 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         Ok(())
     }
 
-    /// Traces this step's nested internal instance circuits, assembles their
-    /// Rx polynomials, and stores them in the proof builder.
-    ///
-    /// Traces the collapse and compute-v circuits with the saved nested
-    /// stage witnesses. Their shared instance accumulates coverage, which
-    /// must be complete after both circuits. The endoscaling traces
+    /// Traces the nested collapse circuit with the saved stage witnesses
+    /// and stores its Rx polynomial in the proof builder. The endoscaling traces
     /// are produced earlier by [`Self::compute_p`].
     pub(super) fn compute_nested_internal_circuits<RNG: CryptoRng>(
         &self,
@@ -299,8 +295,8 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         // As on the native side: each circuit whole, or once for each of
         // its pages.
         let mut pages = builder.take_nested_pages(&self.nested_plans);
-        let witness = |instance| nested::circuits::common::Witness {
-            instance,
+        let witness = || nested::circuits::common::Witness {
+            instance: instance.clone(),
             online_fold: online_fold.clone(),
             endoscalar: nested_endoscalar,
             bridge_hash: builder.online_commitments()[NUM_ONLINE_FP_POLYS - 1],
@@ -323,18 +319,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
                 C::Profile,
             >::new()),
             &self.nested_registry,
-            || witness(instance.clone()),
-            &mut *rng,
-        )?;
-
-        let (compute_v_rx, instance) = pages.prove(
-            MultiStage::new(nested::circuits::compute_v::Circuit::<
-                C::HostCurve,
-                R,
-                C::Profile,
-            >::new()),
-            &self.nested_registry,
-            || witness(instance.clone()),
+            witness,
             &mut *rng,
         )?;
 
@@ -342,7 +327,6 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         instance.assert_complete();
 
         builder.set_nested_collapse_rx(collapse_rx);
-        builder.set_nested_compute_v_rx(compute_v_rx);
 
         // The profile's extension, as on the native side.
         let extension = crate::profile::nested_extension::<C::Profile>();

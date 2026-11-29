@@ -250,8 +250,6 @@ pub enum NestedRx {
     EndoscalingStep(u32),
     /// Collapse circuit rx polynomial.
     Collapse,
-    /// Compute-v circuit rx polynomial.
-    ComputeV,
     /// The rx polynomial of a circuit of the profile's nested extension.
     ExtensionCircuit(u32),
     /// EndoscalarStage rx polynomial.
@@ -961,7 +959,6 @@ impl NestedRx {
             I::ExtensionStage(k) => Self::ExtensionStage(k),
             I::EndoscalingStep(n) => Self::EndoscalingStep(n),
             I::Collapse => Self::Collapse,
-            I::ComputeV => Self::ComputeV,
             I::EndoscalarStage => Self::EndoscalarStage,
             I::PointsStage => Self::PointsStage,
             I::BridgePreamble => Self::BridgePreamble,

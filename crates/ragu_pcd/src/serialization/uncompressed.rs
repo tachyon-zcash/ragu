@@ -93,7 +93,7 @@ codec! {
     // the walk's inputs (see `native::stages::points`) and the walk stage
     // holding the endoscalar's bits and the interstitials.
     native_bind_endoscalar_rx => serialization::DefaultEncoding,
-    native_endoscaling_step_rxs => serialization::FixedSequence<serialization::DefaultEncoding, native::NumSteps<C::Profile>>,
+    native_endoscaling_step_rxs => serialization::FixedSequence<serialization::DefaultEncoding, native::NumStepCircuits<C::Profile>>,
     native_extension_circuit_rxs => serialization::FixedSequence<serialization::DefaultEncoding, native::NumExtensionCircuits<C::Profile>>,
     native_extension_stage_rxs => serialization::FixedSequence<serialization::DefaultEncoding, native::NumExtensionStages<C::Profile>>,
     native_points_binding_rx => serialization::DefaultEncoding,
@@ -152,9 +152,8 @@ codec! {
 
     // Nested instance circuits (ScalarField, NestedCurve commitments): the
     // collapse circuit pins the nested unified instance to the stages and
-    // verifies the nested fold; compute-v checks the nested batch evaluation.
+    // verifies the nested fold and checks the nested batch evaluation.
     nested_collapse_rx => serialization::DefaultEncoding,
-    nested_compute_v_rx => serialization::DefaultEncoding,
 
     // Nested endoscaling commitment caches
     nested_endoscaling_step_commitments => serialization::FixedSequence<CachedPoint, nested::NumSteps<C::Profile>>,
@@ -176,7 +175,6 @@ codec! {
 
     // Nested instance circuit commitment caches
     nested_collapse_commitment => CachedPoint,
-    nested_compute_v_commitment => CachedPoint,
 
     // Challenges
     w => serialization::Scalar,
@@ -204,7 +202,7 @@ codec! {
     native_compute_v_commitment => CachedPoint,
     native_bind_challenges_commitments => serialization::FixedSequence<CachedPoint, ConstLen<{ native::NUM_BINDERS }>>,
     native_bind_endoscalar_commitment => CachedPoint,
-    native_endoscaling_step_commitments => serialization::FixedSequence<CachedPoint, native::NumSteps<C::Profile>>,
+    native_endoscaling_step_commitments => serialization::FixedSequence<CachedPoint, native::NumStepCircuits<C::Profile>>,
     native_extension_circuit_commitments => serialization::FixedSequence<CachedPoint, native::NumExtensionCircuits<C::Profile>>,
     native_extension_stage_commitments => serialization::FixedSequence<CachedPoint, native::NumExtensionStages<C::Profile>>,
     native_points_binding_commitment => CachedPoint,

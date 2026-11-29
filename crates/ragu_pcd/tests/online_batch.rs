@@ -700,7 +700,7 @@ mod capture {
             stage_values: &[Cy::ScalarField],
             make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
         ) -> Result<()> {
-            if spec.name == "nested_compute_v" {
+            if spec.name == "nested_collapse" {
                 let capture = capture_with_stage_values(circuit, make_witness()?, stage_values)?;
                 assert!(constraints_hold(
                     &capture.recorder.events,

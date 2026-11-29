@@ -172,7 +172,7 @@ impl PageCount {
 /// declared because they size the proof; the registration fails if the
 /// pages do not have the room.
 ///
-/// A walk's steps all have one count.
+/// The standalone steps of each walk share a page count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PageCounts {
     /// The native `hashes` circuit's.
@@ -183,13 +183,11 @@ pub struct PageCounts {
     pub compute_v: PageCount,
     /// Each native `bind_challenges` circuit's.
     pub bind_challenges: PageCount,
-    /// The native `bind_endoscalar` circuit's.
+    /// The native `bind_endoscalar` circuit's, including the final walk step.
     pub bind_endoscalar: PageCount,
-    /// The nested `collapse` circuit's.
+    /// The nested `collapse` circuit's, including the batch evaluation.
     pub nested_collapse: PageCount,
-    /// The nested `compute_v` circuit's.
-    pub nested_compute_v: PageCount,
-    /// Each step's of the native walk.
+    /// Each standalone step's of the native walk.
     pub endoscaling_step: PageCount,
     /// Each step's of the nested walk.
     pub nested_endoscaling_step: PageCount,
@@ -208,7 +206,6 @@ impl PageCounts {
             bind_challenges: cut,
             bind_endoscalar: cut,
             nested_collapse: cut,
-            nested_compute_v: cut,
             endoscaling_step: PageCount::WHOLE,
             nested_endoscaling_step: PageCount::WHOLE,
         }
@@ -1975,7 +1972,9 @@ impl Shape {
         (native_endoscalings, native_step_rxs): (usize, usize),
         (nested_endoscalings, nested_step_rxs): (usize, usize),
     ) -> Self {
-        let native_rx = native::NUM_FIXED_RX + native_steps * native_step_rxs + native_extension;
+        let native_rx = native::NUM_FIXED_RX
+            + native::num_step_circuits(native_steps) * native_step_rxs
+            + native_extension;
         let nested_points = nested::num_endoscaling_points(native_rx) + native_online;
         let nested_steps = endoscalar::num_steps(nested_endoscalings, nested_points);
         let nested_rx = nested::NUM_FIXED_RX + nested_steps * nested_step_rxs + nested_extension;

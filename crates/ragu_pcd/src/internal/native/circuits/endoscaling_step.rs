@@ -11,10 +11,11 @@
 //! committed it, and enforces the result equal to its own interstitial. The
 //! last interstitial is $P_n$.
 //!
-//! The stages are loaded unenforced: [`bind_endoscalar`](super::bind_endoscalar)
-//! binds the walk stage's endoscalar bits to `pre_beta` and enforces the
-//! inputs' curve membership, and the interstitials are equal to points
-//! computed from them.
+//! Each step enforces curve membership of the inputs it consumes. The
+//! first step also checks the initial point. The interstitials are equal
+//! to points computed from these inputs, and
+//! [`bind_endoscalar`](super::bind_endoscalar) checks the final step and
+//! binds the shared walk bits to `pre_beta`.
 //!
 //! A step exposes no values, but its public output is still the zero suffix
 //! every internal circuit carries (see [`unified`]), so its instance
@@ -40,11 +41,17 @@ use ragu_core::{
     gadgets::{Bound, Kind},
     maybe::Maybe,
 };
-use ragu_primitives::{Element, GadgetExt, NonzeroBank, WithSuffix, vec::Len};
+use ragu_primitives::{
+    Element, GadgetExt, NonzeroBank, WithSuffix, consistent::Consistent, vec::Len,
+};
+use udon::curve::EndomorphismAffine;
 
-use super::super::stages::points::{
-    AbStage, BindingStage, FStage, Inputs, NumInputs, NumSteps, PreambleStage, RegistryWxStage,
-    WalkInputs, WalkStage, WalkWitness,
+use super::super::{
+    NumStepCircuits,
+    stages::points::{
+        AbStage, BindingStage, FStage, Inputs, NumInputs, PreambleStage, RegistryWxStage, Walk,
+        WalkInputs, WalkStage, WalkWitness,
+    },
 };
 use crate::{
     internal::endoscalar::input_range,
@@ -65,7 +72,7 @@ impl<C: ProfiledCycle, R: Rank> Circuit<C, R> {
     ///
     /// Panics if `step` is not a step of the walk.
     pub fn new(step: usize) -> MultiStage<C::CircuitField, R, Self> {
-        let num_steps = NumSteps::<C::Profile>::len();
+        let num_steps = NumStepCircuits::<C::Profile>::len();
         assert!(
             step < num_steps,
             "step {step} exceeds available steps ({num_steps})"
@@ -123,8 +130,6 @@ impl<C: ProfiledCycle, R: Rank> MultiStageCircuit<C::CircuitField, R> for Circui
         let ab = ab.unenforced(dr, inputs.as_ref().map(|i| &i.ab))?;
         let f = f.unenforced(dr, inputs.as_ref().map(|i| &i.f))?;
         let walked = walk.unenforced(dr, witness.as_ref().map(|w| w.walk))?;
-        let endoscalar = &walked.endoscalar;
-        let interstitials = &walked.interstitials;
         let walk = WalkInputs {
             binding: &binding,
             preamble: &preamble,
@@ -133,33 +138,46 @@ impl<C: ProfiledCycle, R: Rank> MultiStageCircuit<C::CircuitField, R> for Circui
             f: &f,
         };
 
-        let initial = self
-            .step
-            .checked_sub(1)
-            .map(|i| &interstitials[i])
-            .unwrap_or(walk.initial())
-            .clone();
-
-        let range = input_range(
-            C::Profile::NATIVE_ENDOSCALINGS_PER_STEP,
-            self.step,
-            NumInputs::<C::Profile>::len(),
-        );
-        assert!(!range.is_empty());
-
-        let acc = NonzeroBank::scope(dr, |dr, bank| {
-            let mut acc = initial;
-            for idx in range {
-                let scaled = endoscalar.group_scale(dr, &acc)?;
-                acc = scaled.add_incomplete(dr, walk.input(idx), bank)?;
-            }
-            Ok(acc)
-        })?;
-        acc.enforce_equal(dr, &interstitials[self.step])?;
+        enforce_step(dr, self.step, &walk, &walked)?;
 
         Ok(WithAux::new(
             WithSuffix::new((), Element::zero(dr)),
             D::unit(),
         ))
     }
+}
+
+/// Checks one Horner update range and binds its result to the walk stage.
+pub(super) fn enforce_step<'dr, D, C, P>(
+    dr: &mut D,
+    step: usize,
+    inputs: &WalkInputs<'_, 'dr, D, C, P>,
+    walk: &Walk<'dr, D, C, P>,
+) -> Result<()>
+where
+    D: Driver<'dr>,
+    C: EndomorphismAffine<Base = D::F>,
+    P: Profile,
+{
+    let initial = if let Some(previous) = step.checked_sub(1) {
+        &walk.interstitials[previous]
+    } else {
+        let point = inputs.initial();
+        point.enforce_consistent(dr)?;
+        point
+    };
+    let range = input_range(P::NATIVE_ENDOSCALINGS_PER_STEP, step, NumInputs::<P>::len());
+    assert!(!range.is_empty());
+
+    let acc = NonzeroBank::scope(dr, |dr, bank| {
+        let mut acc = initial.clone();
+        for idx in range {
+            let point = inputs.input(idx);
+            point.enforce_consistent(dr)?;
+            let scaled = walk.endoscalar.group_scale(dr, &acc)?;
+            acc = scaled.add_incomplete(dr, point, bank)?;
+        }
+        Ok(acc)
+    })?;
+    acc.enforce_equal(dr, &walk.interstitials[step])
 }

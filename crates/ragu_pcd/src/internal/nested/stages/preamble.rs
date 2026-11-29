@@ -73,7 +73,7 @@ pub struct ChildWitness<C: Affine, P: Profile> {
     /// Commitment from the child's endoscalar binding circuit.
     pub bind_endoscalar: C,
     /// Commitments from the child's native endoscaling steps.
-    pub endoscaling_steps: FixedVec<C, native::NumSteps<P>>,
+    pub endoscaling_steps: FixedVec<C, native::NumStepCircuits<P>>,
     /// Commitments from the circuits of the child's native extension.
     pub extension_circuits: FixedVec<C, native::NumExtensionCircuits<P>>,
     /// Commitments from the stages of the child's native extension.
@@ -259,7 +259,7 @@ pub struct ChildOutput<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> 
     pub bind_endoscalar: Point<'dr, D, C>,
     /// Point commitments from the child's native endoscaling steps.
     #[ragu(gadget)]
-    pub endoscaling_steps: FixedVec<Point<'dr, D, C>, native::NumSteps<P>>,
+    pub endoscaling_steps: FixedVec<Point<'dr, D, C>, native::NumStepCircuits<P>>,
     /// Point commitments from the circuits of the child's native extension.
     #[ragu(gadget)]
     pub extension_circuits: FixedVec<Point<'dr, D, C>, native::NumExtensionCircuits<P>>,

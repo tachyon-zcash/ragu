@@ -179,9 +179,9 @@ pub struct Proof<C: Cycle, R: Rank> {
     pub(crate) native_compute_v_rx: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_bind_challenges_rxs: Vec<sparse::Polynomial<C::CircuitField, R>>,
     // The native endoscaling walk over the nested batch's commitments: the
-    // endoscalar binding circuit, the steps, the five points stages holding
-    // the walk's inputs (see `native::stages::points`) and the walk stage
-    // holding the endoscalar's bits and the interstitials.
+    // endoscalar binding circuit with the final step, the standalone steps,
+    // the five points input stages, and the walk stage holding the
+    // endoscalar's bits and the interstitials.
     pub(crate) native_bind_endoscalar_rx: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_endoscaling_step_rxs: Vec<sparse::Polynomial<C::CircuitField, R>>,
     /// The rx polynomials of the circuits of the profile's native extension.
@@ -253,9 +253,8 @@ pub struct Proof<C: Cycle, R: Rank> {
 
     // Nested instance circuits (ScalarField, NestedCurve commitments): the
     // collapse circuit pins the nested unified instance to the stages and
-    // verifies the nested fold; compute-v checks the nested batch evaluation.
+    // verifies the nested fold and checks the nested batch evaluation.
     pub(crate) nested_collapse_rx: sparse::Polynomial<C::ScalarField, R>,
-    pub(crate) nested_compute_v_rx: sparse::Polynomial<C::ScalarField, R>,
 
     // Nested endoscaling commitment caches
     pub(crate) nested_endoscaling_step_commitments: Vec<Cached<C::NestedCurve>>,
@@ -277,7 +276,6 @@ pub struct Proof<C: Cycle, R: Rank> {
 
     // Nested instance circuit commitment caches
     pub(crate) nested_collapse_commitment: Cached<C::NestedCurve>,
-    pub(crate) nested_compute_v_commitment: Cached<C::NestedCurve>,
 
     // Challenges
     pub(crate) w: C::CircuitField,
@@ -376,7 +374,7 @@ impl<C: ProfiledCycle, R: Rank> Proof<C, R> {
     /// components so that missing entries cannot panic and trailing ones
     /// cannot be ignored.
     pub(crate) fn well_formed(&self) -> bool {
-        let native_steps = native::NumSteps::<C::Profile>::len();
+        let native_steps = native::NumStepCircuits::<C::Profile>::len();
         let nested_steps = nested::NumSteps::<C::Profile>::len();
         let native_extension = crate::profile::native_extension::<C::Profile>();
         let nested_extension = crate::profile::nested_extension::<C::Profile>();
@@ -467,7 +465,6 @@ impl<C: Cycle, R: Rank> core::ops::Index<nested::RxIndex> for Proof<C, R> {
             ExtensionCircuit(k) => &self.nested_extension_circuit_rxs[k as usize],
             ExtensionStage(k) => &self.nested_extension_stage_rxs[k as usize],
             Collapse => &self.nested_collapse_rx,
-            ComputeV => &self.nested_compute_v_rx,
             EndoscalarStage => &self.nested_endoscalar_rx,
             PointsStage => self.nested_points_rx.as_ref(),
             BridgePreamble => self.bridge_preamble_rx.as_ref(),
@@ -597,10 +594,6 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
 
     pub(crate) fn nested_collapse_commitment(&self) -> C::NestedCurve {
         self.nested_collapse_commitment.0
-    }
-
-    pub(crate) fn nested_compute_v_commitment(&self) -> C::NestedCurve {
-        self.nested_compute_v_commitment.0
     }
 
     /// This proof's nested unified instance, as its collapse circuit
@@ -844,7 +837,6 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
             BridgeEval => self.bridge_eval_commitment,
             ChallengeStage => self.nested_challenges_commitment.0,
             Collapse => self.nested_collapse_commitment.0,
-            ComputeV => self.nested_compute_v_commitment.0,
         }
     }
 }

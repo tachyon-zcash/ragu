@@ -589,7 +589,7 @@ fn nested_collapse_uses_challenge_stage_y_even_in_bootstrap() -> Result<()> {
                 crate::profile::Standard,
             >::new());
             let (output, _) = circuit.witness(&mut constraints, Empty)?.into_parts();
-            let instance_y = output.y.wire();
+            let instance_y = output.unified.y.wire();
             assert_eq!(instance_y.constant, Fq::ZERO);
             assert_eq!(instance_y.terms.len(), 1);
             let (instance_y_degree, coefficient) = instance_y.terms[0];

@@ -17,15 +17,15 @@ eight endoscalings each in the Standard profile at rank 14.
 
 ## Nested Walk {#nested-walk}
 
-The nested walk runs in circuits over $\F_q$ and folds $78$ points of $\E_q$
+The nested walk runs in circuits over $\F_q$ and folds $74$ points of $\E_q$
 into $P$. The points are $C_0 = [f]$ and $C_{j+1} = [\psi_j]$ for the
-[native batched polynomials](batch.md#native-p) $\psi_0, \dots, \psi_{76}$.
+[native batched polynomials](batch.md#native-p) $\psi_0, \dots, \psi_{72}$.
 
 $$I_{-1} = C_0, \qquad I_s = \beta^8 \cdot I_{s-1} + \sum_{t=0}^{7} \beta^{7-t} \cdot C_{8s+t+1} \quad (s = 0, \dots, 8),$$
 
-$$I_9 = \beta^5 \cdot I_8 + \sum_{t=0}^{4} \beta^{4-t} \cdot C_{73+t}, \qquad P = I_9 = \sum_{k=0}^{77} \beta^{77-k} \cdot C_k.$$
+$$I_9 = \beta \cdot I_8 + C_{73}, \qquad P = I_9 = \sum_{k=0}^{73} \beta^{73-k} \cdot C_k.$$
 
-The last line takes in the five points that remain after nine lines of eight.
+The last line takes in the point that remains after nine lines of eight.
 
 The `EndoscalarStage` holds $e$, and the `PointsStage` holds every $C_k$ and
 every **interstitial** $I_s$. Both are committed after $\text{pre\_beta}$ is
@@ -36,42 +36,41 @@ that the transcript absorbed.
 | Point $k$ | $C_k$ | Bridge-Stage Field |
 |---|---|---|
 | 0 | $[f]$ | `BridgeF.native_f` |
-| $1 + 30i + t$, $t < 26$ | $R^{(i)}[\cdot]$ in [rx order](setup.md#rx-order) | the child's field of that name in `BridgePreamble` |
-| $27 + 30i$, $28 + 30i$ | $[A^{(i)}]$, $[B^{(i)}]$ | `stashed_ab_a`, `stashed_ab_b` |
-| $29 + 30i$ | $[m(W, x^{(i)}, y^{(i)})]$ | `stashed_registry_xy` |
-| $30 + 30i$ | $P^{(i)}$ | `stashed_p` |
-| 61, 62 | $[m(w, x^{(0)}, Y)]$, $[m(w, x^{(1)}, Y)]$ | `BridgeSPrime.registry_wx0`, `.registry_wx1` |
-| 63 | $R[\texttt{Application}]$ | `BridgeSPrime.native_application` |
-| 64 | $R[\texttt{ApplicationStage}]$ | `BridgePreamble.application_stage` |
-| 65 | $[m(w, X, y)]$ | `BridgeInnerError.registry_wy` |
-| 66, 67 | $[A]$, $[B]$ | `BridgeAB.a`, `.b` |
-| 68 | $[m(W, x, y)]$ | `BridgeQuery.registry_xy` |
-| 69, 70 | $[a_\star]$, $[b_\star]$ | `BridgeSPrime.randomizer_a`, `.randomizer_b` |
-| 71 | $[p_\star]$ | `BridgeF.native_mask` |
-| 72 to 75 | $O^{(0)}_0, O^{(0)}_1, O^{(1)}_0, O^{(1)}_1$ | the children's `stashed_online_commitments` |
-| 76, 77 | $O_0$, $O_1$ | `BridgePreamble.online_commitments` |
+| $1 + 28i + t$, $t < 24$ | $R^{(i)}[\cdot]$ in [rx order](setup.md#rx-order) | the child's field of that name in `BridgePreamble` |
+| $25 + 28i$, $26 + 28i$ | $[A^{(i)}]$, $[B^{(i)}]$ | `stashed_ab_a`, `stashed_ab_b` |
+| $27 + 28i$ | $[m(W, x^{(i)}, y^{(i)})]$ | `stashed_registry_xy` |
+| $28 + 28i$ | $P^{(i)}$ | `stashed_p` |
+| 57, 58 | $[m(w, x^{(0)}, Y)]$, $[m(w, x^{(1)}, Y)]$ | `BridgeSPrime.registry_wx0`, `.registry_wx1` |
+| 59 | $R[\texttt{Application}]$ | `BridgeSPrime.native_application` |
+| 60 | $R[\texttt{ApplicationStage}]$ | `BridgePreamble.application_stage` |
+| 61 | $[m(w, X, y)]$ | `BridgeInnerError.registry_wy` |
+| 62, 63 | $[A]$, $[B]$ | `BridgeAB.a`, `.b` |
+| 64 | $[m(W, x, y)]$ | `BridgeQuery.registry_xy` |
+| 65, 66 | $[a_\star]$, $[b_\star]$ | `BridgeSPrime.randomizer_a`, `.randomizer_b` |
+| 67 | $[p_\star]$ | `BridgeF.native_mask` |
+| 68 to 71 | $O^{(0)}_0, O^{(0)}_1, O^{(1)}_0, O^{(1)}_1$ | the children's `stashed_online_commitments` |
+| 72, 73 | $O_0$, $O_1$ | `BridgePreamble.online_commitments` |
 
-Three kinds of circuit check the walk.
+Two kinds of circuit check the walk.
 
 - Each `EndoscalingStep(s)` checks one line of the recurrence.
 - `Collapse` checks that every point of the `PointsStage` is on the curve, that
   every $C_k$ equals its bridge-stage field in the table above, that the
   `EndoscalarStage` holds bits and their products, and that the exported $E_8$
-  equals $I_9$.
-- `ComputeV` checks that the lift of the `EndoscalarStage` endoscalar equals the
+  equals $I_9$. It checks that the lift of the `EndoscalarStage` endoscalar equals the
   $\beta_q$ of the challenge stage.
 
 ## Native Walk {#native-walk}
 
-The native walk runs in circuits over $\F_p$ and folds $66$ points of $\E_p$
+The native walk runs in circuits over $\F_p$ and folds $64$ points of $\E_p$
 into $P_q$. The points are $C_{q,0} = [f_q]$ and $C_{q,j+1} = [\psi_{q,j}]$ for
 the [nested batched polynomials](batch.md#nested-p).
 
-$$I_{q,-1} = C_{q,0}, \qquad I_{q,s} = \beta_q^8 \cdot I_{q,s-1} + \sum_{t=0}^{7} \beta_q^{7-t} \cdot C_{q,8s+t+1} \quad (s = 0, \dots, 7),$$
+$$I_{q,-1} = C_{q,0}, \qquad I_{q,s} = \beta_q^8 \cdot I_{q,s-1} + \sum_{t=0}^{7} \beta_q^{7-t} \cdot C_{q,8s+t+1} \quad (s = 0, \dots, 6),$$
 
-$$I_{q,8} = \beta_q \cdot I_{q,7} + C_{q,65}, \qquad P_q = I_{q,8} = \sum_{k=0}^{65} \beta_q^{65-k} \cdot C_{q,k}.$$
+$$I_{q,7} = \beta_q^7 \cdot I_{q,6} + \sum_{t=0}^{6} \beta_q^{6-t} \cdot C_{q,57+t}, \qquad P_q = I_{q,7} = \sum_{k=0}^{63} \beta_q^{63-k} \cdot C_{q,k}.$$
 
-The last line takes in the point that remains after eight lines of eight.
+The last line takes in the seven points that remain after seven lines of eight.
 
 Unlike the nested walk, the native walk reads its points from the stages in
 which they were first committed, so it has no second copy to compare. Each of
@@ -82,26 +81,27 @@ opened at $w_q$. A parent opens that commitment at its own $w_q$ instead.
 | Point $k$ | $C_{q,k}$ | Held In |
 |---|---|---|
 | 0 | $[f_q]$ | `points::FStage` |
-| $1 + 28i + t$, $t < 14$ | $R_q^{(i)}[\cdot]$ of `EndoscalingStep(0..=9)`, `Collapse`, `ComputeV`, `EndoscalarStage`, `PointsStage` | `points::PreambleStage` |
-| $15 + 28i + t$, $t < 9$ | $R_q^{(i)}[\cdot]$ of the nine bridge stages | `points::BindingStage` |
-| $24 + 28i$ | $R_q^{(i)}[\texttt{ChallengeStage}]$ | `points::BindingStage` |
-| $25 + 28i$, $26 + 28i$ | $[A_q^{(i)}]$, $[B_q^{(i)}]$ | `points::BindingStage` |
-| $27 + 28i$ | $[m_q(W, x_q^{(i)}, y_q^{(i)})]$ | `points::BindingStage` |
-| $28 + 28i$ | $P_q^{(i)}$ | `points::BindingStage` |
-| 57, 58 | $[m_q(w_q, x_q^{(0)}, Y)]$, $[m_q(w_q, x_q^{(1)}, Y)]$ | `points::RegistryWxStage` |
-| 59 | $[m_q(w_q, X, y_q)]$ | `points::AbStage` |
-| 60, 61 | $[A_q]$, $[B_q]$ | `points::AbStage` |
-| 62 | $[m_q(W, x_q, y_q)]$ | `points::FStage` |
-| 63, 64 | $[a_{q,\star}]$, $[b_{q,\star}]$ | `points::RegistryWxStage` |
-| 65 | $[p_{q,\star}]$ | `points::FStage` |
+| $1 + 27i + t$, $t < 13$ | $R_q^{(i)}[\cdot]$ of `EndoscalingStep(0..=9)`, `Collapse`, `EndoscalarStage`, `PointsStage` | `points::PreambleStage` |
+| $14 + 27i + t$, $t < 9$ | $R_q^{(i)}[\cdot]$ of the nine bridge stages | `points::BindingStage` |
+| $23 + 27i$ | $R_q^{(i)}[\texttt{ChallengeStage}]$ | `points::BindingStage` |
+| $24 + 27i$, $25 + 27i$ | $[A_q^{(i)}]$, $[B_q^{(i)}]$ | `points::BindingStage` |
+| $26 + 27i$ | $[m_q(W, x_q^{(i)}, y_q^{(i)})]$ | `points::BindingStage` |
+| $27 + 27i$ | $P_q^{(i)}$ | `points::BindingStage` |
+| 55, 56 | $[m_q(w_q, x_q^{(0)}, Y)]$, $[m_q(w_q, x_q^{(1)}, Y)]$ | `points::RegistryWxStage` |
+| 57 | $[m_q(w_q, X, y_q)]$ | `points::AbStage` |
+| 58, 59 | $[A_q]$, $[B_q]$ | `points::AbStage` |
+| 60 | $[m_q(W, x_q, y_q)]$ | `points::FStage` |
+| 61, 62 | $[a_{q,\star}]$, $[b_{q,\star}]$ | `points::RegistryWxStage` |
+| 63 | $[p_{q,\star}]$ | `points::FStage` |
 
 The `points::WalkStage` holds $e$ with its products and the interstitials
 $I_{q,s}$. Three kinds of circuit check the walk.
 
-- Each `endoscaling_step[s]` checks one line of the recurrence.
-- `bind_endoscalar` checks that every walk input is on the curve, that the
-  `WalkStage` holds the hoisted $\text{endo}(\text{pre\_beta})$, and that
-  $I_{q,8}$, $[A_q]$, $[B_q]$ and $[m_q(W, x_q, y_q)]$ equal their slots of the
+- Each `endoscaling_step[s]` checks one line of the recurrence and the
+  curve membership of its inputs. The first circuit also checks $[f_q]$.
+- `bind_endoscalar` checks the final update and the curve membership of its
+  inputs. It checks that the `WalkStage` holds the hoisted $\text{endo}(\text{pre\_beta})$, and that
+  $I_{q,7}$, $[A_q]$, $[B_q]$ and $[m_q(W, x_q, y_q)]$ equal their slots of the
   [native unified instance](proof.md#native-unified).
 - Native `collapse` checks each child's $14$ points in `points::BindingStage` against
   that child's native unified instance.

@@ -309,7 +309,6 @@ fn nested_page(placement: &Placement, page: usize) -> nested::RxComponent {
     } else {
         match placement.circuit {
             Circuit::NestedCollapse => Collapse,
-            Circuit::NestedComputeV => ComputeV,
             Circuit::NestedEndoscalingStep(step) => EndoscalingStep(step),
             other => unreachable!("{other:?} is a native circuit"),
         }
@@ -324,7 +323,6 @@ fn nested_circuit(placement: &Placement, page: usize) -> nested::InternalCircuit
     }
     match placement.circuit {
         Circuit::NestedCollapse => Collapse,
-        Circuit::NestedComputeV => ComputeV,
         Circuit::NestedEndoscalingStep(step) => EndoscalingStep(step),
         other => unreachable!("{other:?} is a native circuit"),
     }

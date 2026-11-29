@@ -35,7 +35,6 @@ impl Profile for PagedEverything {
         bind_challenges: PageCount::new(2).carrying(64),
         bind_endoscalar: PageCount::new(2).carrying(64),
         nested_collapse: PageCount::new(3).carrying(64),
-        nested_compute_v: PageCount::new(5).carrying(64),
         ..PageCounts::WHOLE
     };
     // The pages add polynomials, whose commitments the walks' stages hold:
@@ -357,22 +356,22 @@ const CUTS: [(usize, &[(&str, &str)]); 3] = [
     (
         4,
         &[
-            ("decompression.native", "b294aec4842c524d"),
-            ("decompression.nested", "eea95eb49e139a5e"),
+            ("decompression.native", "1ecb0d38a494f347"),
+            ("decompression.nested", "a9237b37cda56d58"),
         ],
     ),
     (
         9,
         &[
-            ("decompression.native", "aabecf9254671fc9"),
-            ("decompression.nested", "19915b439d24c12f"),
+            ("decompression.native", "402c292c893f1b89"),
+            ("decompression.nested", "20d961bcdbfcfea3"),
         ],
     ),
     (
         195,
         &[
-            ("decompression.native", "b25890e361138e14"),
-            ("decompression.nested", "733ade12dca15112"),
+            ("decompression.native", "10c8805c4fb53055"),
+            ("decompression.nested", "19854fbd5f1aa395"),
         ],
     ),
 ];

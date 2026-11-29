@@ -490,13 +490,13 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             &walk,
         )?;
 
-        let num_steps = native::NumSteps::<C::Profile>::len();
-        let mut step_rxs = Vec::with_capacity(num_steps);
+        let num_step_circuits = native::NumStepCircuits::<C::Profile>::len();
+        let mut step_rxs = Vec::with_capacity(num_step_circuits);
         let (registry, walk_ref) = (&self.native_registry, &walk);
         // As for the nested steps.
         if C::Profile::PAGE_COUNTS.endoscaling_step.num_pages() > 1 {
             let mut pages = builder.take_native_pages(&self.native_plans);
-            for step in 0..num_steps {
+            for step in 0..num_step_circuits {
                 let (step_rx, _) = pages.prove(
                     native::circuits::endoscaling_step::Circuit::<C, R>::new(step),
                     registry,
@@ -512,7 +512,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         }
         // As for the nested steps: independent work, with each step's
         // blinding factor drawn first, in step order.
-        let blinds: Vec<Blind<C::CircuitField>> = (step_rxs.len()..num_steps)
+        let blinds: Vec<Blind<C::CircuitField>> = (step_rxs.len()..num_step_circuits)
             .map(|_| Blind::random(rng))
             .collect();
         for step_rx in B::map(blinds.into_iter().enumerate(), |(step, blind)| {

@@ -30,9 +30,6 @@ fn census<P: Profile, Rk: Rank>(label: &str) -> Result<()> {
     type Host = <Pasta as Cycle>::HostCurve;
     let shape = Shape::of::<P>();
     let core_p = synthesis_counts(&native::circuits::compute_v::Circuit::<C<P>, Rk, 2>::new())?;
-    let core_q = synthesis_counts(&MultiStage::<Fq, Rk, _>::new(
-        nested::circuits::compute_v::Circuit::<Host, Rk, P>::new(),
-    ))?;
     // Walk length also enlarges the other circuits. Check every fixed circuit,
     // rather than assuming a fitting walk and compute-v imply a fitting setup.
     let params = if Rk::RANK == 13 {
@@ -86,15 +83,16 @@ fn census<P: Profile, Rk: Rank>(label: &str) -> Result<()> {
             "{label}: {name} exceeds the constraint budget"
         );
     }
-    let collapse_q = synthesis_counts(&MultiStage::<Fq, Rk, _>::new(
+    let core_q = synthesis_counts(&MultiStage::<Fq, Rk, _>::new(
         nested::circuits::collapse::Circuit::<Host, Rk, P>::new(),
     ))?;
     std::println!(
         "V6-FIXED {label} nested.collapse: gates={} constraints={}",
-        collapse_q.num_gates,
-        collapse_q.num_constraints
+        core_q.num_gates,
+        core_q.num_constraints
     );
-    assert!(collapse_q.num_constraints < Rk::num_coeffs());
+    assert!(core_q.num_gates <= Rk::blind_gate());
+    assert!(core_q.num_constraints < Rk::num_coeffs());
     let helper_p = if P::NATIVE_ONLINE.is_empty() {
         (0, 0)
     } else {
@@ -121,7 +119,7 @@ fn census<P: Profile, Rk: Rank>(label: &str) -> Result<()> {
     };
     let mut walk_p = 0;
     let mut walk_q = 0;
-    for step in 0..shape.native_steps {
+    for step in 0..native::num_step_circuits(shape.native_steps) {
         walk_p = walk_p.max(
             synthesis_counts(&native::circuits::endoscaling_step::Circuit::<C<P>, Rk>::new(step))?
                 .num_gates,
@@ -140,7 +138,7 @@ fn census<P: Profile, Rk: Rank>(label: &str) -> Result<()> {
     for gates in [
         core_p.num_gates,
         core_q.num_gates,
-        collapse_q.num_gates,
+        core_q.num_gates,
         helper_p.0,
         helper_q.0,
         walk_p,
@@ -240,7 +238,7 @@ fn source_oracle_cost_census() -> Result<()> {
         assert_fixture_counts(layout, mesh.expect("fixture mesh"))?;
     }
     let polynomials = Shape::of::<SourceCapacity>().polynomials();
-    assert_eq!(polynomials, 141);
+    assert_eq!(polynomials, 129);
     // Rank only changes the number of coefficients per carried polynomial
     // in the uncompressed encoding.
     type C = Profiled<Pasta, SourceCapacity>;

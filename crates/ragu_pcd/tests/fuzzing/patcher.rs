@@ -1045,7 +1045,11 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 C::CircuitField,
                 R,
                 native_points::WalkStage<Nested<C>, C::Profile>,
-            >(|walk| wires_of(&walk.endoscalar))?
+            >(|walk| {
+                let mut wires = wires_of(&walk.endoscalar)?;
+                wires.extend(wires_of(walk.p())?);
+                Ok(wires)
+            })?
             .into_iter()
             .map(OutputRef::Stage)
             .chain(
@@ -1062,7 +1066,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             bind_endoscalar_witness,
         )?;
 
-        for step in 0..native::NumSteps::<C::Profile>::len() {
+        for step in 0..native::NumStepCircuits::<C::Profile>::len() {
             let circuit = native::circuits::endoscaling_step::Circuit::<C, R>::new(step);
             let spec = CircuitSpec {
                 name: format!("native_endoscaling_step_{step}"),
@@ -1235,10 +1239,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 challenges: &nested_challenges,
             })
         };
-        let nested_coverage = |instance: nested::unified::Instance<C::HostCurve>| -> Vec<usize> {
-            covered_positions(|f| instance.coverage.for_each_slot(f), &[])
-        };
-
         // collapse also pins the exported challenges and commitments. These
         // remain outputs at bootstrap; only c_n is left free there.
         let collapse = MultiStage::new(nested::circuits::collapse::Circuit::<
@@ -1271,21 +1271,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 .collect(),
         };
         visitor.visit_nested(&collapse_spec, &collapse, &nested_values, nested_witness)?;
-
-        // compute_v derives v_n.
-        let compute_v = MultiStage::new(nested::circuits::compute_v::Circuit::<
-            C::HostCurve,
-            R,
-            C::Profile,
-        >::new());
-        let compute_v_spec = CircuitSpec {
-            name: "nested_compute_v".into(),
-            outputs: covered_outputs(&compute_v, nested_witness()?, nested_coverage)?
-                .into_iter()
-                .map(OutputRef::Instance)
-                .collect(),
-        };
-        visitor.visit_nested(&compute_v_spec, &compute_v, &nested_values, nested_witness)?;
 
         Ok(())
     }

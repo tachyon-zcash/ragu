@@ -89,7 +89,11 @@ use crate::{
 pub(crate) const NATIVE_PAGES: PageCount = PageCount::new(68).carrying(608);
 
 /// What the profile pins for the decompression's nested side, likewise.
-pub(crate) const NESTED_PAGES: PageCount = PageCount::new(43).carrying(192);
+///
+/// Removing one decompression page offsets the extra nested polynomial from
+/// paging the merged Fuse circuit, keeping
+/// the aggregator's native walk length fixed.
+pub(crate) const NESTED_PAGES: PageCount = PageCount::new(42).carrying(192);
 
 /// The aggregator profile: the fuse plus the circuits that verify a
 /// [`Standard`] compressed proof in circuit, for wallet proofs over
@@ -101,16 +105,14 @@ pub(crate) const NESTED_PAGES: PageCount = PageCount::new(43).carrying(192);
 /// profile adds is one more commitment the
 /// fuse's hashing circuits absorb, one more evaluation its compute-v
 /// circuit takes, two more claims its collapse circuits fold and a longer
-/// walk whose every step loads the longer points stage. With the
-/// extension's polynomials every circuit of the fuse still fits a
-/// polynomial of that rank whole at narrow header widths, each walk step
-/// with the Standard profile's eight endoscalings
-/// ([`ENDOSCALINGS_PER_STEP`](Self::ENDOSCALINGS_PER_STEP)), so the profile
-/// pages none of them ([`PAGE_COUNTS`](Profile::PAGE_COUNTS)). The hooks
+/// walk whose every step loads the longer points stage. At narrow header
+/// widths the walk steps keep the Standard profile's eight endoscalings
+/// ([`ENDOSCALINGS_PER_STEP`](Self::ENDOSCALINGS_PER_STEP)) and fit whole.
+/// The nested collapse circuit uses two pages. The hooks
 /// refuse any other rank.
 ///
 /// Decompression takes header sizes from 1 through 195 field elements.
-/// The whole Fuse layout targets headers of up to 19 elements.
+/// The Fuse layout targets headers of up to 19 elements.
 /// Finalization checks the gate budget for the selected width, which
 /// must match on both sides of decompression.
 /// The profile declares its page counts at compile time, and a side's
@@ -314,7 +316,10 @@ impl<const HEADER_SIZE: usize> Profile for Aggregator<HEADER_SIZE> {
 
     // Every circuit of the fuse fits a polynomial of the aggregator rank
     // whole at the narrow header sizes checked by the Fuse census.
-    const PAGE_COUNTS: PageCounts = PageCounts::WHOLE;
+    const PAGE_COUNTS: PageCounts = PageCounts {
+        nested_collapse: PageCount::new(2).carrying(64),
+        ..PageCounts::WHOLE
+    };
 
     type Context<'params, Base, R, B>
         = Decompression<'params, Base, R, HEADER_SIZE, B>

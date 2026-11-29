@@ -330,7 +330,6 @@ pub(crate) struct ProofBuilder<'params, C: ProfiledCycle, R: Rank, B: Backend> {
 
     // Nested instance circuits
     nested_collapse_rx: Option<sparse::Polynomial<C::ScalarField, R>>,
-    nested_compute_v_rx: Option<sparse::Polynomial<C::ScalarField, R>>,
 
     // Nested endoscaling commitment caches (lazily computed from polynomials)
     nested_endoscaling_step_commitments: OnceCell<Vec<C::NestedCurve>>,
@@ -352,7 +351,6 @@ pub(crate) struct ProofBuilder<'params, C: ProfiledCycle, R: Rank, B: Backend> {
 
     // Nested instance circuit commitment caches
     nested_collapse_commitment: OnceCell<C::NestedCurve>,
-    nested_compute_v_commitment: OnceCell<C::NestedCurve>,
 
     // Challenges
     w: Option<C::CircuitField>,
@@ -640,7 +638,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             nested_challenges_rx: None,
             nested_challenges_partial: None,
             nested_collapse_rx: None,
-            nested_compute_v_rx: None,
             nested_endoscaling_step_commitments: OnceCell::new(),
             nested_extension_circuit_commitments: OnceCell::new(),
             nested_extension_stage_commitments: OnceCell::new(),
@@ -652,7 +649,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             nested_p_commitment: OnceCell::new(),
             nested_challenges_commitment: OnceCell::new(),
             nested_collapse_commitment: OnceCell::new(),
-            nested_compute_v_commitment: OnceCell::new(),
             w: None,
             y: None,
             z: None,
@@ -1299,17 +1295,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
         nested_collapse_commitment,
         nested_collapse_rx
     );
-    setter!(
-        set_nested_compute_v_rx,
-        nested_compute_v_rx,
-        sparse::Polynomial<C::ScalarField, R>
-    );
-    lazy_commitment!(
-        nested,
-        nested_compute_v_commitment,
-        nested_compute_v_commitment,
-        nested_compute_v_rx
-    );
 
     setter!(set_w, w, C::CircuitField);
     setter!(set_y, y, C::CircuitField);
@@ -1401,7 +1386,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
         self.nested_p_commitment();
         self.nested_challenges_commitment();
         self.nested_collapse_commitment();
-        self.nested_compute_v_commitment();
 
         // What the step exposes of its online openings for the statement
         // claim's step binding: nothing for a profile without a statement
@@ -1551,7 +1535,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             nested_challenges_rx: take!(nested_challenges_rx),
             nested_challenges_partial: take!(nested_challenges_partial),
             nested_collapse_rx: take!(nested_collapse_rx),
-            nested_compute_v_rx: take!(nested_compute_v_rx),
 
             nested_endoscaling_step_commitments: self
                 .nested_endoscaling_step_commitments
@@ -1582,7 +1565,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             nested_p_commitment: cached!(nested_p_commitment),
             nested_challenges_commitment: cached!(nested_challenges_commitment),
             nested_collapse_commitment: cached!(nested_collapse_commitment),
-            nested_compute_v_commitment: cached!(nested_compute_v_commitment),
 
             w: take!(w),
             y: take!(y),

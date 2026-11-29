@@ -171,27 +171,27 @@ one side in the order of `RxIndex::ALL`.
 |---|---|---|---|
 | 0 | `Hashes` | 0 to 9 | `EndoscalingStep(0..=9)` |
 | 1 | `Collapse` | 10 | `Collapse` |
-| 2 | `ComputeV` | 11 | `ComputeV` |
-| 3 to 4 | `BindChallenges(0..=1)` | 12 | `EndoscalarStage` |
-| 5 | `BindEndoscalar` | 13 | `PointsStage` |
-| 6 to 14 | `EndoscalingStep(0..=8)` | 14 | `BridgePreamble` |
-| 15 | `Preamble` | 15 | `BridgeHash` |
-| 16 | `InnerError` | 16 | `BridgeSPrime` |
-| 17 | `OuterError` | 17 | `BridgeInnerError` |
-| 18 | `Query` | 18 | `BridgeOuterError` |
-| 19 | `Eval` | 19 | `BridgeAB` |
-| 20 | `PointsBinding` | 20 | `BridgeQuery` |
-| 21 | `PointsPreamble` | 21 | `BridgeF` |
-| 22 | `PointsRegistryWx` | 22 | `BridgeEval` |
-| 23 | `PointsAb` | 23 | `ChallengeStage` |
-| 24 | `PointsF` |  |  |
-| 25 | `PointsWalk` |  |  |
+| 2 | `ComputeV` | 11 | `EndoscalarStage` |
+| 3 to 4 | `BindChallenges(0..=1)` | 12 | `PointsStage` |
+| 5 | `BindEndoscalar` | 13 | `BridgePreamble` |
+| 6 to 12 | `EndoscalingStep(0..=6)` | 14 | `BridgeHash` |
+| 13 | `Preamble` | 15 | `BridgeSPrime` |
+| 14 | `InnerError` | 16 | `BridgeInnerError` |
+| 15 | `OuterError` | 17 | `BridgeOuterError` |
+| 16 | `Query` | 18 | `BridgeAB` |
+| 17 | `Eval` | 19 | `BridgeQuery` |
+| 18 | `PointsBinding` | 20 | `BridgeF` |
+| 19 | `PointsPreamble` | 21 | `BridgeEval` |
+| 20 | `PointsRegistryWx` | 22 | `ChallengeStage` |
+| 21 | `PointsAb` |  |  |
+| 22 | `PointsF` |  |  |
+| 23 | `PointsWalk` |  |  |
 
 A position in these orders is not a registry index. The two numberings agree on
 the native side, where the mask of each stage has the
 [index](#native-registry) that the stage's polynomial has here. They part on
-the nested side: `BridgePreamble` is at position $14$, and its mask is at index
-$15$ of the [nested registry](#nested-registry), behind the final mask of the
+the nested side: `BridgePreamble` is at position $13$, and its mask is at index
+$14$ of the [nested registry](#nested-registry), behind the final mask of the
 `PointsStage`.
 
 A native circuit or stage appears under three names. A circuit is named after
@@ -203,7 +203,7 @@ stage is the entry of its mask.
 | native circuit | `hashes`, `bind_challenges[k]` | `Hashes`, `BindChallenges(k)` | `HashesCircuit`, `BindChallengesCircuit(k)` |
 | native stage | `preamble`, `points::BindingStage` | `Preamble`, `PointsBinding` | `PreambleStage`, `PointsBindingStage` |
 
-The nested circuits are written `EndoscalingStep(s)`, `Collapse` and `ComputeV`
+The nested circuits are written `EndoscalingStep(s)` and `Collapse`
 on every page, and a nested stage has one name.
 
 ## Native Registry {#native-registry}
@@ -219,32 +219,32 @@ are circuits. Each [mask](staging.md#masks) belongs to the
 | 2 | `ComputeVCircuit` | circuit |
 | 3 to 4 | `BindChallengesCircuit(0..=1)` | circuit |
 | 5 | `BindEndoscalarCircuit` | circuit |
-| 6 to 14 | `EndoscalingStep(0..=8)` | circuit |
-| 15 | `PreambleStage` | stage mask |
-| 16 | `InnerErrorStage` | stage mask |
-| 17 | `OuterErrorStage` | stage mask |
-| 18 | `QueryStage` | stage mask |
-| 19 | `EvalStage` | stage mask |
-| 20 | `PointsBindingStage` | stage mask |
-| 21 | `PointsPreambleStage` | stage mask |
-| 22 | `PointsRegistryWxStage` | stage mask |
-| 23 | `PointsAbStage` | stage mask |
-| 24 | `PointsFStage` | stage mask |
-| 25 | `PointsWalkStage` | stage mask |
-| 26 | `InnerErrorFinalStaged` | final mask |
-| 27 | `OuterErrorFinalStaged` | final mask |
-| 28 | `EvalFinalStaged` | final mask |
-| 29 | `PointsWalkFinalStaged` | final mask |
-| 30 | `ApplicationStage` | stage mask |
-| 31 | `ApplicationFinalStaged` | final mask |
-| 32 | `Rerandomize` | internal step |
-| 33 | `Bootstrap` | internal step |
-| $34 + i$ | application step $i$, for $i < K$ | application step |
+| 6 to 12 | `EndoscalingStep(0..=6)` | circuit |
+| 13 | `PreambleStage` | stage mask |
+| 14 | `InnerErrorStage` | stage mask |
+| 15 | `OuterErrorStage` | stage mask |
+| 16 | `QueryStage` | stage mask |
+| 17 | `EvalStage` | stage mask |
+| 18 | `PointsBindingStage` | stage mask |
+| 19 | `PointsPreambleStage` | stage mask |
+| 20 | `PointsRegistryWxStage` | stage mask |
+| 21 | `PointsAbStage` | stage mask |
+| 22 | `PointsFStage` | stage mask |
+| 23 | `PointsWalkStage` | stage mask |
+| 24 | `InnerErrorFinalStaged` | final mask |
+| 25 | `OuterErrorFinalStaged` | final mask |
+| 26 | `EvalFinalStaged` | final mask |
+| 27 | `PointsWalkFinalStaged` | final mask |
+| 28 | `ApplicationStage` | stage mask |
+| 29 | `ApplicationFinalStaged` | final mask |
+| 30 | `Rerandomize` | internal step |
+| 31 | `Bootstrap` | internal step |
+| $32 + i$ | application step $i$, for $i < K$ | application step |
 
-The domain has $64$ points for $K \le 30$ and $128$ points for $31 \le K \le 94$.
+The domain has $64$ points for $K \le 32$ and $128$ points for $33 \le K \le 96$.
 A registry holds [at most $4n$ polynomials](registry.md#registry-domain), so
-$34 + K \le 4n$, and a standard-profile application can register at most
-$4n - 34$ steps.
+$32 + K \le 4n$, and a standard-profile application can register at most
+$4n - 32$ steps.
 
 ## Nested Registry {#nested-registry}
 
@@ -252,21 +252,20 @@ $4n - 34$ steps.
 |---|---|---|
 | 0 to 9 | `EndoscalingStep(0..=9)` | circuit |
 | 10 | `Collapse` | circuit |
-| 11 | `ComputeV` | circuit |
-| 12 | `EndoscalarStage` | stage mask |
-| 13 | `PointsStage` | stage mask |
-| 14 | `PointsFinalStaged` | final mask |
-| 15 | `BridgePreamble` | stage mask |
-| 16 | `BridgeHash` | stage mask |
-| 17 | `BridgeSPrime` | stage mask |
-| 18 | `BridgeInnerError` | stage mask |
-| 19 | `BridgeOuterError` | stage mask |
-| 20 | `BridgeAB` | stage mask |
-| 21 | `BridgeQuery` | stage mask |
-| 22 | `BridgeF` | stage mask |
-| 23 | `BridgeEval` | stage mask |
-| 24 | `ChallengeStage` | stage mask |
-| 25 | `ChallengeFinalStaged` | final mask |
+| 11 | `EndoscalarStage` | stage mask |
+| 12 | `PointsStage` | stage mask |
+| 13 | `PointsFinalStaged` | final mask |
+| 14 | `BridgePreamble` | stage mask |
+| 15 | `BridgeHash` | stage mask |
+| 16 | `BridgeSPrime` | stage mask |
+| 17 | `BridgeInnerError` | stage mask |
+| 18 | `BridgeOuterError` | stage mask |
+| 19 | `BridgeAB` | stage mask |
+| 20 | `BridgeQuery` | stage mask |
+| 21 | `BridgeF` | stage mask |
+| 22 | `BridgeEval` | stage mask |
+| 23 | `ChallengeStage` | stage mask |
+| 24 | `ChallengeFinalStaged` | final mask |
 
 The standard profile's nested registry has a domain of $32$ points.
 
@@ -275,28 +274,29 @@ The standard profile's nested registry has a domain of $32$ points.
 The size of each side depends on the size of the other. The nested
 [walk](walks.md) folds a point for every native rx polynomial, and its
 endoscaling steps are nested rx polynomials. The native walk folds a point for
-every nested rx polynomial, and its endoscaling steps are native rx polynomials.
+every nested rx polynomial. Its standalone step circuits contribute native rx
+polynomials, and its final step runs in `bind_endoscalar`.
 With eight endoscalings per endoscaling step, the standard profile has these
 counts.
 
 | Quantity | Arithmetic | Value |
 |---|---|---|
-| native rx polynomials | $17 + 9$ | 26 |
-| points of the nested walk | $1 + 2 (26 + 4) + 11 + 6$ | 78 |
-| nested walk steps | $\lceil 77 / 8 \rceil$ | 10 |
-| nested rx polynomials | $10 + 14$ | 24 |
-| points of the native walk | $1 + 2 (24 + 4) + 9$ | 66 |
-| native walk steps | $\lceil 65 / 8 \rceil$ | 9 |
-| native claims, of $14 \cdot 7$ places | $2 + 1 + 2 \cdot 15 + 17$ | 50 |
-| nested claims, of $11 \cdot 8$ places | $2 + 2 \cdot 12 + 14$ | 40 |
-| native openings | $23 + 2 \cdot 26 + 32 + 6$ | 113 |
-| nested openings | $20 + 2 \cdot 24 + 26$ | 94 |
+| native rx polynomials | $17 + 7$ | 24 |
+| points of the nested walk | $1 + 2 (24 + 4) + 11 + 6$ | 74 |
+| nested walk steps | $\lceil 73 / 8 \rceil$ | 10 |
+| nested rx polynomials | $10 + 13$ | 23 |
+| points of the native walk | $1 + 2 (23 + 4) + 9$ | 64 |
+| native walk steps | $\lceil 63 / 8 \rceil$ | 8 |
+| native claims, of $14 \cdot 7$ places | $2 + 1 + 2 \cdot 13 + 17$ | 46 |
+| nested claims, of $11 \cdot 8$ places | $2 + 2 \cdot 11 + 14$ | 38 |
+| native openings | $23 + 2 \cdot 24 + 30 + 6$ | 107 |
+| nested openings | $20 + 2 \cdot 23 + 25$ | 91 |
 
 The [walks](walks.md), [claim lists](claims.md), and [opening lists](batch.md)
 describe the items in these counts. The places for claims are those that the
 [fold's grid](claims.md#randomizer) leaves beside the fuse's own randomizer.
 
-The nested walk has $78$ points because the native batch has $77$ polynomials
+The nested walk has $76$ points because the native batch has $75$ polynomials
 beside $f$. The native walk has $66$ points because the nested batch has $65$
 beside $f_q$.
 

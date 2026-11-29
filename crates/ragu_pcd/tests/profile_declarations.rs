@@ -529,7 +529,7 @@ fn extension_entries_take_their_places() {
     assert_eq!(circuits.len(), NativeCircuit::num::<Wider>());
     assert_eq!(
         circuits.len(),
-        native::NUM_FIXED_INTERNAL + shape.native_steps + 6
+        native::NUM_FIXED_INTERNAL + native::num_step_circuits(shape.native_steps) + 6
     );
     let last_step = circuits
         .iter()
@@ -558,7 +558,10 @@ fn extension_entries_take_their_places() {
 
     let rx = NativeRx::all::<Wider>();
     assert_eq!(rx.len(), NativeRx::num::<Wider>());
-    assert_eq!(rx.len(), native::NUM_FIXED_RX + shape.native_steps + 4);
+    assert_eq!(
+        rx.len(),
+        native::NUM_FIXED_RX + native::num_step_circuits(shape.native_steps) + 4
+    );
     assert_eq!(
         rx[rx.len() - 4..],
         [
@@ -575,11 +578,11 @@ fn extension_entries_take_their_places() {
         circuits.len(),
         nested::NUM_FIXED_INTERNAL + shape.nested_steps + 3
     );
-    let compute_v = circuits
+    let collapse = circuits
         .iter()
-        .position(|&id| id == NestedCircuit::ComputeV)
+        .position(|&id| id == NestedCircuit::Collapse)
         .unwrap();
-    assert_eq!(circuits[compute_v + 1], NestedCircuit::ExtensionCircuit(0));
+    assert_eq!(circuits[collapse + 1], NestedCircuit::ExtensionCircuit(0));
     assert_eq!(
         circuits[circuits.len() - 2..],
         [
@@ -615,17 +618,17 @@ fn standard_is_the_crate_layout() {
     assert_eq!(
         shape,
         Shape {
-            native_rx: 26,
-            nested_points: 78,
+            native_rx: 24,
+            nested_points: 74,
             nested_steps: 10,
-            nested_rx: 24,
+            nested_rx: 23,
             nested_online: 0,
-            native_points: 66,
-            native_steps: 9,
+            native_points: 64,
+            native_steps: 8,
             source_polynomials: 0,
         }
     );
-    assert_eq!(shape.polynomials(), 65);
+    assert_eq!(shape.polynomials(), 57);
 }
 
 #[test]
@@ -645,37 +648,37 @@ fn a_nested_online_polynomial_is_a_native_walk_point() {
 
 #[test]
 fn a_nested_online_polynomial_alone_fills_the_native_walk() {
-    // With four endoscalings per step and one native extension polynomial,
-    // the first nested online polynomial fills the last native step
+    // With four endoscalings per step and two native extension polynomials,
+    // three nested online polynomials fill the last native step
     // without adding a step or an rx polynomial.
-    let shape = Shape::solve(1, 0, 1, 4, 4);
+    let shape = Shape::solve(2, 0, 3, 4, 4);
     assert_eq!(
         shape,
         Shape {
             native_rx: 44,
             nested_points: 114,
             nested_steps: 29,
-            nested_rx: 43,
-            nested_online: 1,
+            nested_rx: 42,
+            nested_online: 3,
             native_points: 105,
             native_steps: 26,
             source_polynomials: 0,
         }
     );
-    assert_eq!(shape.polynomials(), 97);
+    assert_eq!(shape.polynomials(), 96);
 
-    // A second point overflows the walk and adds a native step. The
+    // A fourth point overflows the walk and adds a native step. The
     // children's commitments of that step's rx polynomial are two more
     // nested walk points, and the nested walk has room for them: one
     // more rx polynomial on the native side only.
     assert_eq!(
-        Shape::solve(1, 0, 2, 4, 4),
+        Shape::solve(2, 0, 4, 4, 4),
         Shape {
             native_rx: 45,
             nested_points: 116,
             nested_steps: 29,
-            nested_rx: 43,
-            nested_online: 2,
+            nested_rx: 42,
+            nested_online: 4,
             native_points: 106,
             native_steps: 27,
             source_polynomials: 0,

@@ -126,6 +126,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The nested `collapse` circuit also computes the nested batch evaluation.
+  Standard uses one trace for the circuit and one fewer standalone native
+  walk step. Aggregator uses two pages and one fewer nested decompression
+  page.
+
+- The final native walk step runs in `bind_endoscalar`. Each step checks
+  curve membership of the points it consumes. The shorter trace list
+  moves both proof schemas to version 6.
+
 - Consolidated native Fuse circuits with a shared stage chain. The hash
   circuit replays the transcript in one trace, native `collapse` binds the
   children's nested commitments, and two challenge binders check four

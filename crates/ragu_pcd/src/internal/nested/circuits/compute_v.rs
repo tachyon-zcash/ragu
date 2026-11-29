@@ -1,4 +1,4 @@
-//! Circuit for computing and verifying the nested batch evaluation $v_n$.
+//! Computing and verifying the nested batch evaluation $v_n$.
 //!
 //! The mirror of the native `compute_v` circuit for the nested batch
 //! ([`pcs`]): it recomputes $v_n$ from the query and eval bridge stages'
@@ -41,19 +41,16 @@
 //! [`eval` stage]: crate::internal::nested::stages::eval
 
 use alloc::vec::Vec;
-use core::marker::PhantomData;
 
 use ragu_circuits::{
     WithAux,
     horner::Horner,
     polynomials::{Rank, txz::Evaluate},
-    staging::{MultiStageCircuit, StageBuilder},
 };
 use ragu_core::{
     Result,
     drivers::{Driver, DriverValue},
     gadgets::{Bound, Gadget, Kind},
-    maybe::Maybe,
 };
 use ragu_primitives::{Element, GadgetExt, allocator::Standard, io::Write, vec::FixedVec};
 use udon::{curve::EndomorphismAffine as Affine, field::Field};
@@ -66,7 +63,7 @@ use crate::{
             InternalCircuitIndex, RevdotParameters, RxComponent, RxIndex,
             claims::{self, Processor},
             pcs::{InternalLen, STATIC_F_QUERIES, StaticFQuery},
-            stages::{self, challenges, eval as nested_eval, preamble as nested_preamble, query},
+            stages::{challenges, eval as nested_eval, preamble as nested_preamble, query},
             unified,
         },
         revdot::{EvaluationFolder, Source},
@@ -106,193 +103,160 @@ pub struct Output<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
         FixedVec<Element<'dr, D>, crate::profile::online::stages::MeshPresent<P, Nested, 4>>,
 }
 
-/// Circuit computing the nested batch evaluation $v_n$.
-pub struct Circuit<C: Affine, R: Rank, P: Profile> {
-    _marker: PhantomData<(C, R, P)>,
-}
+/// Completes the nested instance by computing the batch evaluation.
+pub(super) fn complete<'dr, D, C, P, R>(
+    dr: &mut D,
+    stages: &common::Loaded<'dr, D, C, P>,
+    mut unified: unified::OutputBuilder<'dr, D, Standard<D::Extra>, C>,
+    online_fold: FixedVec<Element<'dr, D>, Present<P, Nested, 2>>,
+    allocator: &mut Standard<D::Extra>,
+) -> Result<
+    WithAux<
+        Bound<'dr, D, Kind![C::Base; Output<'_, _, C, P>]>,
+        DriverValue<D, unified::Instance<C>>,
+    >,
+>
+where
+    D: Driver<'dr, F = C::Base>,
+    C: Affine,
+    P: Profile,
+    R: Rank,
+{
+    let lift = |i: usize| &stages.challenges.pairs[i].lift;
+    let query = &stages.query.nested;
+    let eval = &stages.eval.nested;
 
-impl<C: Affine, R: Rank, P: Profile> Circuit<C, R, P> {
-    pub fn new() -> Self {
-        Self {
-            _marker: PhantomData,
-        }
-    }
-}
+    // t(x_n z_n), the vanishing polynomial at x_n z_n.
+    let x = lift(challenges::X).enforce_invertible(dr)?;
+    let z = lift(challenges::Z).enforce_invertible(dr)?;
+    let txz = dr.routine(Evaluate::<R>::new(), (x.clone(), z.clone()))?;
 
-impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C, R, P> {
-    type Last = stages::challenges::Stage<C, R, P>;
-    type Instance<'source> = &'source unified::Instance<C>;
-    type Witness<'source> = common::Witness<'source, C, P>;
-    type Output = Kind![C::Base; Output<'_, _, C, P>];
-    type Aux<'source> = unified::Instance<C>;
+    // a_n(x_n z_n) and b_n(x_n), by the two-layer fold of the claims'
+    // evaluations.
+    let (computed_ax, computed_bx) = {
+        let mu = lift(challenges::MU);
+        let mu_prime = lift(challenges::MU_PRIME);
 
-    fn instance<'dr, 'source: 'dr, D: Driver<'dr, F = C::Base>>(
-        &self,
-        _: &mut D,
-        _: DriverValue<D, Self::Instance<'source>>,
-    ) -> Result<Bound<'dr, D, Self::Output>> {
-        unreachable!("instance for internal circuits is not invoked")
-    }
-
-    fn witness<'a, 'dr, 'source: 'dr, D: Driver<'dr, F = C::Base>>(
-        &self,
-        dr: StageBuilder<'a, 'dr, D, R, (), Self::Last>,
-        witness: DriverValue<D, Self::Witness<'source>>,
-    ) -> Result<WithAux<Bound<'dr, D, Self::Output>, DriverValue<D, Self::Aux<'source>>>> {
-        let (dr, stages) = common::load_all(dr, &witness)?;
-
-        if let Some(mesh) = P::NATIVE_MESH {
-            for (restriction, child) in mesh
-                .inherited
-                .iter()
-                .zip([&stages.preamble.left, &stages.preamble.right])
-            {
-                stages.preamble.online_points[restriction.polynomial]
-                    .enforce_equal(dr, &child.online_points[mesh.outgoing])?;
-            }
-        }
-        let allocator = &mut Standard::new();
-        let online_fold = FixedVec::<_, Present<P, Nested, 2>>::try_from_fn(|i| {
-            Element::alloc(dr, allocator, witness.as_ref().map(|w| w.online_fold[i]))
-        })?;
-        let mut unified = unified::OutputBuilder::new(witness.map(|w| w.instance));
-        let lift = |i: usize| &stages.challenges.pairs[i].lift;
-        let query = &stages.query.nested;
-        let eval = &stages.eval.nested;
-
-        // t(x_n z_n), the vanishing polynomial at x_n z_n.
-        let x = lift(challenges::X).enforce_invertible(dr)?;
-        let z = lift(challenges::Z).enforce_invertible(dr)?;
-        let txz = dr.routine(Evaluate::<R>::new(), (x.clone(), z.clone()))?;
-
-        // a_n(x_n z_n) and b_n(x_n), by the two-layer fold of the claims'
-        // evaluations.
-        let (computed_ax, computed_bx) = {
-            let mu = lift(challenges::MU);
-            let mu_prime = lift(challenges::MU_PRIME);
-
-            let source = EvaluationSource {
-                left: &query.left,
-                right: &query.right,
-            };
-            let mut processor =
-                EvaluationProcessor::new(dr, z.element(), &txz, &query.fixed_registry);
-            claims::build::<P, _, _>(&source, &mut processor)?;
-            let (ax, bx) = processor.build();
-            // The fold randomizer's claims join the grid as the prover laid
-            // them out.
-            let folder = EvaluationFolder::<_, RevdotParameters<P>>::new(dr, mu, mu_prime)?;
-            (
-                folder.fold_a(dr, &ax, &query.randomizer_a_at_xz)?,
-                folder.fold_b(dr, &bx, &query.randomizer_b_at_x)?,
-            )
+        let source = EvaluationSource {
+            left: &query.left,
+            right: &query.right,
         };
+        let mut processor = EvaluationProcessor::new(dr, z.element(), &txz, &query.fixed_registry);
+        claims::build::<P, _, _>(&source, &mut processor)?;
+        let (ax, bx) = processor.build();
+        // The fold randomizer's claims join the grid as the prover laid
+        // them out.
+        let folder = EvaluationFolder::<_, RevdotParameters<P>>::new(dr, mu, mu_prime)?;
+        (
+            folder.fold_a(dr, &ax, &query.randomizer_a_at_xz)?,
+            folder.fold_b(dr, &bx, &query.randomizer_b_at_x)?,
+        )
+    };
 
-        // f_n(u_n), from the quotients of every opening.
-        let fu = {
-            let u = lift(challenges::U);
-            let denominators = Denominators::new(
-                dr,
-                u,
-                lift(challenges::W),
-                x.element(),
-                lift(challenges::Y),
-                z.element(),
+    // f_n(u_n), from the quotients of every opening.
+    let fu = {
+        let u = lift(challenges::U);
+        let denominators = Denominators::new(
+            dr,
+            u,
+            lift(challenges::W),
+            x.element(),
+            lift(challenges::Y),
+            z.element(),
+            &stages.preamble,
+        )?;
+        let mut horner = Horner::new(lift(challenges::ALPHA));
+        crate::profile::online::circuit::append_quotients(
+            dr,
+            &mut horner,
+            poly_queries(
+                eval,
+                query,
                 &stages.preamble,
-            )?;
-            let mut horner = Horner::new(lift(challenges::ALPHA));
-            crate::profile::online::circuit::append_quotients(
-                dr,
-                &mut horner,
-                poly_queries(
-                    eval,
-                    query,
-                    &stages.preamble,
-                    &denominators,
-                    &computed_ax,
-                    &computed_bx,
-                ),
-            )?;
-            horner.finish(dr)
-        };
+                &denominators,
+                &computed_ax,
+                &computed_bx,
+            ),
+        )?;
+        horner.finish(dr)
+    };
 
-        let fu = if P::NESTED_ONLINE.is_empty() {
-            fu
-        } else {
-            crate::profile::online::circuit::mul_pow(
-                dr,
-                &fu,
-                lift(challenges::ALPHA),
-                P::NESTED_ONLINE.openings.len(),
-            )?
-            .add(dr, &online_fold[0])
-        };
+    let fu = if P::NESTED_ONLINE.is_empty() {
+        fu
+    } else {
+        crate::profile::online::circuit::mul_pow(
+            dr,
+            &fu,
+            lift(challenges::ALPHA),
+            P::NESTED_ONLINE.openings.len(),
+        )?
+        .add(dr, &online_fold[0])
+    };
 
-        // The endoscalar the endoscaling steps walked P with lifts to the
-        // challenge stage's beta wire, which the parent's native `collapse` ties
-        // to pre_beta.
-        let beta = &stages.challenges.beta.lift;
-        stages.endoscalar.lift(dr)?.enforce_equal(dr, beta)?;
+    // The endoscalar the endoscaling steps walked P with lifts to the
+    // challenge stage's beta wire, which the parent's native `collapse` ties
+    // to pre_beta.
+    let beta = &stages.challenges.beta.lift;
+    stages.endoscalar.lift(dr)?.enforce_equal(dr, beta)?;
 
-        // v_n = beta_n-weighted sum of f_n(u_n) and the evaluations at u_n.
-        let computed_v = {
-            let mut horner = Horner::new(beta);
-            fu.write(dr, &mut horner)?;
-            eval.write(dr, &mut horner)?;
-            horner.finish(dr)
-        };
-        let computed_v = if P::NESTED_ONLINE.is_empty() {
-            computed_v
-        } else {
-            crate::profile::online::circuit::mul_pow(
-                dr,
-                &computed_v,
-                beta,
-                P::NESTED_ONLINE.polynomials.len(),
-            )?
-            .add(dr, &online_fold[1])
-        };
-        unified.v.provide(computed_v);
+    // v_n = beta_n-weighted sum of f_n(u_n) and the evaluations at u_n.
+    let computed_v = {
+        let mut horner = Horner::new(beta);
+        fu.write(dr, &mut horner)?;
+        eval.write(dr, &mut horner)?;
+        horner.finish(dr)
+    };
+    let computed_v = if P::NESTED_ONLINE.is_empty() {
+        computed_v
+    } else {
+        crate::profile::online::circuit::mul_pow(
+            dr,
+            &computed_v,
+            beta,
+            P::NESTED_ONLINE.polynomials.len(),
+        )?
+        .add(dr, &online_fold[1])
+    };
+    unified.v.provide(computed_v);
 
-        let (output, instance) = unified.finish(dr, allocator)?;
-        let online_values = FixedVec::from_fn(|i| match i {
-            0 => lift(challenges::W).clone(),
-            1 => lift(challenges::ALPHA).clone(),
-            2 => beta.clone(),
-            _ => online_fold[i - 3].clone(),
-        });
-        Ok(WithAux::new(
-            Output {
-                inherited_coordinates: FixedVec::from_fn(|i| {
-                    [
-                        &stages.preamble.left.nested.x,
-                        &stages.preamble.left.nested.y,
-                        &stages.preamble.right.nested.x,
-                        &stages.preamble.right.nested.y,
-                    ][i]
-                        .clone()
-                }),
-                unified: output,
-                online_values,
-                online_points: stages
-                    .preamble
-                    .online_points
-                    .iter()
-                    .chain(stages.s_prime.online_points.iter())
-                    .chain(stages.ab.online_points.iter())
-                    .chain(stages.query.online_points.iter())
-                    .cloned()
-                    .collect::<Vec<_>>()
-                    .try_into()?,
-                online_stages: FixedVec::from_fn(|i| match i {
-                    0 => stages.preamble.online_stage[0].clone(),
-                    1 => stages.query.online_stage[0].clone(),
-                    _ => stages.eval.online_stage[0].clone(),
-                }),
-            },
-            instance,
-        ))
-    }
+    let (output, instance) = unified.finish(dr, allocator)?;
+    let online_values = FixedVec::from_fn(|i| match i {
+        0 => lift(challenges::W).clone(),
+        1 => lift(challenges::ALPHA).clone(),
+        2 => beta.clone(),
+        _ => online_fold[i - 3].clone(),
+    });
+    Ok(WithAux::new(
+        Output {
+            inherited_coordinates: FixedVec::from_fn(|i| {
+                [
+                    &stages.preamble.left.nested.x,
+                    &stages.preamble.left.nested.y,
+                    &stages.preamble.right.nested.x,
+                    &stages.preamble.right.nested.y,
+                ][i]
+                    .clone()
+            }),
+            unified: output,
+            online_values,
+            online_points: stages
+                .preamble
+                .online_points
+                .iter()
+                .chain(stages.s_prime.online_points.iter())
+                .chain(stages.ab.online_points.iter())
+                .chain(stages.query.online_points.iter())
+                .cloned()
+                .collect::<Vec<_>>()
+                .try_into()?,
+            online_stages: FixedVec::from_fn(|i| match i {
+                0 => stages.preamble.online_stage[0].clone(),
+                1 => stages.query.online_stage[0].clone(),
+                _ => stages.eval.online_stage[0].clone(),
+            }),
+        },
+        instance,
+    ))
 }
 
 /// Denominators of a child's openings: $(u_n - \cdot)^{-1}$ at its nested

@@ -1436,7 +1436,6 @@ mod proof_equivalence {
                 nested_challenges_rx: _,
                 nested_challenges_partial: _,
                 nested_collapse_rx: _,
-                nested_compute_v_rx: _,
                 nested_endoscaling_step_commitments: _,
                 nested_extension_circuit_commitments: _,
                 nested_extension_stage_commitments: _,
@@ -1448,7 +1447,6 @@ mod proof_equivalence {
                 nested_p_commitment: _,
                 nested_challenges_commitment: _,
                 nested_collapse_commitment: _,
-                nested_compute_v_commitment: _,
                 w: _,
                 y: _,
                 z: _,
@@ -1647,7 +1645,6 @@ mod proof_equivalence {
                 || self.nested_challenges_commitment != other.nested_challenges_commitment
                 || self.nested_challenges_partial != other.nested_challenges_partial
                 || self.nested_collapse_commitment != other.nested_collapse_commitment
-                || self.nested_compute_v_commitment != other.nested_compute_v_commitment
             {
                 return Some("nested protocol commitments");
             }

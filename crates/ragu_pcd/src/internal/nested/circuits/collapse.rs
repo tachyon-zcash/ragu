@@ -1,5 +1,6 @@
 //! Collapse circuit for the nested section: verifies both layers of the
-//! two-layer revdot fold of the children's nested claims.
+//! two-layer revdot fold of the children's nested claims and computes the
+//! [nested batch evaluation](super::compute_v).
 //!
 //! It also pins the nested unified instance's lifted x, y and u to the
 //! challenge stage and its exported commitments to their stage copies, and
@@ -16,8 +17,8 @@
 //!   [`HoistedEndoscalar`](ragu_primitives::HoistedEndoscalar) holds boolean
 //!   bits and the products of those bits.
 //!
-//! `compute_v` ties that endoscalar's lift to the challenge stage's beta
-//! lift and computes v_n.
+//! The circuit ties that endoscalar's lift to the challenge stage's beta
+//! lift and computes $v_n$.
 //!
 //! ## Operations
 //!
@@ -94,7 +95,7 @@ use ragu_circuits::{
 use ragu_core::{
     Result,
     drivers::{Driver, DriverValue},
-    gadgets::Bound,
+    gadgets::{Bound, Kind},
     maybe::Maybe,
 };
 use ragu_primitives::{
@@ -102,7 +103,7 @@ use ragu_primitives::{
 };
 use udon::curve::EndomorphismAffine as Affine;
 
-use super::common;
+use super::{common, compute_v};
 use crate::{
     header::NUM_ONLINE_FP_POLYS,
     internal::{
@@ -116,7 +117,10 @@ use crate::{
         },
         revdot,
     },
-    profile::Profile,
+    profile::{
+        Profile,
+        online::stages::{Nested, Present},
+    },
 };
 
 /// Enforces every input of the points stage, and its initial point, equal to
@@ -214,7 +218,7 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
     type Last = stages::challenges::Stage<C, R, P>;
     type Instance<'source> = &'source unified::Instance<C>;
     type Witness<'source> = common::Witness<'source, C, P>;
-    type Output = unified::OutputKind<C>;
+    type Output = Kind![C::Base; compute_v::Output<'_, _, C, P>];
     type Aux<'source> = unified::Instance<C>;
 
     fn instance<'dr, 'source: 'dr, D: Driver<'dr, F = C::Base>>(
@@ -231,6 +235,20 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
         witness: DriverValue<D, Self::Witness<'source>>,
     ) -> Result<WithAux<Bound<'dr, D, Self::Output>, DriverValue<D, Self::Aux<'source>>>> {
         let (dr, stages) = common::load_all(dr, &witness)?;
+        if let Some(mesh) = P::NATIVE_MESH {
+            for (restriction, child) in mesh
+                .inherited
+                .iter()
+                .zip([&stages.preamble.left, &stages.preamble.right])
+            {
+                stages.preamble.online_points[restriction.polynomial]
+                    .enforce_equal(dr, &child.online_points[mesh.outgoing])?;
+            }
+        }
+        let allocator = &mut Standard::new();
+        let online_fold = FixedVec::<_, Present<P, Nested, 2>>::try_from_fn(|i| {
+            Element::alloc(dr, allocator, witness.as_ref().map(|w| w.online_fold[i]))
+        })?;
 
         // The walk's contracts: points on the curve, and the endoscalar
         // stage's bit wires bits with its product wires the products of those
@@ -241,7 +259,6 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
         // The walked points: each one is the copy a bridge stage holds.
         enforce_walked_points(dr, &stages)?;
 
-        let allocator = &mut Standard::new();
         let mut unified = unified::OutputBuilder::new(witness.map(|w| w.instance));
 
         // The lifted challenges a parent opens this step at.
@@ -308,11 +325,11 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
         // binding computes nothing here.
         let left_binding = ky::binding_ky(dr, y, &stages.preamble.left.bound())?;
         let right_binding = ky::binding_ky(dr, y, &stages.preamble.right.bound())?;
-        // The children's `compute_v` claims take the online helper's
+        // The children's collapse claims take the online helper's
         // values and the online batch's commitments after the unified
         // instance. A profile that exports none of them keeps the unified
         // k(y).
-        let (left_compute_v, left_online_helper) = ky::nested_online_ky::<_, _, P>(
+        let (left_collapse, left_online_helper) = ky::nested_online_ky::<_, _, P>(
             dr,
             y,
             &stages.preamble.left.nested_instance(),
@@ -322,7 +339,7 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
             &stages.preamble.left.online_points,
             &stages.preamble.left.mesh,
         )?;
-        let (right_compute_v, right_online_helper) = ky::nested_online_ky::<_, _, P>(
+        let (right_collapse, right_online_helper) = ky::nested_online_ky::<_, _, P>(
             dr,
             y,
             &stages.preamble.right.nested_instance(),
@@ -336,10 +353,8 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
             dr,
             stages.preamble.left.nested.c.clone(),
             stages.preamble.right.nested.c.clone(),
-            left_unified,
-            right_unified,
-            left_compute_v,
-            right_compute_v,
+            left_collapse,
+            right_collapse,
             left_online_helper,
             right_online_helper,
             left_binding,
@@ -386,7 +401,6 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
             .not(dr)
             .conditional_enforce_equal(dr, allocator, &witnessed_c, &computed_c)?;
 
-        let (output, instance) = unified.finish(dr, allocator)?;
-        Ok(WithAux::new(output, instance))
+        compute_v::complete::<_, _, _, R>(dr, &stages, unified, online_fold, allocator)
     }
 }

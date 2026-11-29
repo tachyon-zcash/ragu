@@ -52,7 +52,7 @@ fn rejects_recompressed_blinded_trace_commitments() {
         *Pasta::nested_u(app.params),
     ] {
         let (mut proof, ()) = honest.clone().into_parts();
-        proof.nested_compute_v_commitment.0 = (proof.nested_compute_v_commitment.0.to_projective()
+        proof.nested_collapse_commitment.0 = (proof.nested_collapse_commitment.0.to_projective()
             + (base * Fq::from(0x462)))
         .to_affine();
         let blinded = proof.carry::<()>(());

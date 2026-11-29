@@ -77,11 +77,7 @@ impl<'dr, D: Driver<'dr>> NestedKySource for NestedTargets<'dr, D> {
         once(self.one.clone())
     }
 
-    fn unified_ky(&self) -> impl Iterator<Item = Self::Ky> + Clone {
-        once(self.unified.clone())
-    }
-
-    fn compute_v_ky(&self) -> impl Iterator<Item = Self::Ky> {
+    fn collapse_ky(&self) -> impl Iterator<Item = Self::Ky> {
         // The standard profile has no online batch, so the circuit's
         // instance is the unified one.
         once(self.unified.clone())

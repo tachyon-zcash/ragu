@@ -338,7 +338,7 @@ impl<C: ProfiledCycle> Instance<C> {
         ] {
             nested.write_scalar(scalar)?;
         }
-        // The same coordinates form the nested compute-v target and the
+        // The same coordinates form the nested collapse target and the
         // nested helper's foreign commitment exports.
         for &point in &self.native_online_commitments {
             for coordinate in coordinates(point)? {
@@ -529,10 +529,9 @@ impl<C: ProfiledCycle> Instance<C> {
             nested_y,
         )?;
         let nested = NestedKy {
-            compute_v,
+            collapse: compute_v,
             online_helper,
             c: self.nested_c,
-            unified: ky::nested_ky_of::<C>(&self.nested_unified(challenges)?, nested_y)?,
             binding: ky::binding_ky_of(&native_bound, nested_y)?,
         };
         Ok((native, nested))

@@ -55,7 +55,7 @@ counterpart of a challenge equal to one.
 | the five native points input stages, `PointsWalk` and the $27$ native `EndoscalingStep` polynomials | a true native walk over placeholder points |
 | $p_q$, $P_q$ | the Horner combination of the polynomials behind those placeholders, and the walk's output |
 | `ChallengeStage` | $\v{a}_0 = 0$, every lift $1_q$, $\sigma = +1$, $\beta_q = 1_q$ |
-| nested `Collapse`, `ComputeV` | $\mathbf{1}$ |
+| nested `Collapse` | $\mathbf{1}$ |
 | `BridgeHash` | the stage of $O_1$ with $\v{a}_0 = 0$ |
 | the other eight bridge stages | true stages with $\v{a}_0 = 1$ over the commitments above, with every quotient coefficient, target, collapsed value, claimed value and evaluation zero |
 | `EndoscalarStage`, `PointsStage` and the $31$ nested `EndoscalingStep` polynomials | a true nested walk over placeholder points |

@@ -127,7 +127,6 @@ impl<'a> Parts<'a> {
             nested_challenges_rx,
             nested_challenges_partial,
             nested_collapse_rx,
-            nested_compute_v_rx,
             nested_endoscaling_step_commitments,
             nested_extension_circuit_commitments,
             nested_extension_stage_commitments,
@@ -139,7 +138,6 @@ impl<'a> Parts<'a> {
             nested_p_commitment,
             nested_challenges_commitment,
             nested_collapse_commitment,
-            nested_compute_v_commitment,
             w,
             y,
             z,
@@ -284,7 +282,6 @@ impl<'a> Parts<'a> {
             // The lifts of the challenges, with no alpha.
             ("nested_challenges_rx", Shown, nested_challenges_rx),
             ("nested_collapse_rx", Blinded, nested_collapse_rx),
-            ("nested_compute_v_rx", Blinded, nested_compute_v_rx),
         ]);
         nested.extend(
             nested_endoscaling_step_rxs
@@ -326,7 +323,6 @@ impl<'a> Parts<'a> {
             nested_p_commitment.0,
             nested_challenges_commitment.0,
             nested_collapse_commitment.0,
-            nested_compute_v_commitment.0,
             *bridge_preamble_commitment,
             *bridge_s_prime_commitment,
             *bridge_inner_error_commitment,

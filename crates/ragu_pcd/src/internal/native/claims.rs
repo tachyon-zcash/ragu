@@ -22,7 +22,7 @@ use ragu_core::{Result, drivers::Driver};
 use ragu_primitives::{Element, vec::Len};
 use udon::field::Field;
 
-use super::{InternalCircuitIndex, NUM_BINDERS, NumSteps, RxComponent, RxIndex};
+use super::{InternalCircuitIndex, NUM_BINDERS, NumStepCircuits, RxComponent, RxIndex};
 use crate::{
     internal::revdot::{Builder, Source, sum_polynomials},
     profile::{Profile, paging},
@@ -151,9 +151,7 @@ fn own(circuit: paging::Circuit) -> RxIndex {
         paging::Circuit::BindChallenges(k) => RxIndex::BindChallenges(k),
         paging::Circuit::BindEndoscalar => RxIndex::BindEndoscalar,
         paging::Circuit::EndoscalingStep(step) => RxIndex::EndoscalingStep(step),
-        paging::Circuit::NestedCollapse
-        | paging::Circuit::NestedComputeV
-        | paging::Circuit::NestedEndoscalingStep(_) => {
+        paging::Circuit::NestedCollapse | paging::Circuit::NestedEndoscalingStep(_) => {
             unreachable!("a native circuit")
         }
     }
@@ -222,9 +220,7 @@ fn loaded<P: Profile>(circuit: paging::Circuit) -> Vec<RxIndex> {
                 .chain([PointsWalk])
                 .collect()
         }
-        paging::Circuit::NestedCollapse
-        | paging::Circuit::NestedComputeV
-        | paging::Circuit::NestedEndoscalingStep(_) => {
+        paging::Circuit::NestedCollapse | paging::Circuit::NestedEndoscalingStep(_) => {
             unreachable!("a native circuit")
         }
     }
@@ -448,7 +444,7 @@ where
                 processor.mask_claim(
                     id,
                     source.rx(Rx(BindEndoscalar)).chain(
-                        (0..NumSteps::<P>::len() as u32)
+                        (0..NumStepCircuits::<P>::len() as u32)
                             .filter(|&step| {
                                 placed(paging::Circuit::EndoscalingStep(step)).is_none()
                             })
@@ -544,7 +540,7 @@ pub fn ky_prefix<P: Profile, S: KySource>(source: &S) -> impl Iterator<Item = S:
         .chain(source.compute_v_bridge_ky())
         .chain(repeat_n(source.unified_ky(), NUM_UNIFIED_CIRCUITS_AFTER_COMPUTE_V).flatten())
         .chain(source.bind_endoscalar_ky())
-        .chain(repeat_n(source.ones(), NumSteps::<P>::len()).flatten())
+        .chain(repeat_n(source.ones(), NumStepCircuits::<P>::len()).flatten())
         .chain({
             let extension = crate::profile::native_extension::<P>();
             let ones: Vec<S::Ky> = source.ones().collect();

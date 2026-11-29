@@ -280,7 +280,6 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             .expect("trivial challenge stage rx"),
         );
         builder.set_nested_collapse_rx(ones_nested.clone());
-        builder.set_nested_compute_v_rx(ones_nested.clone());
 
         // Bridge polynomials: compute via Stage::rx() with trivial witnesses
         // so that traces are valid for their witnesses (not just ones).

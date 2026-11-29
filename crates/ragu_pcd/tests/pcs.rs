@@ -43,7 +43,6 @@ fn expected_rx_order() -> Vec<RxIndex> {
         .map(|step| EndoscalingStep(step.try_into().unwrap()))
         .chain([
             Collapse,
-            ComputeV,
             EndoscalarStage,
             PointsStage,
             BridgePreamble,
@@ -67,7 +66,6 @@ fn expected_circuit_order() -> Vec<InternalCircuitIndex> {
         .map(|step| EndoscalingStep(step.try_into().unwrap()))
         .chain([
             Collapse,
-            ComputeV,
             EndoscalarStage,
             PointsStage,
             PointsFinalStaged,
@@ -400,13 +398,10 @@ mod folding {
             [Fq::ONE, Fq::ONE].into_iter()
         }
 
-        fn unified_ky(&self) -> impl Iterator<Item = Fq> + Clone {
+        fn collapse_ky(&self) -> impl Iterator<Item = Fq> {
             [self.left_unified, self.right_unified].into_iter()
         }
 
-        fn compute_v_ky(&self) -> impl Iterator<Item = Fq> {
-            self.unified_ky()
-        }
         fn online_helper_ky(&self) -> impl Iterator<Item = Fq> {
             core::iter::empty()
         }
@@ -690,8 +685,6 @@ mod folding {
                     dr,
                     left_c,
                     right_c,
-                    left_unified.clone(),
-                    right_unified.clone(),
                     left_unified,
                     right_unified,
                     None,

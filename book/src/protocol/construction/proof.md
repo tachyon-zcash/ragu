@@ -36,8 +36,8 @@ stage polynomials.
 
 | Side | Circuit Polynomials | Stage Polynomials |
 |---|---|---|
-| native, 26 | `Hashes`, `Collapse`, `ComputeV`, `BindChallenges(0..=1)`, `BindEndoscalar`, `EndoscalingStep(0..=8)` | `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsPreamble`, `PointsRegistryWx`, `PointsAb`, `PointsF`, `PointsWalk` |
-| nested, 24 | `EndoscalingStep(0..=9)`, `Collapse`, `ComputeV` | `EndoscalarStage`, `PointsStage`, `BridgePreamble`, `BridgeHash`, `BridgeSPrime`, `BridgeInnerError`, `BridgeOuterError`, `BridgeAB`, `BridgeQuery`, `BridgeF`, `BridgeEval`, `ChallengeStage` |
+| native, 24 | `Hashes`, `Collapse`, `ComputeV`, `BindChallenges(0..=1)`, `BindEndoscalar`, `EndoscalingStep(0..=6)` | `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsPreamble`, `PointsRegistryWx`, `PointsAb`, `PointsF`, `PointsWalk` |
+| nested, 23 | `EndoscalingStep(0..=9)`, `Collapse` | `EndoscalarStage`, `PointsStage`, `BridgePreamble`, `BridgeHash`, `BridgeSPrime`, `BridgeInnerError`, `BridgeOuterError`, `BridgeAB`, `BridgeQuery`, `BridgeF`, `BridgeEval`, `ChallengeStage` |
 
 Each polynomial is stored with its commitment, $R[\cdot] \in \E_q$ for a native
 one and $R_q[\cdot] \in \E_p$ for a nested one. A fuse draws the
@@ -172,13 +172,13 @@ same superscript, as in $w^{(i)}$, $c^{(i)}$ and $v^{(i)}$.
 
 ## Nested Unified Instance {#nested-unified}
 
-The two nested instance circuits, `Collapse` and `ComputeV`, share the nested
+The nested `Collapse` circuit uses the nested
 unified instance, of five scalars and $16$ points of $\E_q$.
 
 | Slot | Value | Constrained By |
 |---|---|---|
 | `c` | $c_q$ | `Collapse` |
-| `v` | $v_q$ | `ComputeV` |
+| `v` | $v_q$ | `Collapse` |
 | `x`, `y`, `u` | $x_q$, $y_q$, $u_q$ | `Collapse` |
 | `exported` | $E_0, \dots, E_{15}$ | `Collapse` |
 

@@ -1415,6 +1415,7 @@ mod aggregator {
             stages::num_runs,
         },
         header::{Dummy, Header, Suffix},
+        internal::native,
         profile::{
             Aggregator, CircuitSlot, Decompression, MaskSlot, Profile, Profiled, Shape, Standard,
         },
@@ -1696,8 +1697,9 @@ mod aggregator {
                 + P::NATIVE_EXTENSION
                 + crate::profile::online::stages::RXS
                 + rxs(&P::PAGE_COUNTS, false)
-                + shape.native_steps * (1 + added(P::PAGE_COUNTS.endoscaling_step))
-                - standard.native_steps
+                + native::num_step_circuits(shape.native_steps)
+                    * (1 + added(P::PAGE_COUNTS.endoscaling_step))
+                - native::num_step_circuits(standard.native_steps)
         );
         // The nested walk folds more points with the Standard profile's
         // step size, so it takes more steps.

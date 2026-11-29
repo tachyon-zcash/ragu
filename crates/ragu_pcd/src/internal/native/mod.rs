@@ -77,7 +77,7 @@ impl<P: Profile> Len for Endoscalings<P> {
 /// assertion below checks the pin is the fixed point, so a change to either
 /// batch that moves it fails to build here. The profile's shape rederives
 /// the whole cycle (see [`Shape`]).
-pub const NUM_ENDOSCALING_STEPS: usize = 9;
+pub const NUM_ENDOSCALING_STEPS: usize = 8;
 
 const _: () = assert!(
     endoscalar::num_steps(ENDOSCALINGS_PER_STEP, NUM_ENDOSCALING_POINTS) == NUM_ENDOSCALING_STEPS,
@@ -92,6 +92,24 @@ const _: () = assert!(
 /// the batch that fixed point gives. The standard profile's is
 /// [`NUM_ENDOSCALING_STEPS`].
 pub type NumSteps<P> = endoscalar::NumStepsLen<NumPoints<P>, Endoscalings<P>>;
+
+/// Number of standalone native walk circuits for a walk of `steps` steps.
+/// The final step runs in `bind_endoscalar`.
+pub(crate) const fn num_step_circuits(steps: usize) -> usize {
+    steps - 1
+}
+
+/// The standard profile's standalone native walk circuits.
+pub(crate) const NUM_ENDOSCALING_STEP_CIRCUITS: usize = num_step_circuits(NUM_ENDOSCALING_STEPS);
+
+/// Length type for the standalone native walk circuits of profile `P`.
+pub struct NumStepCircuits<P: Profile>(PhantomData<P>);
+
+impl<P: Profile> Len for NumStepCircuits<P> {
+    fn len() -> usize {
+        num_step_circuits(NumSteps::<P>::len())
+    }
+}
 
 /// Length type for the circuits of the profile's native extension.
 pub struct NumExtensionCircuits<P: Profile>(core::marker::PhantomData<P>);
@@ -160,7 +178,7 @@ pub const FOLD_GROUP_SIZE: usize = 8;
 /// circuit's claim per child, and each mask's claim across both.
 pub fn num_claims<P: Profile>() -> usize {
     let extension = crate::profile::extension_lengths::<P>(false);
-    let circuits = 4 + NUM_BINDERS + NumSteps::<P>::len() + extension.circuits;
+    let circuits = 4 + NUM_BINDERS + NumStepCircuits::<P>::len() + extension.circuits;
     let masks = 17 + extension.masks;
     2 + 1 + 2 * circuits + masks
 }
@@ -287,7 +305,7 @@ pub fn total_circuit_counts<P: Profile>(num_application_steps: usize) -> (usize,
 impl InternalCircuitIndex {
     /// The number of internal circuits registered by [`register_all`],
     /// equal to the number of variants in [`InternalCircuitIndex`].
-    pub const NUM: usize = NUM_FIXED_INTERNAL + NUM_ENDOSCALING_STEPS;
+    pub const NUM: usize = NUM_FIXED_INTERNAL + NUM_ENDOSCALING_STEP_CIRCUITS;
 
     /// All variants in canonical iteration order.
     ///
@@ -317,7 +335,7 @@ impl InternalCircuitIndex {
         push(&mut slots, &mut c, Self::BindEndoscalarCircuit);
         {
             let mut step = 0;
-            while step < NUM_ENDOSCALING_STEPS {
+            while step < NUM_ENDOSCALING_STEP_CIRCUITS {
                 push(&mut slots, &mut c, Self::EndoscalingStep(step as u32));
                 step += 1;
             }
@@ -347,7 +365,7 @@ impl InternalCircuitIndex {
     /// profile `P`, equal to the length of [`all`](Self::all).
     pub fn num<P: Profile>() -> usize {
         NUM_FIXED_INTERNAL
-            + NumSteps::<P>::len()
+            + NumStepCircuits::<P>::len()
             + crate::profile::native_extension::<P>().internal()
     }
 
@@ -358,7 +376,7 @@ impl InternalCircuitIndex {
     pub fn all<P: Profile>() -> Vec<Self> {
         let extension = crate::profile::native_extension::<P>();
         let all = Self::all_with(
-            NumSteps::<P>::len(),
+            NumStepCircuits::<P>::len(),
             extension.circuits.len(),
             extension.masks(),
         );
@@ -388,7 +406,7 @@ impl InternalCircuitIndex {
     /// The registry index of `self` in profile `P`.
     pub fn circuit_index<P: Profile>(self) -> CircuitIndex {
         use InternalCircuitIndex::*;
-        let steps = NumSteps::<P>::len();
+        let steps = NumStepCircuits::<P>::len();
         let extension = crate::profile::extension_lengths::<P>(false);
         let endoscaling = 4 + NUM_BINDERS;
         let mask = endoscaling + steps + extension.circuits;
@@ -472,8 +490,8 @@ pub struct InternalCircuitValues<T, P: Profile> {
     pub compute_v_circuit: T,
     pub bind_challenges_circuits: [T; NUM_BINDERS],
     pub bind_endoscalar_circuit: T,
-    /// One per endoscaling step of the profile the values were built for.
-    pub endoscaling_step_circuits: FixedVec<T, NumSteps<P>>,
+    /// One per standalone endoscaling step of the profile.
+    pub endoscaling_step_circuits: FixedVec<T, NumStepCircuits<P>>,
     /// One per circuit of the profile's native extension.
     pub extension_circuits: FixedVec<T, NumExtensionCircuits<P>>,
     pub preamble_stage: T,
@@ -643,7 +661,7 @@ pub enum RxIndex {
 
 impl RxIndex {
     /// The number of rx polynomial components.
-    pub const NUM: usize = NUM_FIXED_RX + NUM_ENDOSCALING_STEPS;
+    pub const NUM: usize = NUM_FIXED_RX + NUM_ENDOSCALING_STEP_CIRCUITS;
 
     /// All variants in canonical order.
     ///
@@ -671,7 +689,7 @@ impl RxIndex {
         push(&mut slots, &mut c, Self::BindEndoscalar);
         {
             let mut step = 0;
-            while step < NUM_ENDOSCALING_STEPS {
+            while step < NUM_ENDOSCALING_STEP_CIRCUITS {
                 push(&mut slots, &mut c, Self::EndoscalingStep(step as u32));
                 step += 1;
             }
@@ -703,7 +721,7 @@ impl RxIndex {
     pub fn all<P: Profile>() -> Vec<Self> {
         let extension = crate::profile::native_extension::<P>();
         let all = Self::all_with(
-            NumSteps::<P>::len(),
+            NumStepCircuits::<P>::len(),
             extension.circuits.len(),
             extension.stages,
         );
@@ -735,7 +753,7 @@ impl RxIndex {
     /// The position of `self` in [`all`](Self::all), for profile `P`.
     pub fn position<P: Profile>(self) -> usize {
         use RxIndex::*;
-        let steps = NumSteps::<P>::len();
+        let steps = NumStepCircuits::<P>::len();
         let endoscaling = 4 + NUM_BINDERS;
         let stages = endoscaling + steps;
         match self {
@@ -786,8 +804,8 @@ pub struct RxValues<T, P: Profile> {
     pub compute_v: T,
     pub bind_challenges: [T; NUM_BINDERS],
     pub bind_endoscalar: T,
-    /// One per endoscaling step of the profile the values were built for.
-    pub endoscaling_steps: FixedVec<T, NumSteps<P>>,
+    /// One per standalone endoscaling step of the profile.
+    pub endoscaling_steps: FixedVec<T, NumStepCircuits<P>>,
     pub preamble: T,
     pub inner_error: T,
     pub outer_error: T,

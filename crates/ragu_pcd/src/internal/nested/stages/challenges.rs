@@ -35,7 +35,7 @@
 //!   commitment its nested batch opens. The batch opens the stage polynomial
 //!   at the parent's $x_n z_n$, with the step's other rx polynomials
 //!   ([`Batch::queries`]).
-//! - The parent's nested `compute_v` adds the opened evaluation to each of
+//! - The parent's nested `collapse` adds the opened evaluation to each of
 //!   the step's collapse and compute-v claims, and holds the fold of
 //!   its children's claims against its own $A_n(x_n z_n)$.
 //!

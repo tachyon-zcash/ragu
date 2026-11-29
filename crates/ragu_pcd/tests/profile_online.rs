@@ -538,17 +538,13 @@ fn nested_online_targets_bind_the_actual_helper_output_and_claim_order() -> Resu
     })?;
     let targets = ky::NestedKy {
         c: Fq::from(2),
-        unified: Fq::from(3),
-        compute_v: Fq::from(5),
+        collapse: Fq::from(5),
         online_helper: Some(Fq::from(7)),
         binding: None,
     };
     let prefix: alloc::vec::Vec<_> = nested::claims::ky_prefix::<NestedOnly, _>(&targets).collect();
     let collapse = 1 + nested::NumSteps::<NestedOnly>::len();
-    assert_eq!(
-        &prefix[collapse..],
-        &[Fq::from(3), Fq::from(5), Fq::from(7)]
-    );
+    assert_eq!(&prefix[collapse..], &[Fq::from(5), Fq::from(7)]);
     Ok(())
 }
 

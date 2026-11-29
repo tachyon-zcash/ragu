@@ -612,7 +612,6 @@ fn proof_lines<C: FixtureCycle>(proof: &Proof<C, C::Rank>, lines: &mut Lines) {
         nested_challenges_rx,
         nested_challenges_partial,
         nested_collapse_rx,
-        nested_compute_v_rx,
         nested_endoscaling_step_commitments: _,
         nested_extension_circuit_commitments: _,
         nested_extension_stage_commitments: _,
@@ -624,7 +623,6 @@ fn proof_lines<C: FixtureCycle>(proof: &Proof<C, C::Rank>, lines: &mut Lines) {
         nested_p_commitment: _,
         nested_challenges_commitment: _,
         nested_collapse_commitment: _,
-        nested_compute_v_commitment: _,
         w,
         y,
         z,
@@ -753,7 +751,6 @@ fn proof_lines<C: FixtureCycle>(proof: &Proof<C, C::Rank>, lines: &mut Lines) {
     lines.poly("nested_challenges_rx", nested_challenges_rx);
     lines.point("nested_challenges_partial", nested_challenges_partial);
     lines.poly("nested_collapse_rx", nested_collapse_rx);
-    lines.poly("nested_compute_v_rx", nested_compute_v_rx);
 
     lines.field("w", w);
     lines.field("y", y);

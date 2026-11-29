@@ -523,7 +523,7 @@ fn install_walk(
             &walk,
         )?;
     proof.native_points_walk_commitment.0 = native_commit(app, &proof.native_points_walk_rx);
-    for step in 0..native::NUM_ENDOSCALING_STEPS {
+    for step in 0..native::NUM_ENDOSCALING_STEP_CIRCUITS {
         let trace = native::circuits::endoscaling_step::Circuit::<C, R>::new(step)
             .trace(native::circuits::endoscaling_step::Witness {
                 inputs,

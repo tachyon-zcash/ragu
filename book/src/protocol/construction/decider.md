@@ -38,14 +38,14 @@ following hold.
    $(w_q, y_q, z_q, \mu_q, \mu'_q, x_q, \alpha_q, u_q)$, the sign $\sigma$
    and $\beta_q$. The sign is $+1$ when `circuit_id` is the index of
    `Bootstrap` and $-1$ otherwise.
-8. For the $32$ pairs $(\phi_i, \Phi_i)$ of a native polynomial and its stored
+8. For the $30$ pairs $(\phi_i, \Phi_i)$ of a native polynomial and its stored
    commitment,
 
-   $$\sum_{i=0}^{31} \tau_r^{31-i} \cdot \Phi_i = \Big[ \sum_{i=0}^{31} \tau_r^{31-i} \, \phi_i \Big].$$
+   $$\sum_{i=0}^{29} \tau_r^{29-i} \cdot \Phi_i = \Big[ \sum_{i=0}^{29} \tau_r^{29-i} \, \phi_i \Big].$$
 
-   The polynomials are the $26$ rx polynomials, $A$, $B$, $m(W, x, y)$, $p$,
+   The polynomials are the $24$ rx polynomials, $A$, $B$, $m(W, x, y)$, $p$,
    $o_0$ and $o_1$.
-9. The same holds with $\tau_{q,r}$ for the $28$ nested pairs: the $24$ rx
+9. The same holds with $\tau_{q,r}$ for the $27$ nested pairs: the $23$ rx
    polynomials, $A_q$, $B_q$, $m_q(W, x_q, y_q)$ and $p_q$.
 10. The values `a` and `b` read from $r[\texttt{PointsAb}]$ and `registry_xy`
     read from $r[\texttt{PointsF}]$ are the coordinates of $[A_q]$, $[B_q]$ and
@@ -70,19 +70,19 @@ that is bounded as follows.
   the field of the side.
 - A mask claim over a list of $L$ polynomials, one of which violates a
   constraint, holds with probability at most
-  [$(4n - 2 + L)/|\F|$](claims.md#claims). The longest list has $10$ entries on
+  [$(4n - 2 + L)/|\F|$](claims.md#claims). The longest list has $9$ entries on
   the native side and $10$ on the nested side.
 - A stored restriction that is not that of the registry passes check 6 with
   probability at most $(4n - 1)/|\F|$, since the two differ by a polynomial of
   degree at most $4n - 1$.
 - A stored commitment that is not the commitment of its polynomial passes
-  check 8 with probability at most $31/|\F_p|$, and check 9 with probability
+  check 8 with probability at most $30/|\F_p|$, and check 9 with probability
   at most $27/|\F_q|$.[^rlc]
 
 [^rlc]: By the linearity of the commitment, check 8 says that
-    $\sum_i \tau_r^{31-i} \cdot (\Phi_i - [\phi_i])$ is the identity. The group
+    $\sum_i \tau_r^{29-i} \cdot (\Phi_i - [\phi_i])$ is the identity. The group
     has prime order, so this is a polynomial in $\tau_r$ of degree at most
-    $31$, and it is nonzero when some $\Phi_i$ differs from $[\phi_i]$.
+    $30$, and it is nonzero when some $\Phi_i$ differs from $[\phi_i]$.
 
 ## Claims of a Single Proof {#single-proof}
 
@@ -90,7 +90,7 @@ The single-proof lists are the [claim lists](claims.md) with one proof in place
 of two children. A sum on an $a$ side is unchanged, and a Horner list has one
 entry per named polynomial instead of two.
 
-The native list has $30$ claims, covering $15$ internal circuits and $15$ of the
+The native list has $28$ claims, covering $13$ internal circuits and $15$ of the
 $17$ masks. It has no claim for the step circuit and none for the two
 masks of the application stage. The proof's own fuse folded those
 three claims, and the proof does not hold their polynomials. The same is true
@@ -119,9 +119,9 @@ Check 2 keeps the index that the decider reads, here and in the
 [stage values](#stage-values), inside the domain in which the root's `hashes`
 placed its own copy.
 
-The nested list has $27$ claims, covering the raw claim, the $10$ endoscaling steps,
-`Collapse`, `ComputeV` and the $14$ masks. The raw claim is included and
-holds by construction. The target of `Collapse` and `ComputeV` is
+The nested list has $26$ claims, covering the raw claim, the $10$ endoscaling steps,
+`Collapse` and the $14$ masks. The raw claim is included and
+holds by construction. The target of `Collapse` is
 $k_q(\tau_{q,y})$ over the proof's own
 [nested instance](proof.md#nested-unified), with $E_0, \dots, E_{15}$ read from
 the stored native commitments.
@@ -163,7 +163,7 @@ The decider does not examine the children's claims, the claim of the root's
 step circuit or the claims of the root's randomizers. They were folded into
 $(A, B)$ and $(A_q, B_q)$. The `collapse`
 and `Collapse` claims of checks 4 and 5 bind the derived $c$ and $c_q$ to the
-fold of the targets, and the `compute_v` and `ComputeV` claims, with the root's
+fold of the targets, and the native `compute_v` and nested `Collapse` claims, with the root's
 batched openings, bind the folded polynomials to the
 [claim lists](batch.md#ax-bx).
 

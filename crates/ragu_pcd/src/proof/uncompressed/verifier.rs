@@ -230,7 +230,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
             // for the instance circuits' claims: the instance is read off
             // the proof (c_n and v_n derived from its polynomials), and the
             // claims bind it to those circuits' traces.
-            let nested_ky = proof_check!(ky::nested_ky(pcd.proof(), y_nested));
             let native_bound = ky::nested_bound::<C::Profile, _>(
                 |index| pcd.proof().native_rx_commitment(index),
                 |slot| pcd.proof().online_commitments()[slot],
@@ -247,7 +246,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
                 y_nested,
             ));
             let ky_source = ky::NestedKy {
-                compute_v,
+                collapse: compute_v,
                 online_helper,
                 // The nested accumulator's claim is tautological here: its
                 // k(y) is derived from the very polynomials the claim checks.
@@ -257,7 +256,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
                     &pcd.proof()[NestedRxComponent::AbA],
                     &pcd.proof()[NestedRxComponent::AbB],
                 ),
-                unified: nested_ky,
                 // The nested binding circuit's claim holds its recomputation
                 // of the native extension stages it names to their
                 // commitments, and what it took of the step's online
