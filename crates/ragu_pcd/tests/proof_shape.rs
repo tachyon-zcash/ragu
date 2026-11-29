@@ -92,14 +92,14 @@ fn check_shapes<C: IpaCycle + ProfiledCycle, R: Rank>(app: &Application<'_, C, R
     check_pair!(
         native_extension_circuit_rxs,
         native_extension_circuit_commitments,
-        honest.proof().native_hashes_1_rx,
-        honest.proof().native_hashes_1_commitment
+        honest.proof().native_hashes_rx,
+        honest.proof().native_hashes_commitment
     );
     check_pair!(
         native_extension_stage_rxs,
         native_extension_stage_commitments,
-        honest.proof().native_hashes_1_rx,
-        honest.proof().native_hashes_1_commitment
+        honest.proof().native_hashes_rx,
+        honest.proof().native_hashes_commitment
     );
     check_pair!(
         nested_extension_circuit_rxs,
@@ -116,8 +116,8 @@ fn check_shapes<C: IpaCycle + ProfiledCycle, R: Rank>(app: &Application<'_, C, R
     check_pair!(
         native_endoscaling_step_rxs,
         native_endoscaling_step_commitments,
-        honest.proof().native_hashes_1_rx,
-        honest.proof().native_hashes_1_commitment
+        honest.proof().native_hashes_rx,
+        honest.proof().native_hashes_commitment
     );
     check_pair!(
         nested_endoscaling_step_rxs,
@@ -128,8 +128,8 @@ fn check_shapes<C: IpaCycle + ProfiledCycle, R: Rank>(app: &Application<'_, C, R
     check_pair!(
         native_bind_challenges_rxs,
         native_bind_challenges_commitments,
-        honest.proof().native_hashes_1_rx,
-        honest.proof().native_hashes_1_commitment
+        honest.proof().native_hashes_rx,
+        honest.proof().native_hashes_commitment
     );
 }
 

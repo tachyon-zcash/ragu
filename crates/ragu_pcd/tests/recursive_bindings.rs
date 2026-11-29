@@ -155,7 +155,9 @@ mod challenge_binding {
     /// This is precisely the equality the parent completes with pre_beta.
     fn assert_complete_binding(app: &support::App, proof: &Proof<C, R>) -> Result<()> {
         let beta_generator = C::nested_generators(app.params).g()
-            [native::circuits::bind_beta::generator_index::<C, R>()];
+            [crate::internal::native::stages::eval::generator_index::<C, R>(
+                crate::internal::nested::stages::challenges::BETA_INDEX,
+            )];
         assert_eq!(
             (proof.nested_challenges_partial.to_projective()
                 + beta_generator * nested::challenge::<C>(proof.pre_beta())?)
@@ -262,7 +264,9 @@ mod challenge_binding {
             "honest",
         )?;
         let beta_generator = C::nested_generators(app.params).g()
-            [native::circuits::bind_beta::generator_index::<C, R>()];
+            [crate::internal::native::stages::eval::generator_index::<C, R>(
+                crate::internal::nested::stages::challenges::BETA_INDEX,
+            )];
         let mut mutations = Vec::new();
         for case in ["partial", "pre_beta", "pre_beta_with_compensating_partial"] {
             let (mut proof, data) = honest.clone().into_parts();

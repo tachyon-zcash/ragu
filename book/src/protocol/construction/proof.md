@@ -36,8 +36,8 @@ stage polynomials.
 
 | Side | Circuit Polynomials | Stage Polynomials |
 |---|---|---|
-| native, 48 | `Hashes1`, `Hashes2`, `Collapse`, `ComputeV`, `BindChallenges(0..=3)`, `BindBeta`, `BindEndoscalar`, `EndoscalingStep(0..=26)` | `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsPreamble`, `PointsRegistryWx`, `PointsAb`, `PointsF`, `PointsWalk` |
-| nested, 45 | `EndoscalingStep(0..=30)`, `Collapse`, `ComputeV` | `EndoscalarStage`, `PointsStage`, `BridgePreamble`, `BridgeHash`, `BridgeSPrime`, `BridgeInnerError`, `BridgeOuterError`, `BridgeAB`, `BridgeQuery`, `BridgeF`, `BridgeEval`, `ChallengeStage` |
+| native, 26 | `Hashes`, `Collapse`, `ComputeV`, `BindChallenges(0..=1)`, `BindEndoscalar`, `EndoscalingStep(0..=8)` | `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsPreamble`, `PointsRegistryWx`, `PointsAb`, `PointsF`, `PointsWalk` |
+| nested, 24 | `EndoscalingStep(0..=9)`, `Collapse`, `ComputeV` | `EndoscalarStage`, `PointsStage`, `BridgePreamble`, `BridgeHash`, `BridgeSPrime`, `BridgeInnerError`, `BridgeOuterError`, `BridgeAB`, `BridgeQuery`, `BridgeF`, `BridgeEval`, `ChallengeStage` |
 
 Each polynomial is stored with its commitment, $R[\cdot] \in \E_q$ for a native
 one and $R_q[\cdot] \in \E_p$ for a nested one. A fuse draws the
@@ -107,35 +107,35 @@ commitment it names.
 
 | Slot | Wires | Value | Covered By |
 |---|---|---|---|
-| `bridge_preamble_commitment` | 1, 2 | $R_q[\texttt{BridgePreamble}]$ | `hashes_1` |
-| `bridge_hash_commitment` | 3, 4 | $R_q[\texttt{BridgeHash}]$ | `hashes_1` |
-| `w` | 5 | $w$ | `hashes_1` |
-| `bridge_s_prime_commitment` | 6, 7 | $R_q[\texttt{BridgeSPrime}]$ | `hashes_1` |
-| `y`, `z` | 8, 9 | $y$, $z$ | `hashes_1` |
-| `bridge_inner_error_commitment` | 10, 11 | $R_q[\texttt{BridgeInnerError}]$ | `hashes_1` |
-| `mu` | 12 | $\mu$ | `hashes_2` |
-| `bridge_outer_error_commitment` | 13, 14 | $R_q[\texttt{BridgeOuterError}]$ | `hashes_2` |
-| `mu_prime` | 15 | $\mu'$ | `hashes_2` |
+| `bridge_preamble_commitment` | 1, 2 | $R_q[\texttt{BridgePreamble}]$ | `hashes` |
+| `bridge_hash_commitment` | 3, 4 | $R_q[\texttt{BridgeHash}]$ | `hashes` |
+| `w` | 5 | $w$ | `hashes` |
+| `bridge_s_prime_commitment` | 6, 7 | $R_q[\texttt{BridgeSPrime}]$ | `hashes` |
+| `y`, `z` | 8, 9 | $y$, $z$ | `hashes` |
+| `bridge_inner_error_commitment` | 10, 11 | $R_q[\texttt{BridgeInnerError}]$ | `hashes` |
+| `mu` | 12 | $\mu$ | `hashes` |
+| `bridge_outer_error_commitment` | 13, 14 | $R_q[\texttt{BridgeOuterError}]$ | `hashes` |
+| `mu_prime` | 15 | $\mu'$ | `hashes` |
 | `c` | 16 | $c$ | `collapse` |
-| `bridge_ab_commitment` | 17, 18 | $R_q[\texttt{BridgeAB}]$ | `hashes_2` |
-| `x` | 19 | $x$ | `hashes_2` |
-| `bridge_query_commitment` | 20, 21 | $R_q[\texttt{BridgeQuery}]$ | `hashes_2` |
-| `alpha` | 22 | $\alpha$ | `hashes_2` |
-| `bridge_f_commitment` | 23, 24 | $R_q[\texttt{BridgeF}]$ | `hashes_2` |
-| `u` | 25 | $u$ | `hashes_2` |
-| `bridge_eval_commitment` | 26, 27 | $R_q[\texttt{BridgeEval}]$ | `hashes_2` |
-| `pre_beta` | 28 | $\text{pre\_beta}$ | `hashes_2` |
+| `bridge_ab_commitment` | 17, 18 | $R_q[\texttt{BridgeAB}]$ | `hashes` |
+| `x` | 19 | $x$ | `hashes` |
+| `bridge_query_commitment` | 20, 21 | $R_q[\texttt{BridgeQuery}]$ | `hashes` |
+| `alpha` | 22 | $\alpha$ | `hashes` |
+| `bridge_f_commitment` | 23, 24 | $R_q[\texttt{BridgeF}]$ | `hashes` |
+| `u` | 25 | $u$ | `hashes` |
+| `bridge_eval_commitment` | 26, 27 | $R_q[\texttt{BridgeEval}]$ | `hashes` |
+| `pre_beta` | 28 | $\text{pre\_beta}$ | `hashes` |
 | `v` | 29 | $v$ | `compute_v` |
-| `nested_challenges_partial` | 30, 31 | see [challenge stage](stage_contents.md#challenge-stage) | `bind_challenges[3]` |
+| `nested_challenges_partial` | 30, 31 | see [challenge stage](stage_contents.md#challenge-stage) | `bind_challenges[1]` |
 | `nested_p_commitment` | 32, 33 | $P_q$ | `bind_endoscalar` |
 | `nested_a_commitment` | 34, 35 | $[A_q]$ | `bind_endoscalar` |
 | `nested_b_commitment` | 36, 37 | $[B_q]$ | `bind_endoscalar` |
 | `nested_registry_xy_commitment` | 38, 39 | $[m_q(W, x_q, y_q)]$ | `bind_endoscalar` |
 
-In particular, `hashes_1` exposes `bridge_hash_commitment` without absorbing
+In particular, `hashes` exposes `bridge_hash_commitment` without absorbing
 it. Before $y$, `BridgeSPrime` fixes the native preamble's copy of its
 coordinates. Native `collapse` equates that copy with the unified point. A
-parent's `bind_beta`, or the terminal verifier for a root, binds that point to
+parent's native `collapse`, or the terminal verifier for a root, binds that point to
 the `BridgeHash` stage commitment.
 
 The instance polynomial of a circuit whose public output is this instance alone
@@ -147,7 +147,7 @@ The zero before the trailing one is a suffix. It distinguishes an internal
 circuit from a step circuit, in which the coefficient of $Y^1$ is a header
 suffix and is never zero.
 
-One circuit writes more than the instance. The public output of `hashes_1` also
+One circuit writes more than the instance. The public output of `hashes` also
 carries the output header of its fuse and the domain point
 $\omega_{\text{id}}$ of the fuse's `circuit_id`:
 
@@ -156,7 +156,7 @@ $$k_{\text{bridge}}(Y) = \text{Horner}_Y[U_1, \dots, U_{39}, \text{hdr}_O, \omeg
 These are the header and the index that the fuse's own
 [application claim](claims.md#native-targets) was folded with. A parent has its
 own copies of them, as an input header of its step and as the child's index,
-and binds the copies to this instance when it folds the child's `hashes_1`
+and binds the copies to this instance when it folds the child's `hashes`
 claim. Each header is thus checked once by the fuse that produced it and once
 by the fuse that consumes it.
 

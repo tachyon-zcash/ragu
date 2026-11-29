@@ -32,14 +32,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Binding::batch`.
   `Profile::native_extension_rxs` is handed the step's six online openings.
   A step folds its own application claim, so in a profile with a statement
-  circuit its `hashes_1` exports the step binding's staged digest after its
+  circuit its `hashes` exports the step binding's staged digest after its
   output header and circuit id, and a proof and a compressed proof of such
   a profile carry them.
   A profile with a statement circuit reserves an application stage of at
   least one value, which the decompression step stages. A
   profile that names none, the Standard one included, exports nothing and
   its proofs are unchanged.
-  `Aggregator` accepts header sizes from 1 through 195 field elements.
+  The decompression extension takes widths from 1 through 195 field
+  elements. Finalization also checks the Fuse circuit budget.
   `Application::decompress_with_polynomials` accepts coefficients for both
   wallet output slots and binds their commitments to the wallet proof. It
   refuses coefficients that do not commit to the wallet proof's commitments.
@@ -124,6 +125,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `Application::nested_registry`, beside `native_registry`.
 
 ### Changed
+
+- Consolidated native Fuse circuits with a shared stage chain. The hash
+  circuit replays the transcript in one trace, native `collapse` binds the
+  children's nested commitments, and two challenge binders check four
+  challenges each. The new layout changes the registry tags and moves the
+  uncompressed and compressed proof schemas to version 5.
 
 - The wallet rank, `WalletRank`, is now `R<14>`, where it was `R<13>`. The
   Standard profile's walk steps take eight endoscalings where they took

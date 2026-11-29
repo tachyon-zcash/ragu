@@ -25,7 +25,7 @@ therefore fixes both sides.
 | 5 | $A$, $B$ | $A_q$, $B_q$, $m_q(w_q, X, y_q)$, in `PointsAb` | $R_q[\texttt{BridgeAB}]$ | $x$ |
 | 6 | the claimed values, in `Query`; $m(W, x, y)$ | the nested claimed values, in `BridgeQuery` | $R_q[\texttt{BridgeQuery}]$ | $\alpha$ |
 | 7 | $f$, $p_\star$ | $f_q$, $m_q(W, x_q, y_q)$, $p_{q,\star}$, in `PointsF` | $R_q[\texttt{BridgeF}]$ | $u$ |
-| 8 | the evaluations at $u$ and the three partial sums of the [challenge stage](stage_contents.md#challenge-stage) commitment, in `Eval` | the evaluations at $u_q$, in `BridgeEval` | $R_q[\texttt{BridgeEval}]$ | $\text{pre\_beta}$ |
+| 8 | the evaluations at $u$ and the partial sum of the [challenge stage](stage_contents.md#challenge-stage) commitment, in `Eval` | the evaluations at $u_q$, in `BridgeEval` | $R_q[\texttt{BridgeEval}]$ | $\text{pre\_beta}$ |
 
 A row gives three things that should be kept apart. The objects of its second
 and third columns are fixed before its challenge is drawn. The transcript
@@ -102,12 +102,12 @@ A verifier of the interactive protocol would check the following.
 | | Check | Enforced By |
 |---|---|---|
 | 1 | The step circuit is satisfied by the step's trace. | no circuit; it is a [claim](claims.md#native-claims) of this fuse's own fold |
-| 2 | The challenges are the transcript's. | `hashes_1`, `hashes_2` |
-| 3 | The targets of the claims are computed from the children's instances and, for the step circuit, from the fuse's own values. | `hashes_1` for $k_{\text{uni}}$ and $k_{\text{bridge}}$, `collapse` for $k_{\text{app}}$ and $k_{\text{cv}}$, `Collapse` for $k_q$ |
+| 2 | The challenges are the transcript's. | `hashes` |
+| 3 | The targets of the claims are computed from the children's instances and, for the step circuit, from the fuse's own values. | `hashes` for $k_{\text{uni}}$ and $k_{\text{bridge}}$, `collapse` for $k_{\text{app}}$ and $k_{\text{cv}}$, `Collapse` for $k_q$ |
 | 4 | On each side, the collapsed values and $c$ satisfy the [fold relations](claims.md#fold). | `collapse`, `Collapse` |
 | 5 | On each side, $v$ is the [batch formula](batch.md#batch-structure) over the claimed values and evaluations, with $A(xz)$ and $B(x)$ recomputed from the children's opened values. | `compute_v`, `ComputeV` |
 | 6 | $P$ and $P_q$ are the outputs of the two [walks](walks.md) over the commitments fixed in earlier rounds. | `endoscaling_step`, `bind_endoscalar`; `EndoscalingStep`, `Collapse`, `ComputeV` |
-| 7 | The native walk consumed, for each child, the nested commitments that the child's native instance fixes, and the nested walk consumed the native commitments that the bridge stages hold. | `bind_beta`; `Collapse` |
+| 7 | The native walk consumed, for each child, the nested commitments that the child's native instance fixes, and the nested walk consumed the native commitments that the bridge stages hold. | native `collapse`; `Collapse` |
 | 8 | The challenge stage holds the lifts of the transcript's challenges. | `bind_challenges`, completed one level up by the [binding chain](stage_contents.md#challenge-stage) |
 | 9 | A fuse that takes the [base case](base_case.md#confinement) has the index of `Bootstrap`, the unit output header and padding output slots. | `collapse` |
 

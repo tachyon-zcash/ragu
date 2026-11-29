@@ -174,12 +174,10 @@ pub struct Proof<C: Cycle, R: Rank> {
     pub(crate) native_registry_xy_poly: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_eval_rx: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_p_poly: sparse::Polynomial<C::CircuitField, R>,
-    pub(crate) native_hashes_1_rx: sparse::Polynomial<C::CircuitField, R>,
-    pub(crate) native_hashes_2_rx: sparse::Polynomial<C::CircuitField, R>,
+    pub(crate) native_hashes_rx: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_collapse_rx: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_compute_v_rx: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_bind_challenges_rxs: Vec<sparse::Polynomial<C::CircuitField, R>>,
-    pub(crate) native_bind_beta_rx: sparse::Polynomial<C::CircuitField, R>,
     // The native endoscaling walk over the nested batch's commitments: the
     // endoscalar binding circuit, the steps, the five points stages holding
     // the walk's inputs (see `native::stages::points`) and the walk stage
@@ -204,7 +202,7 @@ pub struct Proof<C: Cycle, R: Rank> {
     /// In a profile with a statement circuit, the opening point of the
     /// left input's first slot (see [`online::step_binding`]). That point
     /// exposes the staged digest in a decompression step. The step's
-    /// `hashes_1` exports the point after the output header and circuit id.
+    /// `hashes` exports the point after the output header and circuit id.
     /// The parent binds its copy to that export. Empty for a profile without
     /// a statement circuit.
     pub(crate) step_binding: Vec<C::CircuitField>,
@@ -302,12 +300,10 @@ pub struct Proof<C: Cycle, R: Rank> {
     pub(crate) native_registry_xy_commitment: Cached<C::HostCurve>,
     pub(crate) native_eval_commitment: Cached<C::HostCurve>,
     pub(crate) native_p_commitment: Cached<C::HostCurve>,
-    pub(crate) native_hashes_1_commitment: Cached<C::HostCurve>,
-    pub(crate) native_hashes_2_commitment: Cached<C::HostCurve>,
+    pub(crate) native_hashes_commitment: Cached<C::HostCurve>,
     pub(crate) native_collapse_commitment: Cached<C::HostCurve>,
     pub(crate) native_compute_v_commitment: Cached<C::HostCurve>,
     pub(crate) native_bind_challenges_commitments: Vec<Cached<C::HostCurve>>,
-    pub(crate) native_bind_beta_commitment: Cached<C::HostCurve>,
     pub(crate) native_bind_endoscalar_commitment: Cached<C::HostCurve>,
     pub(crate) native_endoscaling_step_commitments: Vec<Cached<C::HostCurve>>,
     pub(crate) native_extension_circuit_commitments: Vec<Cached<C::HostCurve>>,
@@ -433,12 +429,10 @@ impl<C: Cycle, R: Rank> core::ops::Index<RxIndex> for Proof<C, R> {
             OuterError => &self.native_outer_error_rx,
             Query => &self.native_query_rx,
             Eval => &self.native_eval_rx,
-            Hashes1 => &self.native_hashes_1_rx,
-            Hashes2 => &self.native_hashes_2_rx,
+            Hashes => &self.native_hashes_rx,
             Collapse => &self.native_collapse_rx,
             ComputeV => &self.native_compute_v_rx,
             BindChallenges(k) => &self.native_bind_challenges_rxs[k as usize],
-            BindBeta => &self.native_bind_beta_rx,
             BindEndoscalar => &self.native_bind_endoscalar_rx,
             EndoscalingStep(step) => &self.native_endoscaling_step_rxs[step as usize],
             ExtensionCircuit(k) => &self.native_extension_circuit_rxs[k as usize],
@@ -729,12 +723,10 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
             OuterError => self.native_outer_error_commitment.0,
             Query => self.native_query_commitment.0,
             Eval => self.native_eval_commitment.0,
-            Hashes1 => self.native_hashes_1_commitment.0,
-            Hashes2 => self.native_hashes_2_commitment.0,
+            Hashes => self.native_hashes_commitment.0,
             Collapse => self.native_collapse_commitment.0,
             ComputeV => self.native_compute_v_commitment.0,
             BindChallenges(k) => self.native_bind_challenges_commitments[k as usize].0,
-            BindBeta => self.native_bind_beta_commitment.0,
             BindEndoscalar => self.native_bind_endoscalar_commitment.0,
             EndoscalingStep(step) => self.native_endoscaling_step_commitments[step as usize].0,
             ExtensionCircuit(k) => self.native_extension_circuit_commitments[k as usize].0,

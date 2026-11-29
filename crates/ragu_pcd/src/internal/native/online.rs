@@ -166,7 +166,7 @@ pub(crate) const STEP_DIGEST: usize = crate::step::internal::decompress::DIGEST_
 /// nothing for a profile without one.
 ///
 /// A step folds its own application claim, so its parent does not
-/// otherwise see its openings: `hashes_1` exports these after the step's
+/// otherwise see its openings: `hashes` exports these after the step's
 /// output header and circuit id, and the parent holds its copy to that
 /// export (see
 /// [`ProofInputs`](super::stages::preamble::ProofInputs)).

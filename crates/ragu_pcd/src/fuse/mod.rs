@@ -40,7 +40,7 @@ pub(crate) use _01_application::NativeApplication;
 use claims::{NativeFuseProofSource, NestedFuseProofSource};
 use ragu_circuits::polynomials::Rank;
 use ragu_core::{Error, Result, drivers::emulator::Emulator, maybe::Maybe};
-use ragu_primitives::{EndoscalarChallenge, GadgetExt, Point, vec::CollectFixed};
+use ragu_primitives::{EndoscalarChallenge, GadgetExt, Point};
 use rand::CryptoRng;
 use udon::field::Field;
 
@@ -208,11 +208,11 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
     }
 
     /// [`fuse`](Self::fuse) as a prover that stages, as the target of its
-    /// left child's `hashes_1` claim, the bridge $k(y)$ over `header` in
+    /// left child's `hashes` claim, the bridge $k(y)$ over `header` in
     /// place of the one over its preamble's copy of the child's output
     /// header. With the header the child exported, the prover's fold agrees
     /// with the child's committed traces whatever its preamble witnesses, so
-    /// only `hashes_1`'s equality between the two can reject it.
+    /// only `hashes`'s equality between the two can reject it.
     #[cfg(all(test, not(ragu_pcd_targeted_tests)))]
     pub(crate) fn fuse_staging_left_bridge<'source, RNG: CryptoRng, S: Step<C>>(
         &self,
@@ -407,17 +407,6 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             Point::constant(&mut dr, builder.bridge_inner_error_commitment())?;
         bridge_inner_error_commitment.write(&mut dr, &mut transcript)?;
 
-        // Clone-then-save: `save_state` consumes the transcript, but we need
-        // the original to keep squeezing. Both paths apply the same permutation.
-        let saved_transcript_state = transcript
-            .clone()
-            .save_state(&mut dr)
-            .expect("save_state should succeed after absorbing")
-            .into_elements()
-            .into_iter()
-            .map(|e| *e.value().take())
-            .collect_fixed()?;
-
         let mu = transcript.challenge(&mut dr)?;
 
         let (
@@ -439,7 +428,6 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             &w,
             &y,
             &mu,
-            saved_transcript_state,
             &mut builder,
         )?;
         let bridge_outer_error_commitment =

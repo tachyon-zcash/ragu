@@ -202,7 +202,6 @@ mod registry {
             OuterErrorFinalStaged,
             EvalFinalStaged,
             PointsWalkFinalStaged,
-            PreambleFinalStaged,
         ]
         .into_iter()
         .map(InternalCircuitIndex::circuit_index::<crate::profile::Standard>)

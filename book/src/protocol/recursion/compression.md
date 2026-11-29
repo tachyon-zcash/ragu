@@ -152,7 +152,7 @@ claims in that order. The raw target is $c_F$ or $c_{F,q}$ from the instance.
 The verifier computes each circuit target at that curve's fresh $y$ from
 the instance and encoded output header, as in the
 [decider](../construction/decider.md#single-proof).
-`hashes_1` binds that header and the circuit index. Mask and
+`hashes` binds that header and the circuit index. Mask and
 selected-wire targets are zero.
 
 The step has already folded its application claim and two mask claims, and

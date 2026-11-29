@@ -84,12 +84,10 @@ codec! {
     native_registry_xy_poly => serialization::DefaultEncoding,
     native_eval_rx => serialization::DefaultEncoding,
     native_p_poly => serialization::DefaultEncoding,
-    native_hashes_1_rx => serialization::DefaultEncoding,
-    native_hashes_2_rx => serialization::DefaultEncoding,
+    native_hashes_rx => serialization::DefaultEncoding,
     native_collapse_rx => serialization::DefaultEncoding,
     native_compute_v_rx => serialization::DefaultEncoding,
     native_bind_challenges_rxs => serialization::FixedSequence<serialization::DefaultEncoding, ConstLen<{ native::NUM_BINDERS }>>,
-    native_bind_beta_rx => serialization::DefaultEncoding,
     // The native endoscaling walk over the nested batch's commitments: the
     // endoscalar binding circuit, the steps, the five points stages holding
     // the walk's inputs (see `native::stages::points`) and the walk stage
@@ -201,12 +199,10 @@ codec! {
     native_registry_xy_commitment => CachedPoint,
     native_eval_commitment => CachedPoint,
     native_p_commitment => CachedPoint,
-    native_hashes_1_commitment => CachedPoint,
-    native_hashes_2_commitment => CachedPoint,
+    native_hashes_commitment => CachedPoint,
     native_collapse_commitment => CachedPoint,
     native_compute_v_commitment => CachedPoint,
     native_bind_challenges_commitments => serialization::FixedSequence<CachedPoint, ConstLen<{ native::NUM_BINDERS }>>,
-    native_bind_beta_commitment => CachedPoint,
     native_bind_endoscalar_commitment => CachedPoint,
     native_endoscaling_step_commitments => serialization::FixedSequence<CachedPoint, native::NumSteps<C::Profile>>,
     native_extension_circuit_commitments => serialization::FixedSequence<CachedPoint, native::NumExtensionCircuits<C::Profile>>,

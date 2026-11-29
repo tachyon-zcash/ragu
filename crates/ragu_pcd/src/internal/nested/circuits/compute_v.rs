@@ -23,7 +23,7 @@
 //!
 //! ### $v_n$ computation
 //! - Takes $\beta_n$ from the challenge stage: the lift of the endoscalar
-//!   the parent binds through `bind_beta`, so no extraction is needed here.
+//!   the parent binds through native `collapse`, so no extraction is needed here.
 //!   The endoscalar stage's wires, which the endoscaling steps walk $P$
 //!   with and which the collapse circuit constrains to bits, are enforced to
 //!   lift to the same value, which binds them through it.
@@ -229,7 +229,7 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
         };
 
         // The endoscalar the endoscaling steps walked P with lifts to the
-        // challenge stage's beta wire, which the parent's `bind_beta` ties
+        // challenge stage's beta wire, which the parent's native `collapse` ties
         // to pre_beta.
         let beta = &stages.challenges.beta.lift;
         stages.endoscalar.lift(dr)?.enforce_equal(dr, beta)?;

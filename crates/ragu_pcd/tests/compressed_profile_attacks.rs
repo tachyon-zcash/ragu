@@ -82,7 +82,7 @@ fn check_edits<P: Profile, Rk: Rank>(
         });
     }
     // What a profile with a statement circuit exposes of the step's
-    // online openings, which its `hashes_1` claim takes; a profile without
+    // online openings, which its `hashes` claim takes; a profile without
     // one carries none, and one more is not the shape the verifier reads.
     for i in 0..proof.instance.step_binding.len() {
         edit(&alloc::format!("step binding {i}"), &|p| {

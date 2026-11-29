@@ -25,14 +25,12 @@ the circuit unsatisfiable.
 
 | Circuit | Index | Last Stage | Loaded Enforced | Loaded Unenforced |
 |---|---|---|---|---|
-| `hashes_1` | 0 | `outer_error` | | `preamble`, `outer_error` |
-| `hashes_2` | 1 | `outer_error` | | `outer_error` |
-| `collapse` | 2 | `inner_error` | `outer_error`, `inner_error` | `preamble` |
-| `compute_v` | 3 | `eval` | `preamble` | `query`, `eval` |
-| `bind_challenges[k]` | $4 + k$ | `eval` | | `preamble`, `query`, `eval` |
-| `bind_beta` | 8 | `preamble` | | `points::BindingStage`, `preamble` |
-| `bind_endoscalar` | 9 | `points::WalkStage` | the five points input stages | `points::WalkStage` |
-| `endoscaling_step[s]` | $10 + s$ | `points::WalkStage` | | all six points stages |
+| `hashes` | 0 | `outer_error` | | `preamble`, `outer_error` |
+| `collapse` | 1 | `inner_error` | `outer_error`, `inner_error` | `points::BindingStage`, `preamble` |
+| `compute_v` | 2 | `eval` | `preamble` | `query`, `eval` |
+| `bind_challenges[k]` | $3 + k$ | `eval` | | `preamble`, `query`, `eval` |
+| `bind_endoscalar` | 5 | `points::WalkStage` | the five points input stages | `points::WalkStage` |
+| `endoscaling_step[s]` | $6 + s$ | `points::WalkStage` | | all six points stages |
 
 A circuit reserves the gates of every stage on the path from the root to its
 last stage, whether or not it loads them. Its own polynomial is confined by the
@@ -52,9 +50,9 @@ Every circuit below except `endoscaling_step` has the native unified instance in
 its public output, and constrains only the slots listed for it on the
 [proof page](proof.md#native-unified).
 
-### `hashes_1` {#hashes-1}
+### `hashes` {#hashes}
 
-The circuit replays the transcript as far as $z$ and checks two targets of each
+The circuit replays the full transcript and checks two targets of each
 child. Public output: [$k_{\text{bridge}}$](proof.md#native-unified), over the
 unified instance and the fuse's own $\text{hdr}_O$ and $\omega_{\text{id}}$ of
 the `preamble` stage.
@@ -62,14 +60,13 @@ the `preamble` stage.
 The absorbed points are named by their slots of the
 [native unified instance](proof.md#native-unified). Each slot holds the
 commitment $R_q[\cdot]$ of the bridge stage of the same name, and the
-[rounds](protocol.md#rounds) give the schedule that this circuit and `hashes_2`
-replay.
+[rounds](protocol.md#rounds) give the schedule it replays.
 
 1. $\omega_{\text{id}}$, the fuse's own index in the `preamble` stage, raised
    to the size of the native registry domain equals one. This places the index
    of the step circuit in the domain, which is
    [all that an index has to do](registry.md#registry-kinds). A child's index
-   needs no check here: the child's own `hashes_1` made it, and
+   needs no check here: the child's own `hashes` made it, and
    $k^{(i)}_{\text{bridge}}$ binds this fuse's copy to the child's.
 2. Start the transcript. Absorb `bridge_preamble_commitment` and squeeze $w$.
 3. Allocate `bridge_hash_commitment` as a curve point. The transcript does not
@@ -78,20 +75,12 @@ replay.
 5. For each child, recompute $k^{(i)}_{\text{uni}}(y)$ and
    $k^{(i)}_{\text{bridge}}(y)$ from the `preamble` wires at this $y$ and equate
    them with the `outer_error` wires.
-6. Absorb `bridge_inner_error_commitment`, save the transcript state, and equate
-   it with `outer_error.sponge_state`.
-
-### `hashes_2` {#hashes-2}
-
-The circuit replays the rest of the transcript, from $\mu$ to
-$\text{pre\_beta}$. Public output: $k_{\text{uni}}$.
-
-1. Resume the transcript from `outer_error.sponge_state` and squeeze $\mu$.
-2. Absorb `bridge_outer_error_commitment` and squeeze $\mu'$.
-3. Absorb `bridge_ab_commitment` and squeeze $x$.
-4. Absorb `bridge_query_commitment` and squeeze $\alpha$.
-5. Absorb `bridge_f_commitment` and squeeze $u$.
-6. Absorb `bridge_eval_commitment` and squeeze $\text{pre\_beta}$.
+6. Absorb `bridge_inner_error_commitment` and squeeze $\mu$.
+7. Absorb `bridge_outer_error_commitment` and squeeze $\mu'$.
+8. Absorb `bridge_ab_commitment` and squeeze $x$.
+9. Absorb `bridge_query_commitment` and squeeze $\alpha$.
+10. Absorb `bridge_f_commitment` and squeeze $u$.
+11. Absorb `bridge_eval_commitment` and squeeze $\text{pre\_beta}$.
 
 ### `collapse` {#native-collapse}
 
@@ -136,6 +125,23 @@ Items 1, 2 and 4 are enforced in the [base case](base_case.md#waived) too. Only
 the equality of item 5 is waived there, and item 3 constrains nothing outside
 it.
 
+#### Child commitments {#bind-beta}
+
+Native `collapse` ties each child's points in `points::BindingStage` to that
+child's unified instance and completes the child's challenge stage commitment.
+For each child $i$, with $\mathcal{B}^{(i)}$ the child's block of
+`points::BindingStage`:
+
+1. the nine points `bridges` of $\mathcal{B}^{(i)}$ equal the nine bridge
+   commitments of $U^{(i)}$, in order;
+2. $\text{pre\_beta}^{(i)}$ is decomposed, and
+
+   $$\mathcal{B}^{(i)}.\texttt{challenges} = U^{(i)}.\texttt{nested\_challenges\_partial} + \beta_q^{(i)} \cdot \Gamma_9;$$
+
+3. the points `p`, `a`, `b` and `registry_xy` of $\mathcal{B}^{(i)}$ equal the
+   slots `nested_p_commitment`, `nested_a_commitment`, `nested_b_commitment` and
+   `nested_registry_xy_commitment` of $U^{(i)}$.
+
 ### `compute_v` {#native-compute-v}
 
 The circuit checks the [batched opening](batch.md): it recomputes the values of
@@ -150,12 +156,12 @@ the folded polynomials and computes $v$. Public output:
    the inverses of $x$ and $z$, so the circuit requires $x \ne 0$ and $z \ne 0$.
 4. $\text{ax}$ and $\text{bx}$ are computed as on the
    [batch page](batch.md#ax-bx).
-5. For each of the $72$ opening points $\rho$ an inverse $d_\rho$ is allocated
+5. For each of the $49$ opening points $\rho$ an inverse $d_\rho$ is allocated
    with $d_\rho \cdot (u - \rho) = 1$. The points are $u^{(i)}$, $y^{(i)}$ and
-   $x^{(i)}$ for each child, $w$, $x$, $y$, $xz$, $\omega_{\text{id}}$, the $55$
+   $x^{(i)}$ for each child, $w$, $x$, $y$, $xz$, $\omega_{\text{id}}$, the $32$
    constants $\omega_j$, and the six $\xi_s$.
 6. $v$ is computed by the [batch formula](batch.md#batch-structure) over the
-   $180$ native openings and the $121$ evaluations of the `eval` stage, with
+   $113$ native openings and the $77$ evaluations of the `eval` stage, with
    $\beta = \text{lift}_p(e)$ computed in circuit.
 
 Item 5 makes the circuit unsatisfiable when $u$ equals an opening point.
@@ -166,41 +172,12 @@ is thereby held to the openings that this batch proves.
 
 ### `bind_challenges[k]` {#bind-challenges}
 
-The four circuits recompute the commitment of the nested challenge stage from
-the native challenges, two challenges per circuit. Public output:
-$k_{\text{uni}}$. Circuit $k$ handles the challenges $\chi_{2k}$ and
-$\chi_{2k+1}$ of $(w, y, z, \mu, \mu', x, \alpha, u)$, with the notation of the
-[challenge stage commitment](stage_contents.md#challenge-stage).
-
-1. Each of the two challenges is decomposed, and the constant generator
-   $\Gamma_\iota$ is endoscaled by it, giving
-   $\text{term}_\iota = \chi_{\iota,q} \cdot \Gamma_\iota$.
-2. For $k < 3$:
-   $\text{partial}_{k-1} + \text{term}_{2k} + \text{term}_{2k+1} = \text{partial}_k$,
-   where $\text{partial}_{-1}$ is absent.
-3. For $k = 3$:
-
-   $$\text{partial}_2 + \text{term}_6 + \text{term}_7 + \sigma \cdot \Gamma_8 = \texttt{nested\_challenges\_partial},$$
-
-   with $\sigma = +1$ if $\text{base}$ holds and $\sigma = -1$ otherwise.
-
-### `bind_beta` {#bind-beta}
-
-The circuit ties each child's points in `points::BindingStage` to that child's
-unified instance, and completes the child's challenge stage commitment. Public
-output: $k_{\text{uni}}$. The circuit constrains no slot of its own instance.
-For each child $i$, with $\mathcal{B}^{(i)}$ the child's block of
-`points::BindingStage`:
-
-1. the nine points `bridges` of $\mathcal{B}^{(i)}$ equal the nine bridge
-   commitments of $U^{(i)}$, in order;
-2. $\text{pre\_beta}^{(i)}$ is decomposed, and
-
-   $$\mathcal{B}^{(i)}.\texttt{challenges} = U^{(i)}.\texttt{nested\_challenges\_partial} + \beta_q^{(i)} \cdot \Gamma_9;$$
-
-3. the points `p`, `a`, `b` and `registry_xy` of $\mathcal{B}^{(i)}$ equal the
-   slots `nested_p_commitment`, `nested_a_commitment`, `nested_b_commitment` and
-   `nested_registry_xy_commitment` of $U^{(i)}$.
+The two circuits recompute the commitment of the nested challenge stage from
+the eight native challenges. Each decomposes its four challenges and
+endoscales the matching generators. The first checks the sum against the
+partial in the `eval` stage. The second continues from that partial, adds
+the base-case sign's term, and holds the sum to
+`nested_challenges_partial`. See the [challenge stage commitment](stage_contents.md#challenge-stage).
 
 ### `bind_endoscalar` {#bind-endoscalar}
 
@@ -208,10 +185,10 @@ The circuit ties the native walk to the unified instance: the walk's endoscalar
 to $\text{pre\_beta}$, and its output and three of its inputs to their slots.
 Public output: $k_{\text{uni}}$.
 
-1. All $108$ points of the [native walk](walks.md#native-walk) are curve points.
+1. All $66$ points of the [native walk](walks.md#native-walk) are curve points.
 2. $\text{pre\_beta}$ is decomposed, its endoscalar is hoisted, and the result
    equals the `endoscalar` of the `WalkStage`, wire by wire.
-3. $I_{q,26}$ equals `nested_p_commitment`. The points `a` and `b` of
+3. $I_{q,8}$ equals `nested_p_commitment`. The points `a` and `b` of
    `points::AbStage` equal `nested_a_commitment` and `nested_b_commitment`. The
    point `registry_xy` of `points::FStage` equals
    `nested_registry_xy_commitment`.
@@ -222,9 +199,9 @@ The circuit checks one line of the native walk's recurrence. Public output: a
 single zero, so $k(Y) = 1$.
 
 1. Start from $I_{q,s-1}$, or from $[f_q]$ when $s = 0$.
-2. For $t = 0, \dots, 3$, endoscale the running point by the `WalkStage`
-   endoscalar and add $C_{q,4s+t+1}$. The last circuit, $s = 26$, stops after
-   $t = 2$.
+2. For $t = 0, \dots, 7$, endoscale the running point by the `WalkStage`
+   endoscalar and add $C_{q,8s+t+1}$. The last circuit, $s = 8$, stops after
+   $t = 0$.
 3. The result equals $I_{q,s}$.
 
 This circuit relies on the bits and the curve membership that `bind_endoscalar`
@@ -235,8 +212,8 @@ enforces.
 | Circuit | Index | Last Stage | Loaded |
 |---|---|---|---|
 | `EndoscalingStep(s)` | $s$ | `PointsStage` | `EndoscalarStage`, `PointsStage` |
-| `Collapse` | 31 | `ChallengeStage` | all twelve stages |
-| `ComputeV` | 32 | `ChallengeStage` | all twelve stages |
+| `Collapse` | 10 | `ChallengeStage` | all twelve stages |
+| `ComputeV` | 11 | `ChallengeStage` | all twelve stages |
 
 Every nested stage is loaded unenforced. `Collapse` re-emits the two contracts
 that the nested walk depends on, in its items 1 and 2, and binds the walk's
@@ -250,9 +227,9 @@ The circuit checks one line of the nested walk's recurrence. Public output:
 empty, so $k(Y) = 1$.
 
 1. Start from $I_{s-1}$, or from $C_0$ when $s = 0$.
-2. For $t = 0, \dots, 3$, endoscale the running point by the `EndoscalarStage`
-   endoscalar and add $C_{4s+t+1}$. The last circuit, $s = 30$, stops after
-   $t = 0$.
+2. For $t = 0, \dots, 7$, endoscale the running point by the `EndoscalarStage`
+   endoscalar and add $C_{8s+t+1}$. The last circuit, $s = 9$, stops after
+   $t = 4$.
 3. The result equals $I_s$.
 
 ### `Collapse` {#nested-collapse}
@@ -265,10 +242,10 @@ $\text{tgt}_{q,0}, \dots, \text{tgt}_{q,87}$ be the
 [nested targets](claims.md#nested-claims) in claim order, computed in circuit
 from the `BridgePreamble` stage at the $y_q$ of the challenge stage.
 
-1. All $153$ points of the `PointsStage` are curve points.
+1. All $88$ points of the `PointsStage` are curve points.
 2. The `EndoscalarStage` holds $143$ bits and the $94$ products of those bits.
 3. The initial point $C_0$ of the `PointsStage` equals `BridgeF.native_f`, and
-   each of its $121$ inputs $C_1, \dots, C_{121}$ equals the bridge-stage field
+   each of its $77$ inputs $C_1, \dots, C_{77}$ equals the bridge-stage field
    listed for it in the table of the [nested walk](walks.md#nested-walk).
 4. The slots `x`, `y` and `u` equal the challenge stage's $x_q$, $y_q$ and
    $u_q$.
@@ -291,7 +268,7 @@ from the `BridgePreamble` stage at the $y_q$ of the challenge stage.
 
    and enforce $(1 - \text{base}_q) \cdot (c_q - c_q^\ast) = 0$.
 
-Item 3 is $244$ linear constraints, one for each coordinate of the $122$
+Item 3 is $156$ linear constraints, one for each coordinate of the $78$
 points, and adds no gate.
 
 No nested circuit constrains $\sigma$. It is fixed from the native side through
@@ -314,8 +291,8 @@ other slots, and the two claims take [one target](claims.md#nested-targets).
 4. The lift of the `EndoscalarStage` endoscalar, computed in circuit, equals the
    challenge stage's $\beta_q$.
 5. $v_q$ is computed by the [batch formula](batch.md#batch-structure) over the
-   $157$ nested openings and the $107$ evaluations of the `BridgeEval` stage.
+   $94$ nested openings and the $65$ evaluations of the `BridgeEval` stage.
 
 Item 4 binds the endoscalar that the nested walk used to $\text{pre\_beta}$: a
-parent's `bind_beta` binds the challenge stage's $\beta_q$, and a lift
+parent's native `collapse` binds the challenge stage's $\beta_q$, and a lift
 [determines its endoscalar](cycle.md#endoscalars).

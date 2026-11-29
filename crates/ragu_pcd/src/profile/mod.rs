@@ -175,18 +175,14 @@ impl PageCount {
 /// A walk's steps all have one count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PageCounts {
-    /// The native `hashes_1` circuit's.
-    pub hashes_1: PageCount,
-    /// The native `hashes_2` circuit's.
-    pub hashes_2: PageCount,
+    /// The native `hashes` circuit's.
+    pub hashes: PageCount,
     /// The native `collapse` circuit's.
     pub collapse: PageCount,
     /// The native `compute_v` circuit's.
     pub compute_v: PageCount,
     /// Each native `bind_challenges` circuit's.
     pub bind_challenges: PageCount,
-    /// The native `bind_beta` circuit's.
-    pub bind_beta: PageCount,
     /// The native `bind_endoscalar` circuit's.
     pub bind_endoscalar: PageCount,
     /// The nested `collapse` circuit's.
@@ -206,12 +202,10 @@ impl PageCounts {
     /// Every circuit cut as `cut` says, with the walks' steps whole.
     pub const fn uniform(cut: PageCount) -> Self {
         PageCounts {
-            hashes_1: cut,
-            hashes_2: cut,
+            hashes: cut,
             collapse: cut,
             compute_v: cut,
             bind_challenges: cut,
-            bind_beta: cut,
             bind_endoscalar: cut,
             nested_collapse: cut,
             nested_compute_v: cut,

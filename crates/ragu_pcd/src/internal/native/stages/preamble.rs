@@ -30,7 +30,7 @@
 //! - A committed trace fixes its instance: $k(Y)$ is a function of the
 //!   trace. The child's unified instance, output header and circuit id,
 //!   and in a profile with a statement circuit the step binding's
-//!   openings, are the instance of its `hashes_1` trace, and its unified
+//!   openings, are the instance of its `hashes` trace, and its unified
 //!   instance is the instance of its other circuits' traces. In a profile
 //!   with online batches, the child's helper sums, mesh claims and nested
 //!   online commitments are in the instances of its `compute_v`,
@@ -209,7 +209,7 @@ pub struct ProofInputs<
 
 /// The step's own output header, circuit id and online openings: the
 /// output header and circuit id are the application slots the step's
-/// `hashes_1` exports for its parent, and all three enter the step's own
+/// `hashes` exports for its parent, and all three enter the step's own
 /// application claim.
 #[derive(Gadget, Consistent)]
 pub struct OwnInputs<'dr, D: Driver<'dr>, const HEADER_SIZE: usize> {
@@ -238,7 +238,7 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
     /// - `unified_ky` = k(y) for `(unified, 0)`
     /// - `unified_bridge_ky` = k(y) for
     ///   `(unified, output_header, circuit_id, step_binding, 0)`, the
-    ///   instance this proof's `hashes_1` exported, whose step binding is
+    ///   instance this proof's `hashes` exported, whose step binding is
     ///   empty in a profile without a statement circuit
     ///
     /// The Horner evaluation order and trailing zero here define the numerical
@@ -396,7 +396,7 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
         // For decompression, the step binding follows the header with a
         // flag of one and the staged transcript digest. The first left
         // opening exposes that digest as its point. `unified_ky_values`
-        // holds this wire to what `hashes_1` exported. Other steps use
+        // holds this wire to what `hashes` exported. Other steps use
         // the canonical unit header and two zeros.
         let own = {
             let mut ky = Horner::new(y);

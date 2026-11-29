@@ -56,7 +56,7 @@ where
 // (see `test_header_capacity_at_finalize`); the census keeps this one so
 // its counts stay comparable across changes to the fuse.
 pub const HEADER_SIZE: usize = 194;
-const AGGREGATOR_HEADER_SIZE: usize = 195;
+const AGGREGATOR_HEADER_SIZE: usize = 19;
 
 // Number of trivial application circuits to register before testing internal
 // circuits. Internal circuit construction depends on the resulting registry
@@ -96,32 +96,23 @@ fn try_internal_circuit_counts(variant: InternalCircuitIndex) -> Result<(usize, 
     let (_, log2_circuits) =
         native::total_circuit_counts::<crate::profile::Standard>(NUM_APP_STEPS);
     match variant {
-        InternalCircuitIndex::Hashes1Circuit => counts(native::circuits::hashes_1::Circuit::<
+        InternalCircuitIndex::HashesCircuit => counts(native::circuits::hashes::Circuit::<
             Pasta,
             R,
             HEADER_SIZE,
             RevdotParameters<crate::profile::Standard>,
         >::new(pasta, log2_circuits)),
-        InternalCircuitIndex::Hashes2Circuit => counts(native::circuits::hashes_2::Circuit::<
-            Pasta,
-            R,
-            HEADER_SIZE,
-            RevdotParameters<crate::profile::Standard>,
-        >::new(pasta)),
         InternalCircuitIndex::CollapseCircuit => counts(native::circuits::collapse::Circuit::<
             Pasta,
             R,
             HEADER_SIZE,
             RevdotParameters<crate::profile::Standard>,
-        >::new()),
+        >::new(pasta)),
         InternalCircuitIndex::ComputeVCircuit => {
             counts(native::circuits::compute_v::Circuit::<Pasta, R, HEADER_SIZE>::new())
         }
         InternalCircuitIndex::BindChallengesCircuit(k) => {
             crate::with_binder!(k, Pasta, R, HEADER_SIZE, pasta, |circuit| counts(circuit))
-        }
-        InternalCircuitIndex::BindBetaCircuit => {
-            counts(native::circuits::bind_beta::Circuit::<Pasta, R, HEADER_SIZE>::new(pasta))
         }
         InternalCircuitIndex::BindEndoscalarCircuit => {
             counts(native::circuits::bind_endoscalar::Circuit::<Pasta, R>::new())
@@ -139,21 +130,13 @@ fn internal_circuit_counts(variant: InternalCircuitIndex) -> (usize, usize) {
         native::total_circuit_counts::<crate::profile::Standard>(NUM_APP_STEPS);
 
     match variant {
-        InternalCircuitIndex::Hashes1Circuit => {
-            synthesis_counts(native::circuits::hashes_1::Circuit::<
+        InternalCircuitIndex::HashesCircuit => {
+            synthesis_counts(native::circuits::hashes::Circuit::<
                 Pasta,
                 R,
                 HEADER_SIZE,
                 RevdotParameters<crate::profile::Standard>,
             >::new(pasta, log2_circuits))
-        }
-        InternalCircuitIndex::Hashes2Circuit => {
-            synthesis_counts(native::circuits::hashes_2::Circuit::<
-                Pasta,
-                R,
-                HEADER_SIZE,
-                RevdotParameters<crate::profile::Standard>,
-            >::new(pasta))
         }
         InternalCircuitIndex::CollapseCircuit => {
             synthesis_counts(native::circuits::collapse::Circuit::<
@@ -161,7 +144,7 @@ fn internal_circuit_counts(variant: InternalCircuitIndex) -> (usize, usize) {
                 R,
                 HEADER_SIZE,
                 RevdotParameters<crate::profile::Standard>,
-            >::new())
+            >::new(pasta))
         }
         InternalCircuitIndex::ComputeVCircuit => {
             synthesis_counts(native::circuits::compute_v::Circuit::<Pasta, R, HEADER_SIZE>::new())
@@ -171,11 +154,6 @@ fn internal_circuit_counts(variant: InternalCircuitIndex) -> (usize, usize) {
                 synthesis_counts(circuit)
             })
         }
-        InternalCircuitIndex::BindBetaCircuit => synthesis_counts(
-            native::circuits::bind_beta::Circuit::<Pasta, R, HEADER_SIZE>::new(
-                crate::pasta::baked(),
-            ),
-        ),
         InternalCircuitIndex::BindEndoscalarCircuit => {
             synthesis_counts(native::circuits::bind_endoscalar::Circuit::<Pasta, R>::new())
         }
@@ -234,23 +212,19 @@ fn test_internal_circuit_constraint_counts() {
         }};
     }
 
-    check_constraints!(Hashes1Circuit,              mul = 1785, lin = 3018);
-    check_constraints!(Hashes2Circuit,              mul = 1873, lin = 2991);
-    check_constraints!(CollapseCircuit,             mul = 1599, lin = 2560);
-    check_constraints!(ComputeVCircuit,             mul = 1672, lin = 2458);
-    check_constraints!(BindChallengesCircuit(0),    mul = 1986, lin = 3061);
-    check_constraints!(BindChallengesCircuit(1),    mul = 1991, lin = 3071);
-    check_constraints!(BindChallengesCircuit(2),    mul = 1991, lin = 3071);
-    check_constraints!(BindChallengesCircuit(3),    mul = 2002, lin = 3093);
-    check_constraints!(BindBetaCircuit,             mul = 1888, lin = 3125);
-    check_constraints!(BindEndoscalarCircuit,       mul = 792,  lin = 1529);
+    check_constraints!(HashesCircuit,              mul = 3220, lin = 5893);
+    check_constraints!(CollapseCircuit,             mul = 3075, lin = 5574);
+    check_constraints!(ComputeVCircuit,             mul = 1595, lin = 2330);
+    check_constraints!(BindChallengesCircuit(0),    mul = 3451, lin = 6019);
+    check_constraints!(BindChallengesCircuit(1),    mul = 3467, lin = 6051);
+    check_constraints!(BindEndoscalarCircuit,       mul = 784,  lin = 1515);
     // Every native endoscaling step but the last walks eight points and has
-    // the same layout; the last walks the 67 inputs' remaining three.
+    // the same layout; the last walks the 65 inputs' remaining one.
     let last = native::NUM_ENDOSCALING_STEPS as u32 - 1;
     for step in 0..last {
-        check_constraints!(EndoscalingStep(step),   mul = 3694, lin = 6998);
+        check_constraints!(EndoscalingStep(step),   mul = 3692, lin = 6998);
     }
-    check_constraints!(EndoscalingStep(last),       mul = 1509, lin = 2628);
+    check_constraints!(EndoscalingStep(last),       mul = 633, lin = 880);
 }
 
 #[rustfmt::skip]
@@ -265,15 +239,15 @@ fn test_internal_stage_parameters() {
 
     check_stage!(PointsBinding, skip = 1, num = 28);
     check_stage!(Preamble, skip = 29, num = 339);
-    check_stage!(OuterError, skip = 368, num = 20);
-    check_stage!(InnerError, skip = 388, num = 53);
-    check_stage!(Query, skip = 368, num = 56);
-    check_stage!(Eval, skip = 424, num = 46);
-    check_stage!(PointsPreamble, skip = 29, num = 30);
-    check_stage!(PointsRegistryWx, skip = 59, num = 4);
-    check_stage!(PointsAb, skip = 63, num = 3);
-    check_stage!(PointsF, skip = 66, num = 3);
-    check_stage!(PointsWalk, skip = 69, num = 128);
+    check_stage!(OuterError, skip = 368, num = 18);
+    check_stage!(InnerError, skip = 386, num = 53);
+    check_stage!(Query, skip = 368, num = 49);
+    check_stage!(Eval, skip = 417, num = 40);
+    check_stage!(PointsPreamble, skip = 29, num = 28);
+    check_stage!(PointsRegistryWx, skip = 57, num = 4);
+    check_stage!(PointsAb, skip = 61, num = 3);
+    check_stage!(PointsF, skip = 64, num = 3);
+    check_stage!(PointsWalk, skip = 67, num = 128);
 }
 
 /// Every native internal circuit's claim in [`native::claims`] composes its
@@ -414,23 +388,14 @@ fn claimed_stages_lie_on_each_circuits_chain() {
         native::total_circuit_counts::<crate::profile::Standard>(NUM_APP_STEPS);
     let last_stage = |variant: InternalCircuitIndex| -> RxIndex {
         let (last, staged_gates) = match variant {
-            Hashes1Circuit => (
+            HashesCircuit => (
                 RxIndex::OuterError,
-                staged_gates(&circuits::hashes_1::Circuit::<
+                staged_gates(&circuits::hashes::Circuit::<
                     Pasta,
                     R,
                     HEADER_SIZE,
                     RevdotParameters<crate::profile::Standard>,
                 >::new(pasta, log2_circuits)),
-            ),
-            Hashes2Circuit => (
-                RxIndex::OuterError,
-                staged_gates(&circuits::hashes_2::Circuit::<
-                    Pasta,
-                    R,
-                    HEADER_SIZE,
-                    RevdotParameters<crate::profile::Standard>,
-                >::new(pasta)),
             ),
             CollapseCircuit => (
                 RxIndex::InnerError,
@@ -439,7 +404,7 @@ fn claimed_stages_lie_on_each_circuits_chain() {
                     R,
                     HEADER_SIZE,
                     RevdotParameters<crate::profile::Standard>,
-                >::new()),
+                >::new(pasta)),
             ),
             ComputeVCircuit => (
                 RxIndex::Eval,
@@ -449,12 +414,6 @@ fn claimed_stages_lie_on_each_circuits_chain() {
                 RxIndex::Eval,
                 crate::with_binder!(k, Pasta, R, HEADER_SIZE, pasta, |circuit| staged_gates(
                     &circuit
-                )),
-            ),
-            BindBetaCircuit => (
-                RxIndex::Preamble,
-                staged_gates(&circuits::bind_beta::Circuit::<Pasta, R, HEADER_SIZE>::new(
-                    pasta,
                 )),
             ),
             BindEndoscalarCircuit => (
@@ -487,12 +446,10 @@ fn claimed_stages_lie_on_each_circuits_chain() {
         .filter(|id| {
             matches!(
                 id,
-                Hashes1Circuit
-                    | Hashes2Circuit
+                HashesCircuit
                     | CollapseCircuit
                     | ComputeVCircuit
                     | BindChallengesCircuit(_)
-                    | BindBetaCircuit
                     | BindEndoscalarCircuit
                     | EndoscalingStep(_)
             )
@@ -545,7 +502,6 @@ fn print_internal_circuit_constraint_counts() {
                 | InternalCircuitIndex::OuterErrorFinalStaged
                 | InternalCircuitIndex::EvalFinalStaged
                 | InternalCircuitIndex::PointsWalkFinalStaged
-                | InternalCircuitIndex::PreambleFinalStaged
                 | InternalCircuitIndex::ApplicationStage
                 | InternalCircuitIndex::ApplicationFinalStaged
         )
@@ -702,18 +658,18 @@ fn nested_circuits() -> impl Iterator<Item = nested::InternalCircuitIndex> {
 #[test]
 fn test_nested_circuit_constraint_counts() {
     // Every nested endoscaling step but the last walks eight points and has
-    // the same layout; the last walks the 85 inputs' remaining five.
+    // the same layout; the last walks the 77 inputs' remaining five.
     let steps = crate::internal::endoscalar::num_steps(
         nested::ENDOSCALINGS_PER_STEP,
         nested::NUM_ENDOSCALING_POINTS,
     );
     let mut expected = alloc::vec::Vec::new();
     for step in 0..steps - 1 {
-        expected.push((nested::InternalCircuitIndex::EndoscalingStep(step as u32), (3715, 6997)));
+        expected.push((nested::InternalCircuitIndex::EndoscalingStep(step as u32), (3706, 6997)));
     }
-    expected.push((nested::InternalCircuitIndex::EndoscalingStep(steps as u32 - 1), (2404, 4375)));
-    expected.push((nested::InternalCircuitIndex::Collapse, (1403, 2444)));
-    expected.push((nested::InternalCircuitIndex::ComputeV, (1145, 1373)));
+    expected.push((nested::InternalCircuitIndex::EndoscalingStep(steps as u32 - 1), (2395, 4375)));
+    expected.push((nested::InternalCircuitIndex::Collapse, (1357, 2365)));
+    expected.push((nested::InternalCircuitIndex::ComputeV, (1111, 1343)));
 
     let actual: alloc::vec::Vec<_> = nested_circuits()
         .map(|variant| (variant, nested_circuit_counts(variant)))
@@ -736,16 +692,16 @@ fn test_nested_stage_parameters() {
 
     check_stage!(endoscalar::EndoscalarStage, skip = 1, num = 119);
     check_stage!(stages::bridge_hash::Stage<EqAffine>, skip = 120, num = 1);
-    check_stage!(nested::PointsStage<EqAffine, crate::profile::Standard>, skip = 121, num = 97);
-    check_stage!(stages::preamble::Stage<EqAffine, R, crate::profile::Standard>, skip = 218, num = 82);
-    check_stage!(stages::s_prime::Stage<EqAffine, R, crate::profile::Standard>, skip = 300, num = 7);
-    check_stage!(stages::inner_error::Stage<EqAffine, R, crate::profile::Standard>, skip = 307, num = 51);
-    check_stage!(stages::outer_error::Stage<EqAffine, R, crate::profile::Standard>, skip = 358, num = 13);
-    check_stage!(stages::ab::Stage<EqAffine, R, crate::profile::Standard>, skip = 371, num = 3);
-    check_stage!(stages::query::Stage<EqAffine, R, crate::profile::Standard>, skip = 374, num = 46);
-    check_stage!(stages::f::Stage<EqAffine, R, crate::profile::Standard>, skip = 420, num = 3);
-    check_stage!(stages::eval::Stage<EqAffine, R, crate::profile::Standard>, skip = 423, num = 35);
-    check_stage!(stages::challenges::Stage<EqAffine, R, crate::profile::Standard>, skip = 458, num = 10);
+    check_stage!(nested::PointsStage<EqAffine, crate::profile::Standard>, skip = 121, num = 88);
+    check_stage!(stages::preamble::Stage<EqAffine, R, crate::profile::Standard>, skip = 209, num = 74);
+    check_stage!(stages::s_prime::Stage<EqAffine, R, crate::profile::Standard>, skip = 283, num = 7);
+    check_stage!(stages::inner_error::Stage<EqAffine, R, crate::profile::Standard>, skip = 290, num = 51);
+    check_stage!(stages::outer_error::Stage<EqAffine, R, crate::profile::Standard>, skip = 341, num = 13);
+    check_stage!(stages::ab::Stage<EqAffine, R, crate::profile::Standard>, skip = 354, num = 3);
+    check_stage!(stages::query::Stage<EqAffine, R, crate::profile::Standard>, skip = 357, num = 45);
+    check_stage!(stages::f::Stage<EqAffine, R, crate::profile::Standard>, skip = 402, num = 3);
+    check_stage!(stages::eval::Stage<EqAffine, R, crate::profile::Standard>, skip = 405, num = 34);
+    check_stage!(stages::challenges::Stage<EqAffine, R, crate::profile::Standard>, skip = 439, num = 10);
 }
 
 /// Helper test to print the nested circuits' current counts and the nested
@@ -913,7 +869,7 @@ fn test_native_registry_tag() {
         .unwrap();
 
     let expected = Fp::new(udon::fp_hex!(
-        "0x15e1244997a913601ca39cea481fc94f553a1b578c0831cfa267ab0e414d312f"
+        "0x387e29e24bbb550af366c48b0c645dfec748fc62e8a13afc310ae2797a71b04e"
     ));
 
     assert_eq!(
@@ -935,7 +891,7 @@ fn test_nested_registry_tag() {
         .unwrap();
 
     let expected = Fq::new(udon::fq_hex!(
-        "0x2f00bcb773d16ed4fb552dd6f91702b30bf94fb0197a68f6e1e727128a2ce3c8"
+        "0x008908f768c84b5702b6c765b43b02573ef70e8343a3bef10f2258921283db4b"
     ));
 
     assert_eq!(
@@ -1481,10 +1437,8 @@ fn test_extension_hooks_register_without_a_prover() {
         .into_registry();
     assert_eq!(registry.num_internal_circuits(), 3);
 
-    // The 143-bit challenge binders fill the last binder up to
-    // the bound at the census header, and the fixture's extension stage
-    // costs it thirteen more; a smaller header makes room to reach the
-    // missing-prover check this test is about.
+    // Leave room for the fixture's extension so finalization reaches
+    // the missing-prover check.
     const FITTING_HEADER_SIZE: usize = HEADER_SIZE - 8;
     let result = ApplicationBuilder::<C, R, FITTING_HEADER_SIZE>::new().finalize(params);
     assert!(
@@ -1518,7 +1472,7 @@ fn test_extension_overflowing_the_fuse_is_rejected() {
     );
 }
 
-/// Finalization accepts the header bound and rejects the next size. A
+/// Finalization accepts the 19-field header and rejects oversized headers. A
 /// statement extension lengthens the walks and adds the step binding to
 /// the children's $k(y)$, and lowers that bound. The census runs at a
 /// smaller header (see [`HEADER_SIZE`]), so its counts stay comparable
@@ -1528,12 +1482,8 @@ fn test_header_capacity_at_finalize() {
     use crate::profile::{Profiled, testing::Decompressing};
 
     let params = crate::pasta::baked();
-    let standard = ApplicationBuilder::<Pasta, R, 647>::new().finalize(params);
-    assert!(
-        standard.is_ok(),
-        "647 fields must fit: {:?}",
-        standard.err()
-    );
+    let standard = ApplicationBuilder::<Pasta, R, 19>::new().finalize(params);
+    assert!(standard.is_ok(), "19 fields must fit: {:?}", standard.err());
     let oversized = ApplicationBuilder::<Pasta, R, 648>::new().finalize(params);
     assert!(matches!(
         oversized,
@@ -1542,12 +1492,8 @@ fn test_header_capacity_at_finalize() {
 
     type Extended = Profiled<Pasta, Decompressing>;
     let extended =
-        ApplicationBuilder::<Extended, R, 373>::new().finalize_with(params, Default::default());
-    assert!(
-        extended.is_ok(),
-        "373 fields must fit: {:?}",
-        extended.err()
-    );
+        ApplicationBuilder::<Extended, R, 19>::new().finalize_with(params, Default::default());
+    assert!(extended.is_ok(), "19 fields must fit: {:?}", extended.err());
     let oversized =
         ApplicationBuilder::<Extended, R, 374>::new().finalize_with(params, Default::default());
     assert!(
@@ -1568,8 +1514,8 @@ fn test_fold_groups_follow_the_profile() {
         profile::{Standard, testing::Wider},
     };
 
-    assert_eq!(native::num_claims::<Standard>(), 59);
-    assert_eq!(nested::num_claims::<Standard>(), 42);
+    assert_eq!(native::num_claims::<Standard>(), 50);
+    assert_eq!(nested::num_claims::<Standard>(), 40);
     assert_eq!(
         native::NumFoldGroups::<Standard>::len(),
         native::NUM_FOLD_GROUPS
@@ -1618,33 +1564,24 @@ macro_rules! fuse_gates {
             alloc::vec::Vec::new();
         for variant in Native::all::<$P>() {
             let gates = match variant {
-                Native::Hashes1Circuit => gates(&native::circuits::hashes_1::Circuit::<
+                Native::HashesCircuit => gates(&native::circuits::hashes::Circuit::<
                     $C,
                     $R,
                     $H,
                     RevdotParameters<$P>,
                 >::new(pasta, log2_circuits)),
-                Native::Hashes2Circuit => gates(&native::circuits::hashes_2::Circuit::<
-                    $C,
-                    $R,
-                    $H,
-                    RevdotParameters<$P>,
-                >::new(pasta)),
                 Native::CollapseCircuit => gates(&native::circuits::collapse::Circuit::<
                     $C,
                     $R,
                     $H,
                     RevdotParameters<$P>,
-                >::new()),
+                >::new(pasta)),
                 Native::ComputeVCircuit => {
                     gates(&native::circuits::compute_v::Circuit::<$C, $R, $H>::new())
                 }
                 Native::BindChallengesCircuit(k) => {
                     crate::with_binder!(k, $C, $R, $H, pasta, |circuit| gates(&circuit))
                 }
-                Native::BindBetaCircuit => gates(
-                    &native::circuits::bind_beta::Circuit::<$C, $R, $H>::new(pasta),
-                ),
                 Native::BindEndoscalarCircuit => {
                     gates(&native::circuits::bind_endoscalar::Circuit::<$C, $R>::new())
                 }
@@ -1710,7 +1647,7 @@ fn report_fuse_gates(
 
 /// The fuse circuits the aggregator profile registers whole fit the
 /// aggregator rank's budget with the decompression extension's
-/// polynomials, for a small header and the aggregator's pinned 195-element
+/// polynomials, for a small header and the aggregator's 19-element
 /// header. The others the profile cuts into pages, each a polynomial of
 /// that rank, which registering them holds to the same budget.
 #[test]
@@ -1733,11 +1670,9 @@ fn test_aggregator_fuse_fits_the_budget() {
                     (true, "Collapse") => pages.nested_collapse,
                     (true, "ComputeV") => pages.nested_compute_v,
                     (true, _) => pages.nested_endoscaling_step,
-                    (false, "Hashes1Circuit") => pages.hashes_1,
-                    (false, "Hashes2Circuit") => pages.hashes_2,
+                    (false, "HashesCircuit") => pages.hashes,
                     (false, "CollapseCircuit") => pages.collapse,
                     (false, "ComputeVCircuit") => pages.compute_v,
-                    (false, "BindBetaCircuit") => pages.bind_beta,
                     (false, "BindEndoscalarCircuit") => pages.bind_endoscalar,
                     (false, name) if name.starts_with("BindChallengesCircuit") => {
                         pages.bind_challenges

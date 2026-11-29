@@ -615,12 +615,12 @@ fn standard_is_the_crate_layout() {
     assert_eq!(
         shape,
         Shape {
-            native_rx: 30,
-            nested_points: 86,
-            nested_steps: 11,
-            nested_rx: 25,
+            native_rx: 26,
+            nested_points: 78,
+            nested_steps: 10,
+            nested_rx: 24,
             nested_online: 0,
-            native_points: 68,
+            native_points: 66,
             native_steps: 9,
             source_polynomials: 0,
         }
@@ -645,39 +645,39 @@ fn a_nested_online_polynomial_is_a_native_walk_point() {
 
 #[test]
 fn a_nested_online_polynomial_alone_fills_the_native_walk() {
-    // The layout at four endoscalings a step, the standard one at rank 13,
-    // with one nested online polynomial. Its native walk has room for one
-    // more point, so the point adds no step and no rx polynomial.
-    let shape = Shape::solve(0, 0, 1, 4, 4);
+    // With four endoscalings per step and one native extension polynomial,
+    // the first nested online polynomial fills the last native step
+    // without adding a step or an rx polynomial.
+    let shape = Shape::solve(1, 0, 1, 4, 4);
     assert_eq!(
         shape,
         Shape {
-            native_rx: 48,
-            nested_points: 122,
-            nested_steps: 31,
-            nested_rx: 45,
+            native_rx: 44,
+            nested_points: 114,
+            nested_steps: 29,
+            nested_rx: 43,
             nested_online: 1,
-            native_points: 109,
-            native_steps: 27,
+            native_points: 105,
+            native_steps: 26,
             source_polynomials: 0,
         }
     );
-    assert_eq!(shape.polynomials(), 103);
+    assert_eq!(shape.polynomials(), 97);
 
     // A second point overflows the walk and adds a native step. The
     // children's commitments of that step's rx polynomial are two more
     // nested walk points, and the nested walk has room for them: one
     // more rx polynomial on the native side only.
     assert_eq!(
-        Shape::solve(0, 0, 2, 4, 4),
+        Shape::solve(1, 0, 2, 4, 4),
         Shape {
-            native_rx: 49,
-            nested_points: 124,
-            nested_steps: 31,
-            nested_rx: 45,
+            native_rx: 45,
+            nested_points: 116,
+            nested_steps: 29,
+            nested_rx: 43,
             nested_online: 2,
-            native_points: 110,
-            native_steps: 28,
+            native_points: 106,
+            native_steps: 27,
             source_polynomials: 0,
         }
     );

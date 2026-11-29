@@ -14,8 +14,7 @@
 //! internal circuits are fixed by the protocol while application circuits
 //! vary, this distinction is critical for soundness.
 //!
-//! [`hashes_1`]: super::circuits::hashes_1
-//! [`hashes_2`]: super::circuits::hashes_2
+//! [`hashes`]: super::circuits::hashes
 
 use ragu_circuits::polynomials::Rank;
 use ragu_core::{
@@ -114,11 +113,10 @@ macro_rules! define_unified_instance {
         /// Fields are ordered to match the current proof's transcript:
         ///
         /// - **Bridge commitments**: Points on the nested curve from current proof components
-        /// - **Challenges**: Fiat-Shamir challenges computed by [`hashes_1`] and [`hashes_2`]
+        /// - **Challenges**: Fiat-Shamir challenges computed by [`hashes`]
         /// - **Final values**: The revdot claim $c$ and expected evaluation $v$
         ///
-        /// [`hashes_1`]: super::circuits::hashes_1
-        /// [`hashes_2`]: super::circuits::hashes_2
+        /// [`hashes`]: super::circuits::hashes
         #[derive(Gadget, Write, Consistent)]
         pub struct Output<'dr, D: Driver<'dr>, C: Cycle<CircuitField = D::F>> {
             $(
@@ -330,15 +328,15 @@ define_unified_instance! {
     v: Element,
     /// The nested challenge stage's commitment without its $\beta$ term:
     /// the sum the `bind_challenges` circuits recompute from the transcript
-    /// challenges, which a parent's `bind_beta` completes and holds against
+    /// challenges, which a parent's native `collapse` completes and holds against
     /// the stage as walked.
     nested_challenges_partial: Point,
     /// The nested batch's commitment $P_n$: the last interstitial of the
     /// native endoscaling walk, which `bind_endoscalar` pins here and a
-    /// parent's `bind_beta` holds against the copy it walks.
+    /// parent's native `collapse` holds against the copy it walks.
     nested_p_commitment: Point,
     /// The nested accumulator $A_n$ commitment consumed by this step's walk.
-    /// `bind_endoscalar` pins them here and the parent's `bind_beta` checks
+    /// `bind_endoscalar` pins them here and the parent's native `collapse` checks
     /// the copies it folds against these slots.
     nested_a_commitment: Point,
     /// The nested accumulator $B_n$ commitment, bound like $A_n$ above.

@@ -39,8 +39,8 @@
 //! * the stage values it checks against an in-circuit computation: the
 //!   collapsed claims `collapse` folds to, the step's own output header
 //!   and circuit id `collapse` pins in the base case, the $k(y)$ evaluations
-//!   `hashes_1` recomputes, the `compute_v` bridge $k(y)$ evaluations
-//!   `collapse` checks, the sponge state `hashes_1` saves. These are
+//!   `hashes` recomputes, the `compute_v` bridge $k(y)$ evaluations
+//!   `collapse` checks, the sponge state `hashes` saves. These are
 //!   reserved stage wires, committed outside the circuit, and the circuit
 //!   that checks them is the one that binds them.
 //!
@@ -49,7 +49,7 @@
 //! straight from a stage (the first-layer folding challenges are the resumed sponge
 //! state) resolves to a stage wire and is demoted to an input by
 //! [`CircuitSpec::resolve`]: the circuit derives nothing there, and the
-//! binding lives with `hashes_1`, which checks that state.
+//! binding lives with `hashes`, which checks that state.
 //!
 //! The nested (scalar-field) endoscaling step circuits follow the same
 //! pattern — each checks one interstitial of the points stage against its
@@ -83,10 +83,7 @@ use ragu_core::{
     drivers::emulator::Emulator,
     maybe::{Always, Maybe, MaybeKind},
 };
-use ragu_primitives::{
-    EndoscalarChallenge, GadgetExt, Point, extract_endoscalar,
-    vec::{CollectFixed, Len},
-};
+use ragu_primitives::{EndoscalarChallenge, GadgetExt, Point, extract_endoscalar, vec::Len};
 use rand::CryptoRng;
 use udon::field::Field;
 
@@ -534,15 +531,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             Point::constant(&mut dr, builder.bridge_inner_error_commitment())?;
         bridge_inner_error_commitment.write(&mut dr, &mut transcript)?;
 
-        let saved_transcript_state = transcript
-            .clone()
-            .save_state(&mut dr)
-            .expect("save_state should succeed after absorbing")
-            .into_elements()
-            .into_iter()
-            .map(|e| *e.value().take())
-            .collect_fixed()?;
-
         let mu = transcript.challenge(&mut dr)?;
 
         let (
@@ -564,7 +552,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             &w,
             &y,
             &mu,
-            saved_transcript_state,
             &mut builder,
         )?;
         let bridge_outer_error_commitment =
@@ -813,10 +800,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         let chain = |stages: &[&[C::CircuitField]]| -> Vec<C::CircuitField> { stages.concat() };
         let preamble_outer_error = chain(&[&preamble_values, &outer_error_values]);
 
-        // hashes_1 squeezes w, y, z and checks the sponge state the
-        // outer_error stage carries over to hashes_2, and the children's
-        // unified k(y) evaluations at the y it derived.
-        let hashes_1 = native::circuits::hashes_1::Circuit::<
+        // Replay the transcript and check the child instance evaluations.
+        let hashes = native::circuits::hashes::Circuit::<
             C,
             R,
             HEADER_SIZE,
@@ -825,18 +810,18 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             self.params,
             total_circuit_counts::<C::Profile>(self.num_application_steps).1,
         );
-        let hashes_1_witness = || {
-            Ok(native::circuits::hashes_1::Witness {
+        let hashes_witness = || {
+            Ok(native::circuits::hashes::Witness {
                 unified: make_unified(&builder)?,
                 preamble_witness: &preamble_witness,
                 outer_error_witness: &native_outer_error_witness,
             })
         };
-        let hashes_1_spec = CircuitSpec {
-            name: "hashes_1".into(),
+        let hashes_spec = CircuitSpec {
+            name: "hashes".into(),
             outputs: covered_outputs(
-                &hashes_1,
-                hashes_1_witness()?,
+                &hashes,
+                hashes_witness()?,
                 coverage(&[
                     "bridge_preamble_commitment",
                     // Exposed, not computed: the parent binds it to the
@@ -844,18 +829,18 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                     "bridge_hash_commitment",
                     "bridge_s_prime_commitment",
                     "bridge_inner_error_commitment",
+                    "bridge_outer_error_commitment",
+                    "bridge_ab_commitment",
+                    "bridge_query_commitment",
+                    "bridge_f_commitment",
+                    "bridge_eval_commitment",
                 ]),
             )?
             .into_iter()
             .map(OutputRef::Instance)
             .chain(
                 stage_wire_indices::<_, R, OuterError<C, R, C::Profile, HEADER_SIZE>>(|stage| {
-                    let mut wires: Vec<_> = stage
-                        .sponge_state
-                        .into_elements()
-                        .iter()
-                        .map(|e| *e.wire())
-                        .collect();
+                    let mut wires = Vec::new();
                     for child in [&stage.left, &stage.right] {
                         wires.extend(wires_of(&child.unified)?);
                         wires.extend(wires_of(&child.unified_bridge)?);
@@ -867,51 +852,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             )
             .collect(),
         };
-        visitor.visit(
-            &hashes_1_spec,
-            &hashes_1,
-            &preamble_outer_error,
-            hashes_1_witness,
-        )?;
-
-        // hashes_2 resumes from that sponge state and squeezes the rest of
-        // the challenges; the first-layer challenges are the resumed state and resolve
-        // to stage wires, so `resolve` demotes them to inputs.
-        let hashes_2 = native::circuits::hashes_2::Circuit::<
-            C,
-            R,
-            HEADER_SIZE,
-            native::RevdotParameters<C::Profile>,
-        >::new(self.params);
-        let hashes_2_witness = || {
-            Ok(native::circuits::hashes_2::Witness {
-                unified: make_unified(&builder)?,
-                outer_error_witness: &native_outer_error_witness,
-            })
-        };
-        let hashes_2_spec = CircuitSpec {
-            name: "hashes_2".into(),
-            outputs: covered_outputs(
-                &hashes_2,
-                hashes_2_witness()?,
-                coverage(&[
-                    "bridge_outer_error_commitment",
-                    "bridge_ab_commitment",
-                    "bridge_query_commitment",
-                    "bridge_f_commitment",
-                    "bridge_eval_commitment",
-                ]),
-            )?
-            .into_iter()
-            .map(OutputRef::Instance)
-            .collect(),
-        };
-        visitor.visit(
-            &hashes_2_spec,
-            &hashes_2,
-            &preamble_outer_error,
-            hashes_2_witness,
-        )?;
+        visitor.visit(&hashes_spec, &hashes, &preamble_outer_error, hashes_witness)?;
 
         // collapse checks both fold layers and the children's compute_v
         // bridge k(y) values, computing the step's own application k(y)
@@ -923,7 +864,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             R,
             HEADER_SIZE,
             native::RevdotParameters<C::Profile>,
-        >::new();
+        >::new(self.params);
         let collapse_witness = || {
             Ok(native::circuits::collapse::Witness {
                 binding: &native_points.binding,
@@ -978,6 +919,15 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                     .chain(collapse_pinned)
                     .map(OutputRef::Stage),
                 )
+                .chain(
+                    stage_wire_indices::<
+                        _,
+                        R,
+                        native_points::BindingStage<C::NestedCurve, C::Profile>,
+                    >(|stage| wires_of(&stage))?
+                    .into_iter()
+                    .map(OutputRef::Stage),
+                )
                 .collect(),
         };
         visitor.visit(
@@ -1013,8 +963,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             compute_v_witness,
         )?;
 
-        // The nested challenge binding circuits: circuit k endoscales two
-        // generators by two challenges and checks the running sum against
+        // The nested challenge binding circuits: circuit k endoscales four
+        // generators by four challenges and checks the running sum against
         // the k-th partial the eval stage witnessed, which is its output; the
         // last one checks it against the instance's partial binding instead.
         type Eval<C, R, const HEADER_SIZE: usize> = native::stages::eval::Stage<C, R, HEADER_SIZE>;
@@ -1057,37 +1007,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 )?
             });
         }
-
-        // bind_beta completes each child's exported challenge binding with
-        // the child's pre_beta term and checks it against the challenge
-        // stage commitment the binding stage witnessed. The other points
-        // in that stage must match the child's transcript and persistent
-        // commitment exports too: every binding-stage wire is an output.
-        let bind_beta = native::circuits::bind_beta::Circuit::<C, R, HEADER_SIZE>::new(self.params);
-        let bind_beta_witness = || {
-            Ok(native::circuits::bind_beta::Witness {
-                unified: make_unified(&builder)?,
-                binding: &native_points.binding,
-                preamble_witness: &preamble_witness,
-            })
-        };
-        let bind_beta_spec = CircuitSpec {
-            name: "bind_beta".into(),
-            outputs: stage_wire_indices::<
-                _,
-                R,
-                native_points::BindingStage<C::NestedCurve, C::Profile>,
-            >(|stage| wires_of(&stage))?
-            .into_iter()
-            .map(OutputRef::Stage)
-            .collect(),
-        };
-        visitor.visit(
-            &bind_beta_spec,
-            &bind_beta,
-            &preamble_values,
-            bind_beta_witness,
-        )?;
 
         // The native endoscaling walk over the nested batch's commitments.
         // bind_endoscalar forces the walk stage's endoscalar bits from

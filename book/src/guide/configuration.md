@@ -198,15 +198,11 @@ ApplicationBuilder::<Pasta, R<14>, 9>::new()
 over-allocate.
 
 **Upper bound**: the header size is bounded by the gates a circuit may
-hold. Ragu's challenge binder circuits load the headers of both children
-and the step's own beside the online openings and the bridge-hash point,
-and a header too large for them fails `finalize` with
-`Error: exceeded the maximum number of gates`. At `R<14>`, the wallet rank,
-the largest header size for the Standard profile is 647 elements. Profiles
-with extensions can have a lower limit because their additional claims and
-commitments also consume gates: the extended profile of the test suite
-stops at 373. The test `test_header_capacity_at_finalize` pins both bounds. Check capacity with `finalize`
-for the selected profile and registered application.
+hold. The internal recursion circuits load the headers of both children
+and the step's own header. Wider headers use more gates, and `finalize`
+checks that the selected width and profile fit the circuit budget.
+The whole Fuse layout is checked at width 19 for the Standard and
+Aggregator profiles at `R<14>`.
 
 ### Changing Header Size
 

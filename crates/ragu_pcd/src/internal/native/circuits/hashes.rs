@@ -1,34 +1,9 @@
-//! First hash circuit for Fiat-Shamir derivations.
+//! Replay of the native Fiat–Shamir transcript.
 //!
-//! ## Operations
-//!
-//! ### Hashes
-//!
-//! This circuit performs the first portion of the Fiat-Shamir transcript,
-//! invoking $3$ Poseidon permutations:
-//! - Initialize the transcript with domain separation tag.
-//! - Absorb [`bridge_preamble_commitment`].
-//! - Squeeze [$w$] challenge.
-//! - Absorb [`bridge_s_prime_commitment`].
-//! - Squeeze [$y$] and [$z$] challenges.
-//! - Absorb [`bridge_inner_error_commitment`].
-//! - Call [`Transcript::save_state`] to capture the transcript state for
-//!   resumption in [`hashes_2`][super::hashes_2]. This applies a
-//!   permutation (the third) since we're at the absorb-to-squeeze boundary.
-//! - Verify the saved state matches the witnessed value from
-//!   [`outer_error`][super::super::stages::outer_error].
-//!
-//! The squeezed $w, y, z$ challenges are set in the unified instance by this
-//! circuit. **The rest of the transcript computations are performed in the
-//! [`hashes_2`][super::hashes_2] circuit.** The sponge state is witnessed in
-//! the [`outer_error`][super::super::stages::outer_error] stage and verified here to
-//! enable resumption in `hashes_2`.
-//!
-//! This circuit also enforces the children's unified $k(y)$ values against
-//! the [`outer_error`][super::super::stages::outer_error] stage, using the
-//! $y$ it just derived. The step's own application $k(y)$ is computed in
-//! [`collapse`][super::collapse]; splitting the work keeps
-//! both circuits within their gate budgets as the unified instance grows.
+//! The circuit derives the challenges from $w$ through $\text{pre\_beta}$
+//! in transcript order. After deriving $y$, it checks both children's unified
+//! $k(y)$ values against the `outer_error` stage. After absorbing the
+//! inner-error commitment it squeezes $\mu$ from the same transcript.
 //!
 //! ### Valid circuit ID
 //!
@@ -62,21 +37,8 @@
 //! instance only, to avoid the overhead of witnessing the header in circuits
 //! that do not use the preamble stage.
 //!
-//! The output is wrapped in a [`WithSuffix`] with a zero element appended. This
-//! ensures the instance serialization matches the $k(y)$ computation for
-//! `unified_ky`, which is defined as $k(y)$ over `(unified, 0)`. The trailing
-//! zero aligns the internal circuit's instance with the expected format for
-//! $k(y)$ verification.
-//!
-//! [`bridge_preamble_commitment`]: unified::Output::bridge_preamble_commitment
-//! [`bridge_hash_commitment`]: unified::Output::bridge_hash_commitment
-//! [`bridge_s_prime_commitment`]: unified::Output::bridge_s_prime_commitment
-//! [`bridge_inner_error_commitment`]: unified::Output::bridge_inner_error_commitment
-//! [$w$]: unified::Output::w
-//! [$y$]: unified::Output::y
-//! [$z$]: unified::Output::z
-//! [`WithSuffix`]: ragu_primitives::suffix::WithSuffix
-//! [`Transcript::save_state`]: crate::internal::transcript::Transcript::save_state
+//! [`WithSuffix`] appends the zero suffix that `unified_bridge_ky` uses
+//! when evaluating the full output at $y$.
 
 use core::marker::PhantomData;
 
@@ -109,7 +71,7 @@ use crate::{
     profile::ProfiledCycle,
 };
 
-/// Public output of the first hash circuit.
+/// Public output of the transcript circuit.
 ///
 /// This circuit uniquely includes the step's own output header and circuit
 /// ID alongside the unified instance. They are needed as instance data so
@@ -147,7 +109,7 @@ pub struct Output<
     pub step_binding: FixedVec<Element<'dr, D>, online::StepBindingLen<C::Profile>>,
 }
 
-/// First hash circuit for Fiat-Shamir challenge derivation.
+/// Native circuit for Fiat–Shamir challenge derivation.
 ///
 /// The [module-level documentation] describes the operations performed by this
 /// circuit.
@@ -181,10 +143,10 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::P
     }
 }
 
-/// Witness data for the first hash circuit.
+/// Witness data for the transcript circuit.
 ///
 /// Combines the unified instance with stage witnesses needed to perform the
-/// Fiat-Shamir derivations and transcript-state verification.
+/// Fiat–Shamir derivations and the child instance checks.
 pub struct Witness<'a, C: Cycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters> {
     /// The unified instance containing expected challenge values and
     /// accumulated coverage from prior circuits.
@@ -201,8 +163,7 @@ pub struct Witness<'a, C: Cycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::
     /// Witness for the [`outer_error`](super::super::stages::outer_error) stage
     /// (unenforced).
     ///
-    /// Provides the saved sponge state used to verify resumption into
-    /// [`hashes_2`](super::hashes_2).
+    /// Provides the children's unified $k(y)$ values.
     pub outer_error_witness: &'a native_outer_error::Witness<C, FP>,
 }
 
@@ -273,7 +234,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
 
         // Expose the bridge-hash commitment without absorbing it into the
         // transcript. The parent binds it to the bridge-hash stage it folds
-        // (see `bind_beta`), or the terminal verifier binds it at the root.
+        // (see native `collapse`), or the terminal verifier binds it at the root.
         unified_output
             .bridge_hash_commitment
             .receive(dr, allocator)?;
@@ -300,20 +261,57 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
             unified_bridge_ky.enforce_equal(dr, &staged.unified_bridge)?;
         }
 
-        // Absorb bridge_inner_error_commitment and verify saved transcript state
-        {
-            let bridge_inner_error_commitment = unified_output
-                .bridge_inner_error_commitment
-                .receive(dr, allocator)?;
-            bridge_inner_error_commitment.write(dr, &mut transcript)?;
+        let bridge_inner_error_commitment = unified_output
+            .bridge_inner_error_commitment
+            .receive(dr, allocator)?;
+        bridge_inner_error_commitment.write(dr, &mut transcript)?;
+        let mu = transcript.challenge(dr)?;
+        unified_output.mu.provide(mu);
 
-            // save_state() applies a permutation (since there's pending absorbed data)
-            // and returns the raw state, ready for squeeze-mode resumption in hashes_2.
-            transcript
-                .save_state(dr)
-                .expect("save_state should succeed after absorbing")
-                .enforce_equal(dr, &outer_error.sponge_state)?;
-        }
+        // Derive the second-layer challenge after the outer-error commitment.
+        let bridge_outer_error_commitment = unified_output
+            .bridge_outer_error_commitment
+            .receive(dr, allocator)?;
+        bridge_outer_error_commitment.write(dr, &mut transcript)?;
+        let mu_prime = transcript.challenge(dr)?;
+        unified_output.mu_prime.provide(mu_prime);
+
+        // Derive x by absorbing bridge_ab_commitment and squeezing
+        let x = {
+            let bridge_ab_commitment =
+                unified_output.bridge_ab_commitment.receive(dr, allocator)?;
+            bridge_ab_commitment.write(dr, &mut transcript)?;
+            transcript.challenge(dr)?
+        };
+        unified_output.x.provide(x);
+
+        // Derive alpha by absorbing bridge_query_commitment and squeezing
+        let alpha = {
+            let bridge_query_commitment = unified_output
+                .bridge_query_commitment
+                .receive(dr, allocator)?;
+            bridge_query_commitment.write(dr, &mut transcript)?;
+            transcript.challenge(dr)?
+        };
+        unified_output.alpha.provide(alpha.clone());
+
+        // Derive u by absorbing bridge_f_commitment and squeezing
+        let u = {
+            let bridge_f_commitment = unified_output.bridge_f_commitment.receive(dr, allocator)?;
+            bridge_f_commitment.write(dr, &mut transcript)?;
+            transcript.challenge(dr)?
+        };
+        unified_output.u.provide(u);
+
+        // Derive pre_beta by absorbing bridge_eval_commitment and squeezing
+        let pre_beta = {
+            let bridge_eval_commitment = unified_output
+                .bridge_eval_commitment
+                .receive(dr, allocator)?;
+            bridge_eval_commitment.write(dr, &mut transcript)?;
+            transcript.challenge(dr)?
+        };
+        unified_output.pre_beta.provide(pre_beta);
 
         // The step's own output header and circuit ID from the preamble +
         // unified instance. The parent's `unified_bridge_ky` for this proof

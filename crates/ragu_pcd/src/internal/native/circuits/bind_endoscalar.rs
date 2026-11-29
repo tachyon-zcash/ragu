@@ -11,13 +11,13 @@
 //! point the walk consumes lies on the curve. It covers the
 //! [`nested_p_commitment`] slot, enforcing it equal to the walk's last
 //! interstitial: a parent walks the cached $P_n$ and holds that copy against
-//! this slot in its `bind_beta`, which is what makes the nested batch's
+//! this slot in its native `collapse`, which is what makes the nested batch's
 //! commitment the walk's result rather than the prover's choice. `pre_beta`
-//! itself is `hashes_2`'s.
+//! itself is `hashes`'s.
 //!
 //! The same export binds the walked $A_n$, $B_n$ and `registry_xy` to the
 //! polynomials retained by the decider and copied by the next parent. The
-//! parent's `bind_beta` compares its walked copies against these slots.
+//! parent's native `collapse` compares its walked copies against these slots.
 //!
 //! In a profile with a nested online batch
 //! ([`NESTED_ONLINE`](crate::profile::Profile::NESTED_ONLINE)), the

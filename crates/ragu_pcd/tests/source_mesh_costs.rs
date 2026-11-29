@@ -43,22 +43,13 @@ fn census<P: Profile, Rk: Rank>(label: &str) -> Result<()> {
     let (_, domain) = native::total_circuit_counts::<P>(1);
     let mut fixed = alloc::vec![
         (
-            "hashes_1",
-            synthesis_counts(&native::circuits::hashes_1::Circuit::<
+            "hashes",
+            synthesis_counts(&native::circuits::hashes::Circuit::<
                 C<P>,
                 Rk,
                 2,
                 native::RevdotParameters<P>,
             >::new(params, domain))?
-        ),
-        (
-            "hashes_2",
-            synthesis_counts(&native::circuits::hashes_2::Circuit::<
-                C<P>,
-                Rk,
-                2,
-                native::RevdotParameters<P>,
-            >::new(params))?
         ),
         (
             "collapse",
@@ -67,15 +58,9 @@ fn census<P: Profile, Rk: Rank>(label: &str) -> Result<()> {
                 Rk,
                 2,
                 native::RevdotParameters<P>,
-            >::new())?
+            >::new(params))?
         ),
         ("compute_v", core_p),
-        (
-            "bind_beta",
-            synthesis_counts(&native::circuits::bind_beta::Circuit::<C<P>, Rk, 2>::new(
-                params
-            ))?
-        ),
         (
             "bind_endoscalar",
             synthesis_counts(&native::circuits::bind_endoscalar::Circuit::<C<P>, Rk>::new())?

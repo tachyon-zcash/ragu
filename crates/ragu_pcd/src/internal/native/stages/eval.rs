@@ -47,7 +47,11 @@ use udon::field::Field;
 use crate::{
     Proof,
     internal::{
-        native::{RxComponent, RxIndex, RxValues, circuits::bind_challenges::NUM_BINDERS, online},
+        native::{
+            RxComponent, RxIndex, RxValues,
+            circuits::bind_challenges::{CHALLENGES_PER_BINDER, NUM_BINDERS, NUM_BOUND},
+            online,
+        },
         nested,
     },
     profile::{
@@ -61,8 +65,8 @@ use crate::{
 pub type PartialsLen = ConstLen<{ NUM_BINDERS - 1 }>;
 
 /// The running sums of the nested challenge binding: partial $k$ is the sum
-/// of the first $2(k+1)$ terms of the nested challenge stage's commitment,
-/// $\sum_{i < 2(k+1)} \mathrm{lift}(\mathrm{ch}_i) \cdot G_{\mathrm{idx}(i)}$.
+/// of the first $4(k+1)$ terms of the nested challenge stage's commitment,
+/// $\sum_{i < 4(k+1)} \mathrm{lift}(\mathrm{ch}_i) \cdot G_{\mathrm{idx}(i)}$.
 /// The binding is the sum of all challenge terms and the base-case sign's: the
 /// stage's commitment without its $\beta$ term, which the last binding
 /// circuit pins to the unified instance.
@@ -85,7 +89,7 @@ impl<P: udon::curve::EndomorphismAffine> BindingPartials<P> {
     {
         use ragu_core::FixedGenerators;
 
-        assert_eq!(challenges.lifts.len(), 2 * NUM_BINDERS);
+        assert_eq!(challenges.lifts.len(), NUM_BOUND);
         let generators = C::nested_generators(params);
         // The stage's values the binders cover: the lifts, then the
         // base-case sign.
@@ -99,7 +103,7 @@ impl<P: udon::curve::EndomorphismAffine> BindingPartials<P> {
             let n = if k + 1 == NUM_BINDERS {
                 scalars.len()
             } else {
-                2 * (k + 1)
+                CHALLENGES_PER_BINDER * (k + 1)
             };
             (scalars[..n].iter(), bases[..n].iter())
         }));
@@ -113,8 +117,7 @@ impl<P: udon::curve::EndomorphismAffine> BindingPartials<P> {
     }
 }
 
-/// The nested-curve generator index the challenge stage commits its `i`-th
-/// lift with (see [`StageExt::generator_index_for_a`]).
+/// The nested-curve generator index for the challenge stage's `i`-th value (see [`StageExt::generator_index_for_a`]).
 pub fn generator_index<C: ProfiledCycle, R: Rank>(i: usize) -> usize {
     <nested::stages::challenges::Stage<C::HostCurve, R, C::Profile> as StageExt<
         C::ScalarField,

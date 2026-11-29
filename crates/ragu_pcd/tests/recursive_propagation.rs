@@ -1488,7 +1488,9 @@ mod commitments {
             // it contains every term except beta's. Rejection must still hold
             // after both commitment representations have been repaired.
             if coefficient
-                != crate::internal::native::circuits::bind_beta::generator_index::<C, R>()
+                != crate::internal::native::stages::eval::generator_index::<C, R>(
+                    crate::internal::nested::stages::challenges::BETA_INDEX,
+                )
             {
                 changed.nested_challenges_partial =
                     (changed.nested_challenges_partial.to_projective()
@@ -1514,10 +1516,7 @@ mod commitments {
         use udon::curve::Projective;
 
         use crate::internal::native::{
-            circuits::{
-                bind_beta,
-                bind_challenges::{NUM_BINDERS, NUM_BOUND},
-            },
+            circuits::bind_challenges::{CHALLENGES_PER_BINDER, NUM_BINDERS, NUM_BOUND},
             stages::eval::{BindingPartials, generator_index},
         };
 
@@ -1557,7 +1556,9 @@ mod commitments {
         }
         binding +=
             generators.g()[generator_index::<C, R>(nested::stages::challenges::SIGN_INDEX)] * sign;
-        let beta_term = generators.g()[bind_beta::generator_index::<C, R>()] * beta_lift[0];
+        let beta_term = generators.g()
+            [generator_index::<C, R>(nested::stages::challenges::BETA_INDEX)]
+            * beta_lift[0];
         assert_eq!(
             parent.nested_challenges_commitment(),
             (binding + beta_term).to_affine(),
@@ -1577,8 +1578,8 @@ mod commitments {
             for (i, lift) in challenge_lifts
                 .iter()
                 .enumerate()
-                .take(2 * (k + 1))
-                .skip(2 * k)
+                .take(CHALLENGES_PER_BINDER * (k + 1))
+                .skip(CHALLENGES_PER_BINDER * k)
             {
                 acc += generators.g()[generator_index::<C, R>(i)] * *lift;
             }

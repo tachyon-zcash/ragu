@@ -971,7 +971,7 @@ mod challenge_stage {
     //!
     //! No nested circuit constrains a step's challenge stage, which carries
     //! the base-case sign beside the lifts. The step's parent binds it twice:
-    //! `bind_beta` holds the commitment the parent walks against the point
+    //! native `collapse` holds the commitment the parent walks against the point
     //! the step's native binders exported, and the nested batch opens the
     //! stage polynomial against that walked commitment.
     //!
@@ -979,7 +979,7 @@ mod challenge_stage {
     //! with a $d$-wire that no nested circuit reads, and that the gate leaves
     //! free while its $c$-wire is zero. A child with an edited pad keeps every
     //! nested claim true, which the property asserts, and its native side is
-    //! untouched, so only the binding can reject it: `bind_beta` once the
+    //! untouched, so only the binding can reject it: native `collapse` once the
     //! commitment is recomputed, the batch opening while it is left stale.
     //! At the root, which has no parent, the recomputed edit is left to the
     //! decider's challenge-stage equality alone.

@@ -68,9 +68,8 @@ use crate::{
     },
 };
 
-// TODO(#1039): these pins hold for every header size from 1 through 195, so
-// each is the most any size takes. Once the header size Tachyon uses is
-// fixed, pin them for that size.
+// TODO(#1039): once Tachyon fixes its header width, use the census to pin
+// the decompression page counts and carry capacities for that width.
 /// What the aggregator profile pins for the decompression's native side:
 /// the pages its whole circuit is cut into, and the values its carry stage
 /// holds. They hold for every header size from 1 through 195: the circuit
@@ -85,11 +84,8 @@ use crate::{
 /// not a page reads it: the stage is sized to what the pages carry, with
 /// a margin the census prints, and not above it.
 ///
-/// Both numbers are set by hand from that census, as the fuse's are
-/// ([`Profile::PAGE_COUNTS`]), and the prover and the verifier each build
-/// the side's pages from them. At these numbers the native circuit does
-/// not cut into 67 pages at header size 189, and the nested one into 42
-/// at any size.
+/// The prover and verifier each build the side's pages from these pins.
+/// The census reports the minimum page counts with the current proof shape.
 pub(crate) const NATIVE_PAGES: PageCount = PageCount::new(68).carrying(608);
 
 /// What the profile pins for the decompression's nested side, likewise.
@@ -107,15 +103,16 @@ pub(crate) const NESTED_PAGES: PageCount = PageCount::new(43).carrying(192);
 /// circuit takes, two more claims its collapse circuits fold and a longer
 /// walk whose every step loads the longer points stage. With the
 /// extension's polynomials every circuit of the fuse still fits a
-/// polynomial of that rank whole, each walk step with the Standard
-/// profile's eight endoscalings
+/// polynomial of that rank whole at narrow header widths, each walk step
+/// with the Standard profile's eight endoscalings
 /// ([`ENDOSCALINGS_PER_STEP`](Self::ENDOSCALINGS_PER_STEP)), so the profile
 /// pages none of them ([`PAGE_COUNTS`](Profile::PAGE_COUNTS)). The hooks
 /// refuse any other rank.
 ///
-/// Applications can choose a header size from 1 through 195 field
-/// elements. Decompression uses the same width on both sides, so
-/// the wallet application must also fit at [`WalletRank`].
+/// Decompression takes header sizes from 1 through 195 field elements.
+/// The whole Fuse layout targets headers of up to 19 elements.
+/// Finalization checks the gate budget for the selected width, which
+/// must match on both sides of decompression.
 /// The profile declares its page counts at compile time, and a side's
 /// circuit that does not cut into them is refused when its pages are
 /// registered.
@@ -316,12 +313,7 @@ impl<const HEADER_SIZE: usize> Profile for Aggregator<HEADER_SIZE> {
     const NESTED_ENDOSCALINGS_PER_STEP: usize = Self::ENDOSCALINGS_PER_STEP;
 
     // Every circuit of the fuse fits a polynomial of the aggregator rank
-    // whole, with the extension's polynomials, at every header size the
-    // census checks, so none is paged. A count is the fewest pages the
-    // census finds its circuit cut into at the header sizes it samples
-    // (`fewest_aggregator` in `tests/paging.rs`): a count above that leaves
-    // pages with no gates of their own, each still a polynomial of every
-    // proof.
+    // whole at the narrow header sizes checked by the Fuse census.
     const PAGE_COUNTS: PageCounts = PageCounts::WHOLE;
 
     type Context<'params, Base, R, B>

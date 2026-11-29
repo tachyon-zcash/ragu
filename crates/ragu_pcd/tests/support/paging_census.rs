@@ -96,7 +96,11 @@ pub fn header_pages_fit<const H: usize>(most: &mut Most) -> Result<()> {
 pub fn every_page_fits<const H: usize>(most: &mut Most) -> Result<()> {
     type C<const H: usize> = Profiled<Pasta, Aggregator<H>>;
 
-    header_pages_fit::<H>(most)?;
+    // The consolidated Fuse targets narrow headers. Check the extension's
+    // page layouts across the full decompression width range.
+    if H <= 19 {
+        header_pages_fit::<H>(most)?;
+    }
     // The pages the profile pins for the decompression's whole circuits
     // hold at this header size too, not only at the sizes the unit tests
     // sample: each side cuts into them, and the pages are the circuit's.

@@ -137,18 +137,14 @@ pub enum RxComponent {
 /// Mirrors `internal::native::RxIndex`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeRx {
-    /// The `hashes_1` circuit's rx polynomial.
-    Hashes1,
-    /// The `hashes_2` circuit's rx polynomial.
-    Hashes2,
+    /// The `hashes` circuit's rx polynomial.
+    Hashes,
     /// The `collapse` circuit's rx polynomial.
     Collapse,
     /// The `compute_v` circuit's rx polynomial.
     ComputeV,
     /// A `bind_challenges` circuit's rx polynomial.
     BindChallenges(u32),
-    /// The `bind_beta` circuit's rx polynomial.
-    BindBeta,
     /// The `bind_endoscalar` circuit's rx polynomial.
     BindEndoscalar,
     /// A native endoscaling step's rx polynomial.
@@ -210,7 +206,7 @@ impl NativeRx {
 
     const fn derive_all() -> [Self; Self::NUM] {
         let src = crate::internal::native::RxIndex::ALL;
-        let mut out = [Self::Hashes1; Self::NUM];
+        let mut out = [Self::Hashes; Self::NUM];
         let mut i = 0;
         while i < Self::NUM {
             out[i] = Self::from_internal(src[i]);
@@ -224,12 +220,10 @@ impl NativeRx {
         match v {
             I::ExtensionCircuit(k) => Self::ExtensionCircuit(k),
             I::ExtensionStage(k) => Self::ExtensionStage(k),
-            I::Hashes1 => Self::Hashes1,
-            I::Hashes2 => Self::Hashes2,
+            I::Hashes => Self::Hashes,
             I::Collapse => Self::Collapse,
             I::ComputeV => Self::ComputeV,
             I::BindChallenges(k) => Self::BindChallenges(k),
-            I::BindBeta => Self::BindBeta,
             I::BindEndoscalar => Self::BindEndoscalar,
             I::EndoscalingStep(step) => Self::EndoscalingStep(step),
             I::Preamble => Self::Preamble,

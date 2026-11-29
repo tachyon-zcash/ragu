@@ -1981,7 +1981,7 @@ mod aggregator {
             "another batch commitment fails"
         );
         // The left opening's point exposes the staged digest. The
-        // `hashes_1` and statement claims bind it to the step.
+        // `hashes` and statement claims bind it to the step.
         assert_eq!(proof.step_binding.len(), 1);
         for i in 0..proof.step_binding.len() {
             let mut other = proof.clone();

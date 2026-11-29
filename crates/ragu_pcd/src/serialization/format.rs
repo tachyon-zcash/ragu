@@ -75,8 +75,8 @@ impl PayloadKind {
         }
     }
 }
-const PROOF_SCHEMA_VERSION: u16 = 4;
-const COMPRESSED_SCHEMA_VERSION: u16 = 4;
+const PROOF_SCHEMA_VERSION: u16 = 5;
+const COMPRESSED_SCHEMA_VERSION: u16 = 5;
 // Matches the verification semantics identified by RAGU_TAG and IPA_TAG.
 // Held at 1 until the first release: nothing is deployed, so a change to
 // the semantics before then, such as the lifted challenges and the run
@@ -341,30 +341,24 @@ mod tests {
         );
     }
 
-    // Schema v4 is the standard profile's shape under `ragu-pcd-v1`, with
-    // the online polynomials (see `internal::native::online`) in the batch,
-    // each step folding its own application claim, each step's randomizers
-    // (see `fuse::randomizer`) in its fold and its batch, and the wallet
-    // rank's walks of eight endoscalings a step. A change to either moves
-    // the layout or the verifier semantics. Nothing serialized is published
-    // yet, so until a first release such a change re-pins this shape under
-    // the same schema: older bytes then fail to decode on their length or
-    // rank, not on their version. After a release it needs a new schema or
-    // protocol version, not a silent re-pin.
+    // Schema v5 pins the standard profile's shape after the native Fuse
+    // consolidation at the wallet rank.
     #[test]
-    fn schema_v4_pins_protocol_and_shape() {
+    fn schema_v5_pins_protocol_and_shape() {
+        assert_eq!(PROOF_SCHEMA_VERSION, 5);
+        assert_eq!(COMPRESSED_SCHEMA_VERSION, 5);
         assert_eq!(crate::RAGU_TAG, b"ragu-pcd-v1");
         assert_eq!(crate::ipa::IPA_TAG, b"ragu-ipa-v1");
         assert_eq!(ragu_primitives::ENDOSCALAR_BITS, 143);
         assert_eq!(
             Shape::of::<Standard>(),
             Shape {
-                native_rx: 30,
-                nested_points: 86,
-                nested_steps: 11,
-                nested_rx: 25,
+                native_rx: 26,
+                nested_points: 78,
+                nested_steps: 10,
+                nested_rx: 24,
                 nested_online: 0,
-                native_points: 68,
+                native_points: 66,
                 native_steps: 9,
                 source_polynomials: 0,
             }
@@ -393,11 +387,11 @@ mod tests {
             Proof::<Pasta, WalletRank>::encoded_len(),
             28 + payload::<WalletRank>()
         );
-        // 66 instance points; 17 instance scalars; per side 6+2R points,
+        // 61 instance points; 17 instance scalars; per side 6+2R points,
         // 21 scalars; plus the circuit index and common envelope.
         assert_eq!(
             CompressedProof::<Pasta>::encoded_len::<WalletRank>(),
-            28 + 4 + (66 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
+            28 + 4 + (61 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
         );
     }
 
@@ -427,6 +421,16 @@ mod tests {
                     })
                 ));
             }
+            bytes[8..10].copy_from_slice(&ENVELOPE_VERSION.to_le_bytes());
+            bytes[12..14].copy_from_slice(&4u16.to_le_bytes());
+            assert!(matches!(
+                open(&bytes, kind, Some(TestRank::RANK)),
+                Err(Error::Invalid {
+                    offset: 12,
+                    reason: "unsupported proof schema version",
+                    ..
+                })
+            ));
         }
     }
 

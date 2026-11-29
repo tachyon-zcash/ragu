@@ -36,7 +36,7 @@ to accept. It trusts nothing in the proof that it can recompute:
 - It compares the commitments to $A_q$, $B_q$ and the nested restriction that
   the root's native stages hold for the walk with the commitments of the nested
   polynomials it read. In recursion this comparison is split between the fuse's
-  own `bind_endoscalar` circuit and the parent's `bind_beta` circuit.
+  own `bind_endoscalar` circuit and the parent's native `collapse` circuit.
 - It recomputes the parts of the root's stages that are functions of other proof
   data, such as the challenge stage that a parent would have bound.
 

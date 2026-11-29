@@ -43,7 +43,7 @@
 //! export and the zero suffix ([`Output`]), which the parent's preamble
 //! recomputes as
 //! [`compute_v_bridge_ky`](native_preamble::ProofInputs::compute_v_bridge_ky),
-//! the way `hashes_1` exports the step's output header. A profile without
+//! the way `hashes` exports the step's output header. A profile without
 //! online batches exports nothing here, and the instance is the unified
 //! one.
 //!

@@ -91,10 +91,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         w: &Element<'dr, D>,
         y: &Element<'dr, D>,
         mu: &Element<'dr, D>,
-        sponge_state_elements: FixedVec<
-            C::CircuitField,
-            ragu_primitives::poseidon::PoseidonStateLen<C::CircuitField, C::CircuitPoseidon>,
-        >,
         builder: &mut ProofBuilder<'_, C, R, B>,
     ) -> Result<(
         native::stages::outer_error::Witness<C, native::RevdotParameters<C::Profile>>,
@@ -304,7 +300,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 error_terms,
                 collapsed,
                 ky,
-                sponge_state_elements,
             };
         self.compute_native_outer_error(rng, &native_outer_error_witness, builder)?;
 

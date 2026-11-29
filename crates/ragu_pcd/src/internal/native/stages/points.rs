@@ -39,7 +39,7 @@
 //!
 //! [`BindingStage`] is the root of the whole native stage tree, so the
 //! circuits on the preamble chain reserve it too: that is what lets
-//! [`bind_beta`](super::super::circuits::bind_beta) hold the points it
+//! [`collapse`](super::super::circuits::collapse) hold the points it
 //! walks against what the children exported through their unified
 //! instances: their bridge commitments, completed challenge bindings and
 //! persistent polynomial commitments; and what lets

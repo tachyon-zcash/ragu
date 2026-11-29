@@ -188,12 +188,10 @@ fn native_own(circuit: paging::Circuit) -> native::RxIndex {
     use native::RxIndex as Rx;
     use paging::Circuit;
     match circuit {
-        Circuit::Hashes1 => Rx::Hashes1,
-        Circuit::Hashes2 => Rx::Hashes2,
+        Circuit::Hashes => Rx::Hashes,
         Circuit::Collapse => Rx::Collapse,
         Circuit::ComputeV => Rx::ComputeV,
         Circuit::BindChallenges(k) => Rx::BindChallenges(k),
-        Circuit::BindBeta => Rx::BindBeta,
         Circuit::BindEndoscalar => Rx::BindEndoscalar,
         Circuit::EndoscalingStep(step) => Rx::EndoscalingStep(step),
         Circuit::NestedCollapse | Circuit::NestedComputeV | Circuit::NestedEndoscalingStep(_) => {
@@ -278,12 +276,10 @@ fn native_claims<P: Profile>() -> ByCircuit<native::RxIndex> {
     let mut by_circuit = Vec::new();
     for (id, stages) in recorded.circuits() {
         let filed = match id {
-            Id::Hashes1Circuit => (Circuit::Hashes1, Rx::Hashes1),
-            Id::Hashes2Circuit => (Circuit::Hashes2, Rx::Hashes2),
+            Id::HashesCircuit => (Circuit::Hashes, Rx::Hashes),
             Id::CollapseCircuit => (Circuit::Collapse, Rx::Collapse),
             Id::ComputeVCircuit => (Circuit::ComputeV, Rx::ComputeV),
             Id::BindChallengesCircuit(k) => (Circuit::BindChallenges(k), Rx::BindChallenges(k)),
-            Id::BindBetaCircuit => (Circuit::BindBeta, Rx::BindBeta),
             Id::BindEndoscalarCircuit => (Circuit::BindEndoscalar, Rx::BindEndoscalar),
             Id::EndoscalingStep(step) => {
                 (Circuit::EndoscalingStep(step), Rx::EndoscalingStep(step))
@@ -352,12 +348,10 @@ fn native_before_paging(circuit: paging::Circuit) -> Vec<native::RxIndex> {
     use native::RxIndex::*;
     use paging::Circuit;
     match circuit {
-        Circuit::Hashes1 => vec![Preamble, OuterError],
-        Circuit::Hashes2 => vec![OuterError],
-        Circuit::Collapse => vec![Preamble, InnerError, OuterError],
+        Circuit::Hashes => vec![Preamble, OuterError],
+        Circuit::Collapse => vec![PointsBinding, Preamble, InnerError, OuterError],
         Circuit::ComputeV => vec![Preamble, Query, Eval],
         Circuit::BindChallenges(_) => vec![Preamble, Query, Eval],
-        Circuit::BindBeta => vec![PointsBinding, Preamble],
         Circuit::BindEndoscalar | Circuit::EndoscalingStep(_) => vec![
             PointsBinding,
             PointsPreamble,
@@ -562,18 +556,13 @@ fn check_reservations<C: ProfiledCycle, const HEADER_SIZE: usize>(params: &C::Pa
     let of = |which| typed(&claims, which, stage);
 
     check_reserved(
-        Circuit::Hashes1,
-        circuits::hashes_1::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params, log2_circuits),
-        &of(Circuit::Hashes1),
-    );
-    check_reserved(
-        Circuit::Hashes2,
-        circuits::hashes_2::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params),
-        &of(Circuit::Hashes2),
+        Circuit::Hashes,
+        circuits::hashes::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params, log2_circuits),
+        &of(Circuit::Hashes),
     );
     check_reserved(
         Circuit::Collapse,
-        circuits::collapse::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(),
+        circuits::collapse::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params),
         &of(Circuit::Collapse),
     );
     check_reserved(
@@ -589,11 +578,6 @@ fn check_reservations<C: ProfiledCycle, const HEADER_SIZE: usize>(params: &C::Pa
             check_reserved(which, circuit, &claims)
         });
     }
-    check_reserved(
-        Circuit::BindBeta,
-        circuits::bind_beta::Circuit::<C, R, HEADER_SIZE>::new(params),
-        &of(Circuit::BindBeta),
-    );
     check_reserved(
         Circuit::BindEndoscalar,
         circuits::bind_endoscalar::Circuit::<C, R>::new(),
@@ -892,10 +876,10 @@ fn every_circuit_claim_is_held_to_its_target() {
         let native_placements = paging::placements::<P>(false);
         let targets: Vec<Target> = native::claims::ky_prefix::<P, _>(&Targets).collect();
         check_aligned("native", &native_recorded::<P>(), &targets, |id| match id {
-            Native::Hashes1Circuit => Some(Target::UnifiedBridge),
-            Native::Hashes2Circuit | Native::CollapseCircuit => Some(Target::Unified),
+            Native::HashesCircuit => Some(Target::UnifiedBridge),
+            Native::CollapseCircuit => Some(Target::Unified),
             Native::ComputeVCircuit => Some(Target::ComputeVBridge),
-            Native::BindChallengesCircuit(_) | Native::BindBetaCircuit => Some(Target::Unified),
+            Native::BindChallengesCircuit(_) => Some(Target::Unified),
             Native::BindEndoscalarCircuit => Some(Target::BindEndoscalar),
             Native::EndoscalingStep(_) => Some(Target::One),
             Native::ExtensionCircuit(k) => native_placements

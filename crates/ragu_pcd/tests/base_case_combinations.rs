@@ -509,6 +509,7 @@ fn check_proof_guards(
     nested_delta: Fq,
 ) -> Result<()> {
     let mut native_trace = proof.native_collapse_rx.clone();
+    native_trace.add_assign(&proof.native_points_binding_rx);
     native_trace.add_assign(&proof.native_preamble_rx);
     native_trace.add_assign(&proof.native_outer_error_rx);
     native_trace.add_assign(&proof.native_inner_error_rx);
@@ -519,7 +520,7 @@ fn check_proof_guards(
                 R,
                 HEADER_SIZE,
                 native::RevdotParameters<crate::profile::Standard>,
-            >::new(),
+            >::new(crate::pasta::baked()),
             &native_trace,
             native_c_position(),
             proof.native_c(),
@@ -843,7 +844,7 @@ fn check_noncanonical_unit_children<const CHECK_GRANDPARENTS: bool>() {
         ("raw dummy retyped as unit", app.dummy_proof()),
         ("valid bootstrap unit", honest.into_parts().0),
     ] {
-        for (nested, mutation) in [(true, "nested p"), (false, "hashes_1 trace")] {
+        for (nested, mutation) in [(true, "nested p"), (false, "hashes trace")] {
             let mut proof = original.clone();
             // Repair the changed polynomial's commitment so rejection must
             // enforce the child's claim beyond checking its cached commitment.
@@ -857,10 +858,10 @@ fn check_noncanonical_unit_children<const CHECK_GRANDPARENTS: bool>() {
                 );
             } else {
                 proof
-                    .native_hashes_1_rx
+                    .native_hashes_rx
                     .add_assign(&sparse::Polynomial::from_coeffs(vec![Fp::ONE]));
-                proof.native_hashes_1_commitment.0 = ReferenceBackend::sparse_commit_to_affine(
-                    &proof.native_hashes_1_rx,
+                proof.native_hashes_commitment.0 = ReferenceBackend::sparse_commit_to_affine(
+                    &proof.native_hashes_rx,
                     C::host_generators(app.params),
                 );
             }
@@ -1320,7 +1321,7 @@ fn unsatisfied_root_application_trace_is_rejected() {
 
 /// A proof carries no header: the decider encodes the output header from
 /// the data the `Pcd` carries and holds it to the one the proof's
-/// `hashes_1` exported.
+/// `hashes` exported.
 #[test]
 fn data_other_than_the_exported_header_is_rejected() {
     support::with_app(|app| {
@@ -1344,7 +1345,7 @@ fn data_other_than_the_exported_header_is_rejected() {
 
 /// A proof of the bootstrap step with a non-unit output header passes
 /// `with_bootstrap`'s shape check, but no seed built on it verifies. A seed
-/// reads the installed proof as a unit input, and the proof's `hashes_1`
+/// reads the installed proof as a unit input, and the proof's `hashes`
 /// exported another header, so the seed's fold rejects it whether or not
 /// the proof itself verifies. The base-case pin is what rejects the proof
 /// itself, which `forged_base_case_must_be_a_bootstrap_proof` checks.
@@ -1623,11 +1624,12 @@ fn preamble_bridge_hash_must_match_unified_bridge_hash() -> Result<()> {
             R,
             HEADER_SIZE,
             native::RevdotParameters<crate::profile::Standard>,
-        >::new();
+        >::new(app.params);
         circuit.witness(&mut constraints, Empty)?;
 
         let proof = honest.proof();
         let mut trace = proof.native_collapse_rx.clone();
+        trace.add_assign(&proof.native_points_binding_rx);
         trace.add_assign(&proof.native_preamble_rx);
         trace.add_assign(&proof.native_outer_error_rx);
         trace.add_assign(&proof.native_inner_error_rx);
@@ -1664,9 +1666,9 @@ fn preamble_bridge_hash_must_match_unified_bridge_hash() -> Result<()> {
 /// A step's input headers are its children's exported ones. A prover that
 /// lies about a child's data runs its own circuit on the lie, so its own
 /// application claim holds over the header its preamble witnesses, and the
-/// child's `hashes_1` claim, which exported another header, rejects it. A
+/// child's `hashes` claim, which exported another header, rejects it. A
 /// prover that also stages that claim's true target has a fold that agrees
-/// with the child's committed traces. It is rejected by `hashes_1`'s
+/// with the child's committed traces. It is rejected by `hashes`'s
 /// equality between the staged target and the one over the preamble's
 /// copy, the one check then left.
 #[test]

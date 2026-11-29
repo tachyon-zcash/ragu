@@ -69,8 +69,8 @@ curves, see the [detailed Fuse PIOP](../iop.md).
 
 ### Round 3 {#fuse-round-3}
 
-13. Build the $95$ [native claims](claims.md#native-claims) at $(y, z)$ and the
-    $82$ [nested claims](claims.md#nested-claims) at $(y_q, z_q)$, and lay each
+13. Build the $50$ [native claims](claims.md#native-claims) at $(y, z)$ and the
+    $40$ [nested claims](claims.md#nested-claims) at $(y_q, z_q)$, and lay each
     list out over its [grid](claims.md#randomizer) with the randomizer claim
     and the half-claim.
 14. Compute the [first-layer quotients](claims.md#fold-layer-1)
@@ -124,8 +124,8 @@ curves, see the [detailed Fuse PIOP](../iop.md).
 
 ### Round 7 {#fuse-round-7}
 
-31. Compute $f$ over the $180$ [native openings](batch.md#native-openings) and
-    $f_q$ over the $157$ [nested openings](batch.md#nested-openings), with $[f]$
+31. Compute $f$ over the $113$ [native openings](batch.md#native-openings) and
+    $f_q$ over the $94$ [nested openings](batch.md#nested-openings), with $[f]$
     and $[f_q]$.
 32. Set $r[\texttt{PointsF}]$ to the stage of $[m_q(W, x_q, y_q)]$, $[f_q]$ and
     $[p_{q,\star}]$. Set $r_q[\texttt{BridgeF}]$ to the stage of $[f]$,
@@ -135,10 +135,10 @@ curves, see the [detailed Fuse PIOP](../iop.md).
 ### Round 8 {#fuse-round-8}
 
 34. Lift the eight challenges so far. Compute the sign $\sigma$ from
-    $\text{hdr}_L$ and $\text{hdr}_R$. Compute the three partial sums and
+    $\text{hdr}_L$ and $\text{hdr}_R$. Compute the partial sum and
     `nested_challenges_partial` of the
     [challenge stage commitment](stage_contents.md#challenge-stage).
-35. Evaluate the $121$ native batched polynomials at $u$ and the $107$ nested
+35. Evaluate the $77$ native batched polynomials at $u$ and the $65$ nested
     ones at $u_q$.
 36. Repeat until $\text{pre\_beta} < 2^{254}$: set $r[\texttt{Eval}]$ to the
     stage of the native evaluations and the partial sums; set
@@ -150,18 +150,18 @@ curves, see the [detailed Fuse PIOP](../iop.md).
 
 ### Final Message {#fuse-final}
 
-38. Compute $p$. Run the [nested walk](walks.md#nested-walk) over the $122$
+38. Compute $p$. Run the [nested walk](walks.md#nested-walk) over the $78$
     native commitments: set $r_q[\texttt{EndoscalarStage}]$ and
     $r_q[\texttt{PointsStage}]$ to their stages and
     $r_q[\texttt{EndoscalingStep}(s)]$ to the trace of each endoscaling step.
     Set $P$ to the last interstitial.
-39. Compute $p_q$. Run the [native walk](walks.md#native-walk) over the $108$
+39. Compute $p_q$. Run the [native walk](walks.md#native-walk) over the $66$
     nested commitments: set $r[\texttt{PointsWalk}]$ to its stage and
     $r[\texttt{EndoscalingStep}(s)]$ to the trace of each endoscaling step. Set
     $P_q$ to the last interstitial.
 40. Assemble the [native unified instance](proof.md#native-unified) with
-    $c = \revdot{A}{B}$ and $v = p(u)$. Compute the traces of `hashes_1`,
-    `hashes_2`, `collapse`, `compute_v`, the four `bind_challenges`, `bind_beta`
+    $c = \revdot{A}{B}$ and $v = p(u)$. Compute the traces of `hashes`,
+    `collapse`, `compute_v`, the two `bind_challenges`
     and `bind_endoscalar`.
 41. Assemble the [nested unified instance](proof.md#nested-unified) with
     $c_q = \revdot{A_q}{B_q}$ and $v_q = p_q(u_q)$. Compute the traces of
@@ -196,7 +196,7 @@ which the transcript absorbs before the step's $y$.
 
 The input headers are committed only in item 9, with the `preamble` stage, but
 [$w$ already fixes them](stage_contents.md#native-preamble): each is the output
-header that a child's committed `hashes_1` trace exports.
+header that a child's committed `hashes` trace exports.
 
 ## Code Map {#code-map}
 
@@ -214,6 +214,6 @@ and the table names them by path inside it.
 | opening lists and batch | [Batched Opening](batch.md) | `internal::native::circuits::compute_v`, `internal::nested::pcs`, `fuse::_08_f` |
 | walks | [Walks](walks.md) | `internal::endoscalar`, `internal::native::circuits::endoscaling_step` and `bind_endoscalar`, `fuse::_10_p` |
 | stages of a fuse | [Stage Contents](stage_contents.md) | `internal::native::stages`, `internal::nested::stages` |
-| transcript and challenge binding | [Transcript](cycle.md#transcript), [Challenge Stage Commitment](stage_contents.md#challenge-stage) | `internal::transcript`, and `hashes_1`, `hashes_2`, `bind_challenges` and `bind_beta` in `internal::native::circuits` |
+| transcript and challenge binding | [Transcript](cycle.md#transcript), [Challenge Stage Commitment](stage_contents.md#challenge-stage) | `internal::transcript`, and `hashes`, `bind_challenges` and `collapse` in `internal::native::circuits` |
 | procedure | [Procedure](#procedure) | `fuse`, one file per phase from `_01_application` to `_11_circuits` |
 | decider | [Decider](decider.md) | `verify`, as `Application::verify_uncompressed` |

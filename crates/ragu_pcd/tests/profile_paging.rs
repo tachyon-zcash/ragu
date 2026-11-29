@@ -273,12 +273,10 @@ fn native_page(placement: &Placement, page: usize) -> native::RxComponent {
         ExtensionCircuit(placement.circuits.start + page as u32)
     } else {
         match placement.circuit {
-            Circuit::Hashes1 => Hashes1,
-            Circuit::Hashes2 => Hashes2,
+            Circuit::Hashes => Hashes,
             Circuit::Collapse => Collapse,
             Circuit::ComputeV => ComputeV,
             Circuit::BindChallenges(k) => BindChallenges(k),
-            Circuit::BindBeta => BindBeta,
             Circuit::BindEndoscalar => BindEndoscalar,
             Circuit::EndoscalingStep(step) => EndoscalingStep(step),
             other => unreachable!("{other:?} is a nested circuit"),
@@ -293,12 +291,10 @@ fn native_circuit(placement: &Placement, page: usize) -> native::InternalCircuit
         return ExtensionCircuit(placement.circuits.start + page as u32);
     }
     match placement.circuit {
-        Circuit::Hashes1 => Hashes1Circuit,
-        Circuit::Hashes2 => Hashes2Circuit,
+        Circuit::Hashes => HashesCircuit,
         Circuit::Collapse => CollapseCircuit,
         Circuit::ComputeV => ComputeVCircuit,
         Circuit::BindChallenges(k) => BindChallengesCircuit(k),
-        Circuit::BindBeta => BindBetaCircuit,
         Circuit::BindEndoscalar => BindEndoscalarCircuit,
         Circuit::EndoscalingStep(step) => EndoscalingStep(step),
         other => unreachable!("{other:?} is a nested circuit"),
@@ -710,22 +706,22 @@ fn pages_and_carry_stages_are_held_to_their_gates() -> Result<()> {
 fn pages_are_held_to_the_count_their_profile_pins() -> Result<()> {
     let params = crate::pasta::baked();
     let circuit = || {
-        native::circuits::hashes_2::Circuit::<
+        native::circuits::hashes::Circuit::<
             C,
             R,
             HEADER_SIZE,
             native::RevdotParameters<AllPaged>,
-        >::new(params)
+        >::new(params, native::total_circuit_counts::<AllPaged>(3).1)
     };
     // The profile pins two pages for this circuit.
-    let pinned = super::split(Circuit::Hashes2, circuit(), 2)?;
-    super::held_to_pin(Circuit::Hashes2, &pinned)?;
+    let pinned = super::split(Circuit::Hashes, circuit(), 2)?;
+    super::held_to_pin(Circuit::Hashes, &pinned)?;
 
-    let other = super::split(Circuit::Hashes2, circuit(), 3)?;
-    assert!(super::held_to_pin(Circuit::Hashes2, &other).is_err());
+    let other = super::split(Circuit::Hashes, circuit(), 3)?;
+    assert!(super::held_to_pin(Circuit::Hashes, &other).is_err());
     // The same plan, kept and attached to the circuit again.
     let kept = ragu_circuits::paging::Pages::planned(circuit(), &other.plan());
-    assert!(super::held_to_pin(Circuit::Hashes2, &kept).is_err());
+    assert!(super::held_to_pin(Circuit::Hashes, &kept).is_err());
     // It is refused for its count alone: its pages are the circuit's.
     other.check()?;
     Ok(())
@@ -742,13 +738,13 @@ fn a_registered_page_is_held_to_one() -> Result<()> {
     let params = crate::pasta::baked();
     let paged =
         super::split(
-            Circuit::Hashes2,
-            native::circuits::hashes_2::Circuit::<
+            Circuit::Hashes,
+            native::circuits::hashes::Circuit::<
                 C,
                 R,
                 HEADER_SIZE,
                 native::RevdotParameters<AllPaged>,
-            >::new(params),
+            >::new(params, native::total_circuit_counts::<AllPaged>(3).1),
             2,
         )?;
     let checked = paged.check()?;

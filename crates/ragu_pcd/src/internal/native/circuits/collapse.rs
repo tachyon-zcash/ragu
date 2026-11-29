@@ -8,7 +8,7 @@
 //! gives the collapsed value the [`outer_error`] stage witnessed. Outside the
 //! base case, it enforces that folding the collapsed values with the outer
 //! quotient under mu' gives the unified instance's c. The unified k(y) values
-//! are enforced by [`super::hashes_1`].
+//! are enforced by [`super::hashes`].
 //!
 //! A profile's statement targets come from its headers; its binding targets
 //! come from the extension commitments in the points binding stage. That
@@ -79,12 +79,15 @@ use ragu_circuits::{
     staging::{MultiStage, MultiStageCircuit, StageBuilder},
 };
 use ragu_core::{
-    Cycle, Result,
+    Cycle, FixedGenerators, Result,
     drivers::{Driver, DriverValue},
     gadgets::Bound,
     maybe::Maybe,
 };
-use ragu_primitives::{Element, GadgetExt as _, allocator::Standard, vec::FixedVec};
+use ragu_primitives::{
+    Element, Endoscalar, EndoscalarChallenge, GadgetExt, NonzeroBank, Point, allocator::Standard,
+    vec::FixedVec,
+};
 
 use super::super::{
     claims::{TwoProofKySource, ky_values},
@@ -95,26 +98,28 @@ use super::super::{
     unified::{self, OutputBuilder},
 };
 use crate::{
-    internal::{ky, revdot},
+    internal::{ky, nested, revdot},
     profile::{Profile, ProfiledCycle},
 };
 
-/// Circuit that verifies both layers of the revdot reduction.
+/// Circuit that verifies both layers of the revdot reduction and binds the walked child commitments.
 ///
 /// See the [module-level documentation] for details on the operations
 /// performed by this circuit.
 ///
 /// [module-level documentation]: self
-pub struct Circuit<C: Cycle, R, const HEADER_SIZE: usize, FP: revdot::Parameters> {
+pub struct Circuit<'params, C: Cycle, R, const HEADER_SIZE: usize, FP: revdot::Parameters> {
+    params: &'params C::Params,
     _marker: PhantomData<(C, R, FP)>,
 }
 
-impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters>
-    Circuit<C, R, HEADER_SIZE, FP>
+impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters>
+    Circuit<'params, C, R, HEADER_SIZE, FP>
 {
     /// Creates the multi-stage circuit for both revdot folding layers.
-    pub fn new() -> MultiStage<C::CircuitField, R, Self> {
+    pub fn new(params: &'params C::Params) -> MultiStage<C::CircuitField, R, Self> {
         MultiStage::new(Circuit {
+            params,
             _marker: PhantomData,
         })
     }
@@ -124,7 +129,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
 pub struct Witness<'a, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters>
 {
     /// The binding stage: the children's walked commitments, for the
-    /// nested extension stages the binding circuit's k(y) is over.
+    /// beta and persistent commitment checks and extension targets.
     pub binding: &'a super::super::stages::points::BindingWitness<C::NestedCurve, C::Profile>,
     /// Witness for the preamble stage (contains child unified instances with c values).
     pub preamble_witness: &'a native_preamble::Witness<'a, C, R, HEADER_SIZE>,
@@ -137,7 +142,7 @@ pub struct Witness<'a, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: 
 }
 
 impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters>
-    MultiStageCircuit<C::CircuitField, R> for Circuit<C, R, HEADER_SIZE, FP>
+    MultiStageCircuit<C::CircuitField, R> for Circuit<'_, C, R, HEADER_SIZE, FP>
 {
     type Last = native_inner_error::Stage<C, R, HEADER_SIZE, FP>;
 
@@ -166,21 +171,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
         Self: 'dr,
     {
         type Binding<C, P> = super::super::stages::points::BindingStage<C, P>;
-        // The binding stage is loaded, and so in the circuit's claim, only
-        // when the profile needs extension targets: user bindings or online
-        // stage copies. Both use the actual walked child commitments.
         let extension = crate::profile::native_extension::<C::Profile>();
-        let (binding, builder) = if extension.binding.is_some()
-            || !C::Profile::NESTED_ONLINE.is_empty()
-        {
-            let (binding, builder) = builder.add_stage::<Binding<C::NestedCurve, C::Profile>>()?;
-            (Some(binding), builder)
-        } else {
-            (
-                None,
-                builder.skip_stage::<Binding<C::NestedCurve, C::Profile>>()?,
-            )
-        };
+        let (binding, builder) = builder.add_stage::<Binding<C::NestedCurve, C::Profile>>()?;
         let (preamble, builder) =
             builder.add_stage::<native_preamble::Stage<C, R, HEADER_SIZE>>()?;
         let (outer_error, builder) =
@@ -188,10 +180,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
         let (inner_error, builder) =
             builder.add_stage::<native_inner_error::Stage<C, R, HEADER_SIZE, FP>>()?;
         let dr = builder.finish();
-        let binding = match binding {
-            Some(binding) => Some(binding.unenforced(dr, witness.as_ref().map(|w| w.binding))?),
-            None => None,
-        };
+        let binding = binding.unenforced(dr, witness.as_ref().map(|w| w.binding))?;
         let preamble = preamble.unenforced(dr, witness.as_ref().map(|w| w.preamble_witness))?;
         let outer_error =
             outer_error.enforced(dr, witness.as_ref().map(|w| w.outer_error_witness))?;
@@ -206,7 +195,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
         // equal the preamble's copy. The parent binds that unified point to
         // the BridgeHash stage it folds, or the terminal verifier does at
         // the root. The y challenge is
-        // derived in hashes_1 and read here, since hashes_1 owns coverage.
+        // derived in hashes and read here, since hashes owns coverage.
         let y = unified_output.y.read(dr, allocator)?;
         let zeta = unified_output.w.read(dr, allocator)?;
         let bridge_hash = unified_output.bridge_hash_commitment.read(dr, allocator)?;
@@ -227,7 +216,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
         let (left_online, right_online) = if C::Profile::NESTED_ONLINE.is_empty() {
             (&[][..], &[][..])
         } else {
-            let binding = binding.as_ref().expect("online stage targets load binding");
             (&binding.left.extension[..3], &binding.right.extension[..3])
         };
         let left_compute_v_ky =
@@ -275,8 +263,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
         } else {
             (None, None)
         };
-        let (left_binding, right_binding) = match (&extension.binding, &binding) {
-            (Some(_), Some(binding)) => {
+        let (left_binding, right_binding) = match &extension.binding {
+            Some(_) => {
                 // The children's nested extension stages the binding
                 // names, then the commitments of their nested batch it
                 // names. The last are the preamble's copies, which the
@@ -304,7 +292,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
                     ky::binding_ky(dr, &y, &bound(&binding.right, &preamble.right))?,
                 )
             }
-            _ => (None, None),
+            None => (None, None),
         };
         // The children's `bind_endoscalar` claims take their actual nested
         // online walk points after the unified instance, so a point a
@@ -388,6 +376,64 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
                 &witnessed_c,
                 &computed_c,
             )?;
+        }
+
+        // Bind the walked child commitments to the child's instance. The
+        // challenge-stage commitment includes the child's lifted pre_beta
+        // term, which its own challenge binders leave out.
+        let generator = C::nested_generators(self.params).g()
+            [super::super::stages::eval::generator_index::<C, R>(
+                nested::stages::challenges::BETA_INDEX,
+            )];
+        for (child, bound) in [
+            (&preamble.left, &binding.left),
+            (&preamble.right, &binding.right),
+        ] {
+            // Same order as nested::RxIndex::BRIDGES. These are the points
+            // the child's hash circuit absorbed before its challenges and
+            // the bridge hash that it exposes.
+            let absorbed: [_; nested::RxIndex::BRIDGES.len()] = [
+                &child.unified.bridge_preamble_commitment,
+                &child.unified.bridge_hash_commitment,
+                &child.unified.bridge_s_prime_commitment,
+                &child.unified.bridge_inner_error_commitment,
+                &child.unified.bridge_outer_error_commitment,
+                &child.unified.bridge_ab_commitment,
+                &child.unified.bridge_query_commitment,
+                &child.unified.bridge_f_commitment,
+                &child.unified.bridge_eval_commitment,
+            ];
+            for (walked, absorbed) in bound.bridges.iter().zip(absorbed) {
+                walked.enforce_equal(dr, absorbed)?;
+            }
+
+            let pre_beta =
+                EndoscalarChallenge::from_element(dr, allocator, child.unified.pre_beta.clone())?;
+            let bits = Endoscalar::extract(pre_beta);
+            let generator = Point::constant(dr, generator)?;
+            let beta_term = bits.group_scale(dr, &generator)?;
+            let expected = NonzeroBank::scope(dr, |dr, bank| {
+                child
+                    .unified
+                    .nested_challenges_partial
+                    .add_incomplete(dr, &beta_term, bank)
+            })?;
+            bound.challenges.enforce_equal(dr, &expected)?;
+
+            // The child's P_n as walked is the one its own bind_endoscalar
+            // pinned to its instance.
+            bound
+                .p
+                .enforce_equal(dr, &child.unified.nested_p_commitment)?;
+            bound
+                .a
+                .enforce_equal(dr, &child.unified.nested_a_commitment)?;
+            bound
+                .b
+                .enforce_equal(dr, &child.unified.nested_b_commitment)?;
+            bound
+                .registry_xy
+                .enforce_equal(dr, &child.unified.nested_registry_xy_commitment)?;
         }
 
         let (output, aux) = unified_output.finish(dr, allocator)?;

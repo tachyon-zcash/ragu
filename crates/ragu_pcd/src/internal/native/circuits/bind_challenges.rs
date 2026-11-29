@@ -6,7 +6,7 @@
 //! whose commitment, with a zero alpha, is the linear combination
 //! $C_s = \sum_i \mathrm{lift}(\mathrm{ch}_i) \cdot G_{\mathrm{idx}(i)}$ of
 //! the nested-curve generators (see [`challenges`]). These native circuits
-//! recompute that point: each takes two challenges from the
+//! recompute that point: each takes four challenges from the
 //! unified instance, decomposes them into bits ([`EndoscalarChallenge`]) and
 //! endoscales the matching constant generators by those bits
 //! ([`Endoscalar::group_scale`]), which yields exactly the lifted scalar
@@ -17,13 +17,13 @@
 //! the sum equal to the instance's [`nested_challenges_partial`] slot: the
 //! challenge stage's commitment without its $\beta$ term, which the nested
 //! side reads the base case from and which a parent's
-//! [`bind_beta`](super::bind_beta) completes with $\beta$'s term and holds
+//! [`collapse`](super::collapse) completes with $\beta$'s term and holds
 //! against the stage as walked. $\beta$ is squeezed after the eval stage is
 //! committed, so its term cannot be bound here.
 //!
 //! These checks fix the claimed partial to the expected generator sum. A
 //! parent carries that point to the stage polynomial the nested claims
-//! consume, through its [`bind_beta`](super::bind_beta), its endoscaling walk
+//! consume, through its [`collapse`](super::collapse), its endoscaling walk
 //! and its nested batch (see [`challenges`]).
 //!
 //! ## Staging
@@ -71,14 +71,16 @@ use super::super::{
 };
 use crate::{internal::nested, profile::ProfiledCycle};
 
-/// The number of binding circuits, with two challenges per circuit.
-pub const NUM_BINDERS: usize = nested::stages::challenges::NUM / 2;
+/// The number of challenges one circuit binds.
+pub const CHALLENGES_PER_BINDER: usize = 4;
 
-const _: () = assert!(nested::stages::challenges::NUM.is_multiple_of(2));
-
-/// The challenges the binders cover, two per circuit, in challenge-stage
-/// order.
+/// The challenges the binders cover, in challenge-stage order.
 pub const NUM_BOUND: usize = nested::stages::challenges::NUM;
+
+/// The number of binding circuits.
+pub const NUM_BINDERS: usize = NUM_BOUND / CHALLENGES_PER_BINDER;
+
+const _: () = assert!(NUM_BOUND.is_multiple_of(CHALLENGES_PER_BINDER));
 
 /// Reads the `i`-th challenge, in challenge-stage order, from the unified
 /// instance.
@@ -193,7 +195,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, const K: usize>
         let mut acc: Option<Point<'dr, D, C::NestedCurve>> =
             (K > 0).then(|| eval.partials[K - 1].clone());
 
-        for i in 2 * K..2 * (K + 1) {
+        let first = CHALLENGES_PER_BINDER * K;
+        for i in first..first + CHALLENGES_PER_BINDER {
             let challenge = read_challenge(&mut unified_output, dr, allocator, i)?;
             let challenge = EndoscalarChallenge::from_element(dr, allocator, challenge)?;
             let bits = Endoscalar::extract(challenge);
@@ -210,7 +213,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, const K: usize>
             });
         }
 
-        let mut acc = acc.expect("two terms were added");
+        let mut acc = acc.expect("four terms were added");
 
         // The last circuit adds the base-case sign's term, plus or minus the
         // generator of the challenge stage's sign value, and pins the sum to
@@ -250,14 +253,6 @@ macro_rules! with_binder {
             }
             1 => {
                 let $circuit = Circuit::<$C, $R, $H, 1>::new($params);
-                $body
-            }
-            2 => {
-                let $circuit = Circuit::<$C, $R, $H, 2>::new($params);
-                $body
-            }
-            3 => {
-                let $circuit = Circuit::<$C, $R, $H, 3>::new($params);
                 $body
             }
             _ => panic!("no binding circuit {}", $k),

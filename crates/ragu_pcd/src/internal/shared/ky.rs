@@ -54,7 +54,7 @@ pub struct NativeKy<F> {
     pub c: Option<F>,
     /// The unified internal circuits' $k(y)$.
     pub unified: F,
-    /// The `hashes_1` circuit's $k(y)$, over the unified instance and the
+    /// The `hashes` circuit's $k(y)$, over the unified instance and the
     /// proof's own output header and circuit id.
     pub unified_bridge: F,
     /// The `compute_v` circuit's $k(y)$, over the unified instance and the
