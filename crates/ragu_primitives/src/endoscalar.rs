@@ -504,7 +504,8 @@ impl<'dr, D: Driver<'dr>> Endoscalar<'dr, D> {
     ///
     /// # Errors
     ///
-    /// Returns a witness-generation error if witness input falls into an
+    /// Returns a witness-generation error if the witness value of `p` is not
+    /// a point on the curve, or if witness input falls into an
     /// incomplete-addition exceptional case.
     pub fn group_scale<C: Affine<Base = D::F>>(
         &self,
@@ -1490,50 +1491,100 @@ mod tests {
 
     /// The extraction routine's prediction, which the wireless emulator
     /// returns without executing the body, equals the bits the body
-    /// constrains.
+    /// constrains, in both fields of the cycle: at the edges of the range and
+    /// of the endoscalar's bits, and at random in-range values.
     #[test]
     fn test_extract_prediction_matches_execution() -> Result<()> {
-        let value = Fp::random(|bytes| rand::rng().fill_bytes(bytes));
-        let predicted = super::extract_endoscalar(value)?;
+        use ragu_core::pasta::Fq;
 
-        Simulator::simulate(value, |dr, witness| {
-            let elem = Element::alloc(dr, &mut (), witness)?;
-            let endoscalar = Endoscalar::extract(EndoscalarChallenge::from_element(dr, elem)?);
-            let executed = Uendo::from_le_bits(endoscalar.bits().map(|bit| *bit.wire() == Fp::ONE));
-            assert_eq!(executed, predicted);
+        fn check<F: Field>() -> Result<()> {
+            let pow2 = |k: usize| (0..k).fold(F::ONE, |acc, _| acc.double());
+            let mut values = alloc::vec![
+                F::ZERO,
+                F::ONE,
+                pow2(super::ENDOSCALAR_BITS) - F::ONE,
+                pow2(super::ENDOSCALAR_BITS),
+                pow2(F::CAPACITY as usize) - F::ONE,
+            ];
+            while values.len() < 13 {
+                let value = F::random(|bytes| rand::rng().fill_bytes(bytes));
+                if super::endoscalar_in_range(value) {
+                    values.push(value);
+                }
+            }
+
+            for value in values {
+                let predicted = super::extract_endoscalar(value)?;
+                Simulator::<F>::simulate(value, |dr, witness| {
+                    let elem = Element::alloc(dr, &mut (), witness)?;
+                    let endoscalar =
+                        Endoscalar::extract(EndoscalarChallenge::from_element(dr, elem)?);
+                    let executed =
+                        Uendo::from_le_bits(endoscalar.bits().map(|bit| *bit.wire() == F::ONE));
+                    assert_eq!(executed, predicted);
+
+                    Ok(())
+                })?;
+            }
 
             Ok(())
-        })?;
+        }
 
-        Ok(())
+        check::<Fp>()?;
+        check::<Fq>()
     }
 
     /// The scaling routine's prediction, which the wireless emulator returns
-    /// without executing the body, equals the point the body constrains.
+    /// without executing the body, equals the point the body constrains, on
+    /// both curves of the cycle: for the generator and a random point, each
+    /// scaled by the all-zero and all-one endoscalars, by those with one bit
+    /// flipped at either end, and by random ones.
     #[test]
     fn test_group_scale_prediction_matches_execution() -> Result<()> {
-        let p = EpAffine::generator();
-        let r = random_endoscalar();
+        use ragu_core::pasta::{EqAffine, Fq};
 
-        let predicted = Emulator::emulate_wireless((p, r), |dr, witness| {
-            let (p, r) = witness.cast();
-            let p = Point::alloc(dr, p)?;
-            let r = Endoscalar::alloc(dr, r)?;
-            Ok(r.group_scale(dr, &p)?.value().take())
-        })?;
-        assert_eq!(predicted, EndoscalarTest { value: r }.scale(&p));
+        fn check<C: Affine>(p: C, r: Uendo) -> Result<()> {
+            let predicted = Emulator::emulate_wireless((p, r), |dr, witness| {
+                let (p, r) = witness.cast();
+                let p = Point::alloc(dr, p)?;
+                let r = Endoscalar::alloc(dr, r)?;
+                Ok(r.group_scale(dr, &p)?.value().take())
+            })?;
+            assert_eq!(predicted, EndoscalarTest { value: r }.scale(&p));
 
-        Simulator::simulate((p, r), |dr, witness| {
-            let (p, r) = witness.cast();
-            let p = Point::alloc(dr, p)?;
-            let r = Endoscalar::alloc(dr, r)?;
-            let scaled = r.group_scale(dr, &p)?;
-            let executed = EpAffine::from_xy(*scaled.x.wire(), *scaled.y.wire())
-                .expect("the scaled point is on the curve");
-            assert_eq!(executed, predicted);
+            Simulator::simulate((p, r), |dr, witness| {
+                let (p, r) = witness.cast();
+                let p = Point::alloc(dr, p)?;
+                let r = Endoscalar::alloc(dr, r)?;
+                let scaled = r.group_scale(dr, &p)?;
+                let executed = C::from_xy(*scaled.x.wire(), *scaled.y.wire())
+                    .expect("the scaled point is on the curve");
+                assert_eq!(executed, predicted);
+
+                Ok(())
+            })?;
 
             Ok(())
-        })?;
+        }
+
+        let ones = Uendo::from_le_bits((0..Uendo::BITS).map(|_| true));
+        let mut endoscalars = alloc::vec![Uendo::ZERO, ones];
+        for i in [0, 1, 2, Uendo::BITS - 3, Uendo::BITS - 2, Uendo::BITS - 1] {
+            endoscalars.push(Uendo::ZERO.flip_bit(i));
+            endoscalars.push(ones.flip_bit(i));
+        }
+        endoscalars.extend((0..4).map(|_| random_endoscalar()));
+
+        let ep = EpAffine::generator();
+        let ep_random: EpAffine = (ep * Fq::random(|bytes| rand::rng().fill_bytes(bytes))).into();
+        let eq = EqAffine::generator();
+        let eq_random: EqAffine = (eq * Fp::random(|bytes| rand::rng().fill_bytes(bytes))).into();
+        for r in endoscalars {
+            check(ep, r)?;
+            check(ep_random, r)?;
+            check(eq, r)?;
+            check(eq_random, r)?;
+        }
 
         Ok(())
     }
