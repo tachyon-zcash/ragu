@@ -714,7 +714,7 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
             }
 
             Corruption::NegateChallengesPartial => {
-                let point = self.nested_challenges_partial_mut();
+                let point = self.nested_challenges_binding_mut();
                 let negated = -*point;
                 if negated == *point {
                     return Binding::Unbound;

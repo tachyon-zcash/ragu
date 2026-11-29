@@ -10,7 +10,7 @@ out of scope for this section.**
 The input is a proof $\pi$ with the data $\delta$ of its output header. The
 decider derives $c$, $v$, $c_q$ and $v_q$ from the polynomials, and it
 recomputes or compares everything else that it reads, with one exception:
-`nested_challenges_partial` enters $U$ as stored, and the `bind_challenges`
+`nested_challenges_binding` enters $U$ as stored, and the `bind_challenges`
 claims of check 4 hold it to the challenges.
 
 ## Checks {#decider-checks}
@@ -98,7 +98,7 @@ of the fuse's [randomizer claims](claims.md#randomizer) on both sides. The
 native raw claim is omitted as well, because its target $c$ is derived from
 the polynomials that it would test. The targets are computed from $\pi$, with
 $U$ assembled from the stored commitments, the stored challenges,
-`nested_challenges_partial` and the derived $c$ and $v$.
+`nested_challenges_binding` and the derived $c$ and $v$.
 
 The target of `hashes` is
 [$k_{\text{bridge}}(\tau_y)$](proof.md#native-unified) over $U$, the output

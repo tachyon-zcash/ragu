@@ -59,9 +59,8 @@ pub struct ChildWitness<C: Affine, P: Profile> {
     // not load-bearing.
     /// Commitment from the child's first hashes circuit.
     pub hashes: C,
-    /// Commitment from the child's second hashes circuit.
-    /// Commitment from the child's collapse circuit.
-    pub collapse: C,
+    /// Commitment from the child's standalone collapse circuit.
+    pub collapse: FixedVec<C, crate::internal::native::NumCollapse<P>>,
     /// Commitment from the child's compute_v circuit.
     pub compute_v: C,
     /// Commitments from the child's nested challenge binding circuits.
@@ -150,7 +149,7 @@ impl<C: Affine, P: Profile> ChildWitness<C, P> {
         let instance = proof.nested_instance()?;
         Ok(Self {
             hashes: proof.native_rx_commitment(RxIndex::Hashes),
-            collapse: proof.native_rx_commitment(RxIndex::Collapse),
+            collapse: FixedVec::from_fn(|_| proof.native_rx_commitment(RxIndex::Collapse)),
             compute_v: proof.native_rx_commitment(RxIndex::ComputeV),
             bind_challenges: FixedVec::from_fn(|k| {
                 proof.native_rx_commitment(RxIndex::BindChallenges(k as u32))
@@ -238,11 +237,9 @@ pub struct ChildOutput<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> 
     /// Point commitment from the child's first hashes circuit.
     #[ragu(gadget)]
     pub hashes: Point<'dr, D, C>,
-    /// Point commitment from the child's second hashes circuit.
+    /// Point commitment from the child's standalone collapse circuit.
     #[ragu(gadget)]
-    /// Point commitment from the child's collapse circuit.
-    #[ragu(gadget)]
-    pub collapse: Point<'dr, D, C>,
+    pub collapse: FixedVec<Point<'dr, D, C>, crate::internal::native::NumCollapse<P>>,
     /// Point commitment from the child's compute_v circuit.
     #[ragu(gadget)]
     pub compute_v: Point<'dr, D, C>,
@@ -398,7 +395,7 @@ impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> core::ops::Index<R
         use RxIndex::*;
         match idx {
             Hashes => &self.hashes,
-            Collapse => &self.collapse,
+            Collapse => &self.collapse[0],
             ComputeV => &self.compute_v,
             BindChallenges(k) => &self.bind_challenges[k as usize],
             BindEndoscalar => &self.bind_endoscalar,
@@ -427,7 +424,9 @@ impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> ChildOutput<'dr, D
                 Point::alloc(dr, witness.as_ref().map(|w| w.online_points[i]))
             })?,
             hashes: Point::alloc(dr, witness.as_ref().map(|w| w.hashes))?,
-            collapse: Point::alloc(dr, witness.as_ref().map(|w| w.collapse))?,
+            collapse: FixedVec::try_from_fn(|i| {
+                Point::alloc(dr, witness.as_ref().map(|w| w.collapse[i]))
+            })?,
             compute_v: Point::alloc(dr, witness.as_ref().map(|w| w.compute_v))?,
             bind_challenges: FixedVec::try_from_fn(|k| {
                 Point::alloc(dr, witness.as_ref().map(|w| w.bind_challenges[k]))

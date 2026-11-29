@@ -164,6 +164,9 @@ mod pinned {
             circuits::hashes::Circuit<'_, C, R, HEADER_SIZE, FP>,
             over C::CircuitField, in C::Profile: hashes as Hashes, |_this| Circuit::Hashes;
         impl[C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters]
+            circuits::collapse::WithHashes<'_, C, R, HEADER_SIZE, FP>,
+            over C::CircuitField, in C::Profile: hashes as MergedHashes, |_this| Circuit::Hashes;
+        impl[C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters]
             circuits::collapse::Circuit<'_, C, R, HEADER_SIZE, FP>,
             over C::CircuitField, in C::Profile: collapse as Collapse, |_this| Circuit::Collapse;
         impl[C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize]
@@ -246,6 +249,7 @@ impl Circuit {
         circuits
             .into_iter()
             .chain((0..steps as u32).map(step))
+            .filter(|&circuit| circuit != Self::Collapse || !P::MERGE_NATIVE_HASHES_COLLAPSE)
             .map(|circuit| (circuit, circuit.count(pages)))
             .filter(|&(_, count)| count.num_pages() > 1)
             .collect()
@@ -301,7 +305,11 @@ pub(crate) const fn rxs<P: Profile>(pages: &PageCounts, nested: bool) -> usize {
         added(pages.nested_collapse)
     } else {
         added(pages.hashes)
-            + added(pages.collapse)
+            + if P::MERGE_NATIVE_HASHES_COLLAPSE {
+                0
+            } else {
+                added(pages.collapse)
+            }
             + added(pages.compute_v)
             + native::num_binders::<P>() * added(pages.bind_challenges)
             + added(pages.bind_endoscalar)
@@ -1272,26 +1280,37 @@ pub fn native_census<C: super::ProfiledCycle, R: Rank, const HEADER_SIZE: usize>
 
     type Revdot<C> = native::RevdotParameters<<C as super::ProfiledCycle>::Profile>;
     let log2_circuits = native::total_circuit_counts::<C::Profile>(num_application_steps).1;
-    let mut census = vec![
-        sized(
+    let mut census = Vec::new();
+    if C::Profile::MERGE_NATIVE_HASHES_COLLAPSE {
+        census.push(sized(
+            "native.hashes",
+            pages.hashes,
+            counts,
+            circuits::collapse::WithHashes::<C, R, HEADER_SIZE, Revdot<C>>::new(
+                params,
+                log2_circuits,
+            ),
+        )?);
+    } else {
+        census.push(sized(
             "native.hashes",
             pages.hashes,
             counts,
             circuits::hashes::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params, log2_circuits),
-        )?,
-        sized(
+        )?);
+        census.push(sized(
             "native.collapse",
             pages.collapse,
             counts,
             circuits::collapse::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params),
-        )?,
-        sized(
-            "native.compute_v",
-            pages.compute_v,
-            counts,
-            circuits::compute_v::Circuit::<C, R, HEADER_SIZE>::new(params),
-        )?,
-    ];
+        )?);
+    }
+    census.push(sized(
+        "native.compute_v",
+        pages.compute_v,
+        counts,
+        circuits::compute_v::Circuit::<C, R, HEADER_SIZE>::new(params),
+    )?);
     // The binding circuits read different stages: each is sized.
     const BINDERS: [&str; 2] = ["native.bind_challenges_0", "native.bind_challenges_1"];
     for (k, name) in BINDERS

@@ -198,6 +198,9 @@ fn page_stages<P: Profile>(placement: &paging::Placement) -> Vec<RxIndex> {
 fn loaded<P: Profile>(circuit: paging::Circuit) -> Vec<RxIndex> {
     use RxIndex::*;
     match circuit {
+        paging::Circuit::Hashes if P::MERGE_NATIVE_HASHES_COLLAPSE => {
+            alloc::vec![PointsBinding, Preamble, InnerError, OuterError]
+        }
         paging::Circuit::Hashes => alloc::vec![Preamble, OuterError],
         paging::Circuit::Collapse => alloc::vec![PointsBinding, Preamble, InnerError, OuterError],
         paging::Circuit::ComputeV => (!P::NESTED_ONLINE.is_empty())
@@ -404,7 +407,12 @@ where
 
             // Final stage mask claims
             InnerErrorFinalStaged => {
-                processor.mask_claim(id, source.rx(Rx(Collapse)))?;
+                let own = if P::MERGE_NATIVE_HASHES_COLLAPSE {
+                    Hashes
+                } else {
+                    Collapse
+                };
+                processor.mask_claim(id, source.rx(Rx(own)))?;
             }
             OuterErrorFinalStaged => {
                 processor.mask_claim(id, source.rx(Rx(Hashes)))?;
@@ -530,7 +538,13 @@ pub fn ky_prefix<P: Profile, S: KySource>(source: &S) -> impl Iterator<Item = S:
         .raw_c()
         .chain(source.application_ky())
         .chain(source.unified_bridge_ky())
-        .chain(repeat_n(source.unified_ky(), NUM_UNIFIED_CIRCUITS_BEFORE_COMPUTE_V).flatten())
+        .chain(
+            repeat_n(
+                source.unified_ky(),
+                NUM_UNIFIED_CIRCUITS_BEFORE_COMPUTE_V - P::MERGE_NATIVE_HASHES_COLLAPSE as usize,
+            )
+            .flatten(),
+        )
         .chain(source.compute_v_bridge_ky())
         .chain(repeat_n(source.unified_ky(), num_binders::<P>()).flatten())
         .chain(source.bind_endoscalar_ky())

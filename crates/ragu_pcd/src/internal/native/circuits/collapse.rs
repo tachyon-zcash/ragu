@@ -8,11 +8,13 @@
 //! gives the collapsed value the [`outer_error`] stage witnessed. Outside the
 //! base case, it enforces that folding the collapsed values with the outer
 //! quotient under mu' gives the unified instance's c. The unified k(y) values
-//! are enforced by [`super::hashes`].
+//! are enforced by [`super::hashes`], which Standard runs in this circuit
+//! on the same inner-error chain.
 //!
 //! A profile's statement targets come from its headers; its binding targets
 //! come from the extension commitments in the points binding stage. That
-//! stage is loaded when a native binding or nested online batch needs it.
+//! stage also holds the child commitments this circuit binds to their
+//! unified instance slots.
 //! Its point contracts remain the responsibility of [`super::bind_endoscalar`].
 //!
 //! The inner quotient is fixed before mu is derived, and the outer quotient
@@ -22,8 +24,7 @@
 //!
 //! This circuit uses [`inner_error`] as its final stage, which inherits in the
 //! following chain:
-//! - [`points::BindingStage`] (unenforced, and loaded only for a profile whose
-//!   native extension binds; its curve membership is `bind_endoscalar`'s)
+//! - [`points::BindingStage`] (its curve checks are handled by the walk)
 //! - [`preamble`] (unenforced; the circuits that own its fields enforce its
 //!   contracts)
 //! - [`outer_error`] (enforced)
@@ -81,12 +82,12 @@ use ragu_circuits::{
 use ragu_core::{
     Cycle, FixedGenerators, Result,
     drivers::{Driver, DriverValue},
-    gadgets::Bound,
+    gadgets::{Bound, Kind},
     maybe::Maybe,
 };
 use ragu_primitives::{
-    Element, Endoscalar, EndoscalarChallenge, GadgetExt, NonzeroBank, Point, allocator::Standard,
-    vec::FixedVec,
+    Element, Endoscalar, EndoscalarChallenge, GadgetExt, NonzeroBank, Point, WithSuffix,
+    allocator::Standard, vec::FixedVec,
 };
 
 use super::super::{
@@ -97,6 +98,7 @@ use super::super::{
     },
     unified::{self, OutputBuilder},
 };
+use super::hashes;
 use crate::{
     internal::{ky, nested, revdot},
     profile::{Profile, ProfiledCycle},
@@ -170,6 +172,27 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
     where
         Self: 'dr,
     {
+        let (output, zero, aux) = self.synthesize(builder, witness, None)?;
+        Ok(WithAux::new(WithSuffix::new(output.unified, zero), aux))
+    }
+}
+
+impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters>
+    Circuit<'_, C, R, HEADER_SIZE, FP>
+{
+    fn synthesize<'a, 'dr, 'source: 'dr, D: Driver<'dr, F = C::CircuitField>>(
+        &self,
+        builder: StageBuilder<'a, 'dr, D, R, (), native_inner_error::Stage<C, R, HEADER_SIZE, FP>>,
+        witness: DriverValue<D, Witness<'source, C, R, HEADER_SIZE, FP>>,
+        hashes_domain: Option<u32>,
+    ) -> Result<(
+        hashes::Output<'dr, D, C, HEADER_SIZE>,
+        Element<'dr, D>,
+        DriverValue<D, unified::Instance<C>>,
+    )>
+    where
+        Self: 'dr,
+    {
         type Binding<C, P> = super::super::stages::points::BindingStage<C, P>;
         let extension = crate::profile::native_extension::<C::Profile>();
         let (binding, builder) = builder.add_stage::<Binding<C::NestedCurve, C::Profile>>()?;
@@ -196,9 +219,33 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
         // the BridgeHash stage it folds, or the terminal verifier does at
         // the root. The y challenge is
         // derived in hashes and read here, since hashes owns coverage.
-        let y = unified_output.y.read(dr, allocator)?;
-        let zeta = unified_output.w.read(dr, allocator)?;
-        let bridge_hash = unified_output.bridge_hash_commitment.read(dr, allocator)?;
+        let derived = if let Some(log2_circuits) = hashes_domain {
+            Some(hashes::enforce(
+                dr,
+                allocator,
+                self.params,
+                log2_circuits,
+                &preamble,
+                &outer_error,
+                &mut unified_output,
+                true,
+            )?)
+        } else {
+            None
+        };
+        let (y, zeta, bridge_hash) = if let Some(derived) = &derived {
+            (
+                derived.y.clone(),
+                derived.w.clone(),
+                derived.bridge_hash.clone(),
+            )
+        } else {
+            (
+                unified_output.y.read(dr, allocator)?,
+                unified_output.w.read(dr, allocator)?,
+                unified_output.bridge_hash_commitment.read(dr, allocator)?,
+            )
+        };
         let mut bridge_hash_coordinates = Vec::with_capacity(2);
         bridge_hash.write(dr, &mut bridge_hash_coordinates)?;
         for (staged, unified) in preamble
@@ -208,7 +255,15 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
         {
             staged.enforce_equal(dr, unified)?;
         }
-        let application_ky = preamble.application_ky(dr, &y, &zeta, &bridge_hash)?;
+        let application_ky = preamble.application_ky_with_headers(
+            dr,
+            &y,
+            &zeta,
+            &bridge_hash,
+            derived
+                .as_ref()
+                .and_then(|derived| derived.headers.as_ref()),
+        )?;
 
         // The compute_v bridge k(y) values: the children's unified
         // instances followed by what each child's compute_v exported for
@@ -241,7 +296,10 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
         )?;
 
         // Get layer 1 folding challenges from the unified instance.
-        let mu = unified_output.mu.read(dr, allocator)?;
+        let mu = match &derived {
+            Some(derived) => derived.mu.clone(),
+            None => unified_output.mu.read(dr, allocator)?,
+        };
         let fold_products = revdot::ClaimFolder::new(&mu);
 
         // Assemble k(y) values from multiple sources. The ordering must match
@@ -349,7 +407,10 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
         }
 
         // The second folding layer uses its own challenge.
-        let mu_prime = unified_output.mu_prime.read(dr, allocator)?;
+        let mu_prime = match &derived {
+            Some(derived) => derived.mu_prime.clone(),
+            None => unified_output.mu_prime.read(dr, allocator)?,
+        };
 
         // Compute the final folded revdot claim c via layer 2 reduction.
         // The collapsed values checked above are this layer's k(y) inputs.
@@ -380,7 +441,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
 
         // Bind the walked child commitments to the child's instance. The
         // challenge-stage commitment includes the child's lifted pre_beta
-        // term, which its own challenge binders leave out.
+        // term. Standard checks it in the child's final challenge binder.
         let generator = C::nested_generators(self.params).g()
             [super::super::stages::eval::generator_index::<C, R>(
                 nested::stages::challenges::BETA_INDEX,
@@ -407,18 +468,27 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
                 walked.enforce_equal(dr, absorbed)?;
             }
 
-            let pre_beta =
-                EndoscalarChallenge::from_element(dr, allocator, child.unified.pre_beta.clone())?;
-            let bits = Endoscalar::extract(pre_beta);
-            let generator = Point::constant(dr, generator)?;
-            let beta_term = bits.group_scale(dr, &generator)?;
-            let expected = NonzeroBank::scope(dr, |dr, bank| {
-                child
-                    .unified
-                    .nested_challenges_partial
-                    .add_incomplete(dr, &beta_term, bank)
-            })?;
-            bound.challenges.enforce_equal(dr, &expected)?;
+            if C::Profile::MERGE_NATIVE_HASHES_COLLAPSE {
+                bound
+                    .challenges
+                    .enforce_equal(dr, &child.unified.nested_challenges_binding)?;
+            } else {
+                let pre_beta = EndoscalarChallenge::from_element(
+                    dr,
+                    allocator,
+                    child.unified.pre_beta.clone(),
+                )?;
+                let bits = Endoscalar::extract(pre_beta);
+                let generator = Point::constant(dr, generator)?;
+                let beta_term = bits.group_scale(dr, &generator)?;
+                let expected = NonzeroBank::scope(dr, |dr, bank| {
+                    child
+                        .unified
+                        .nested_challenges_binding
+                        .add_incomplete(dr, &beta_term, bank)
+                })?;
+                bound.challenges.enforce_equal(dr, &expected)?;
+            }
 
             // The child's P_n as walked is the one its own bind_endoscalar
             // pinned to its instance.
@@ -436,7 +506,74 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
                 .enforce_equal(dr, &child.unified.nested_registry_xy_commitment)?;
         }
 
-        let (output, aux) = unified_output.finish(dr, allocator)?;
-        Ok(WithAux::new(output, aux))
+        let (unified, aux) = unified_output.finish_no_suffix(dr, allocator)?;
+        let output = hashes::Output {
+            unified,
+            step_binding: super::super::online::step_binding_wires::<_, C::Profile>(
+                &preamble.own.online,
+            ),
+            output_header: preamble.own.output_header,
+            circuit_id: preamble.own.circuit_id,
+        };
+        Ok((output, Element::zero(dr), aux))
+    }
+}
+
+/// The native hashes claim extended with collapse on the inner-error chain.
+pub struct WithHashes<'params, C: Cycle, R, const HEADER_SIZE: usize, FP: revdot::Parameters> {
+    collapse: Circuit<'params, C, R, HEADER_SIZE, FP>,
+    log2_circuits: u32,
+}
+
+impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters>
+    WithHashes<'params, C, R, HEADER_SIZE, FP>
+{
+    /// Creates the merged circuit with the native registry domain size.
+    pub fn new(
+        params: &'params C::Params,
+        log2_circuits: u32,
+    ) -> MultiStage<C::CircuitField, R, Self> {
+        MultiStage::new(Self {
+            collapse: Circuit {
+                params,
+                _marker: PhantomData,
+            },
+            log2_circuits,
+        })
+    }
+}
+
+impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters>
+    MultiStageCircuit<C::CircuitField, R> for WithHashes<'_, C, R, HEADER_SIZE, FP>
+{
+    type Last = native_inner_error::Stage<C, R, HEADER_SIZE, FP>;
+    type Instance<'source> = &'source unified::Instance<C>;
+    type Witness<'source> = Witness<'source, C, R, HEADER_SIZE, FP>;
+    type Output = Kind![C::CircuitField; WithSuffix<'_, _, hashes::Output<'_, _, C, HEADER_SIZE>>];
+    type Aux<'source> = unified::Instance<C>;
+
+    fn instance<'dr, 'source: 'dr, D: Driver<'dr, F = C::CircuitField>>(
+        &self,
+        _: &mut D,
+        _: DriverValue<D, Self::Instance<'source>>,
+    ) -> Result<Bound<'dr, D, Self::Output>>
+    where
+        Self: 'dr,
+    {
+        unreachable!("instance for internal circuits is not invoked")
+    }
+
+    fn witness<'a, 'dr, 'source: 'dr, D: Driver<'dr, F = C::CircuitField>>(
+        &self,
+        builder: StageBuilder<'a, 'dr, D, R, (), Self::Last>,
+        witness: DriverValue<D, Self::Witness<'source>>,
+    ) -> Result<WithAux<Bound<'dr, D, Self::Output>, DriverValue<D, Self::Aux<'source>>>>
+    where
+        Self: 'dr,
+    {
+        let (output, zero, aux) =
+            self.collapse
+                .synthesize(builder, witness, Some(self.log2_circuits))?;
+        Ok(WithAux::new(WithSuffix::new(output, zero), aux))
     }
 }

@@ -36,7 +36,7 @@ stage polynomials.
 
 | Side | Circuit Polynomials | Stage Polynomials |
 |---|---|---|
-| native, 22 | `Hashes`, `Collapse`, `ComputeV`, `BindChallenges(0)`, `BindEndoscalar`, `EndoscalingStep(0..=5)` | `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsPreamble`, `PointsRegistryWx`, `PointsAb`, `PointsF`, `PointsWalk` |
+| native, 21 | `Hashes`, `ComputeV`, `BindChallenges(0)`, `BindEndoscalar`, `EndoscalingStep(0..=5)` | `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsPreamble`, `PointsRegistryWx`, `PointsAb`, `PointsF`, `PointsWalk` |
 | nested, 21 | `EndoscalingStep(0..=7)`, `Collapse` | `EndoscalarStage`, `PointsStage`, `BridgePreamble`, `BridgeHash`, `BridgeSPrime`, `BridgeInnerError`, `BridgeOuterError`, `BridgeAB`, `BridgeQuery`, `BridgeF`, `BridgeEval`, `ChallengeStage` |
 
 Each polynomial is stored with its commitment, $R[\cdot] \in \E_q$ for a native
@@ -56,7 +56,7 @@ of that trace.
 |---|---|
 | `circuit_id` | native registry index of the step's circuit |
 | challenges | $w, y, z, \mu, \mu', x, \alpha, u, \text{pre\_beta} \in \F_p$ |
-| `nested_challenges_partial` | a point of $\E_p$, defined with the [challenge stage](stage_contents.md#challenge-stage) |
+| `nested_challenges_binding` | a point of $\E_p$, defined with the [challenge stage](stage_contents.md#challenge-stage) |
 | `bridge_alpha` | an element of $\F_q$ whose square is the $\v{a}_0$ of the `BridgeAB` stage |
 
 The proof has no field for a header. Its output header is recomputed from the
@@ -116,7 +116,7 @@ commitment it names.
 | `mu` | 12 | $\mu$ | `hashes` |
 | `bridge_outer_error_commitment` | 13, 14 | $R_q[\texttt{BridgeOuterError}]$ | `hashes` |
 | `mu_prime` | 15 | $\mu'$ | `hashes` |
-| `c` | 16 | $c$ | `collapse` |
+| `c` | 16 | $c$ | `hashes` |
 | `bridge_ab_commitment` | 17, 18 | $R_q[\texttt{BridgeAB}]$ | `hashes` |
 | `x` | 19 | $x$ | `hashes` |
 | `bridge_query_commitment` | 20, 21 | $R_q[\texttt{BridgeQuery}]$ | `hashes` |
@@ -126,7 +126,7 @@ commitment it names.
 | `bridge_eval_commitment` | 26, 27 | $R_q[\texttt{BridgeEval}]$ | `hashes` |
 | `pre_beta` | 28 | $\text{pre\_beta}$ | `hashes` |
 | `v` | 29 | $v$ | `compute_v` |
-| `nested_challenges_partial` | 30, 31 | see [challenge stage](stage_contents.md#challenge-stage) | `bind_challenges[0]` |
+| `nested_challenges_binding` | 30, 31 | see [challenge stage](stage_contents.md#challenge-stage) | `bind_challenges[0]` |
 | `nested_p_commitment` | 32, 33 | $P_q$ | `bind_endoscalar` |
 | `nested_a_commitment` | 34, 35 | $[A_q]$ | `bind_endoscalar` |
 | `nested_b_commitment` | 36, 37 | $[B_q]$ | `bind_endoscalar` |

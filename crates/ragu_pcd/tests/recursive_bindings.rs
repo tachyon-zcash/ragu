@@ -125,7 +125,7 @@ mod challenge_binding {
         proof.nested_challenges_rx =
             challenges::Stage::<EqAffine, R, crate::profile::Standard>::rx(Fq::ZERO, changed)?;
         proof.nested_challenges_commitment.0 = nested_commit(app, &proof.nested_challenges_rx);
-        proof.nested_challenges_partial = partials.binding;
+        proof.nested_challenges_binding = partials.binding;
         let wires =
             stage_wire_indices::<_, R, native::stages::eval::Stage<C, R, HEADER_SIZE>>(|stage| {
                 wires_of(&stage.partials)
@@ -159,7 +159,7 @@ mod challenge_binding {
                 crate::internal::nested::stages::challenges::BETA_INDEX,
             )];
         assert_eq!(
-            (proof.nested_challenges_partial.to_projective()
+            (proof.nested_challenges_binding.to_projective()
                 + beta_generator * nested::challenge::<C>(proof.pre_beta())?)
             .to_affine(),
             proof.nested_challenges_commitment(),
@@ -271,7 +271,7 @@ mod challenge_binding {
         for case in ["partial", "pre_beta", "pre_beta_with_compensating_partial"] {
             let (mut proof, data) = honest.clone().into_parts();
             if case == "partial" {
-                proof.nested_challenges_partial = (proof.nested_challenges_partial.to_projective()
+                proof.nested_challenges_binding = (proof.nested_challenges_binding.to_projective()
                     + Ep::generator() * delta)
                     .to_affine();
             } else {
@@ -293,8 +293,8 @@ mod challenge_binding {
                 let new_beta = nested::challenge::<C>(proof.pre_beta())?;
                 assert_ne!(new_beta, old_beta);
                 if case == "pre_beta_with_compensating_partial" {
-                    proof.nested_challenges_partial =
-                        (proof.nested_challenges_partial.to_projective()
+                    proof.nested_challenges_binding =
+                        (proof.nested_challenges_binding.to_projective()
                             + beta_generator * (old_beta - new_beta))
                             .to_affine();
                     // The entire parent binding still agrees, even though the
@@ -430,7 +430,7 @@ fn native_instance(proof: &Proof<C, R>) -> native::unified::Instance<C> {
         bridge_eval_commitment: proof.bridge_eval_commitment(),
         pre_beta: proof.pre_beta(),
         v: proof.v(),
-        nested_challenges_partial: proof.nested_challenges_partial(),
+        nested_challenges_binding: proof.nested_challenges_binding(),
         nested_p_commitment: proof.nested_p_commitment(),
         nested_a_commitment: proof.nested_a_commitment(),
         nested_b_commitment: proof.nested_b_commitment(),

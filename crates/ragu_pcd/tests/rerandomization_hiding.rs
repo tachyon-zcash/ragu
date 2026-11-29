@@ -125,7 +125,7 @@ impl<'a> Parts<'a> {
             nested_registry_xy_poly,
             nested_p_poly,
             nested_challenges_rx,
-            nested_challenges_partial,
+            nested_challenges_binding,
             nested_collapse_rx,
             nested_endoscaling_step_commitments,
             nested_extension_circuit_commitments,
@@ -217,7 +217,6 @@ impl<'a> Parts<'a> {
             ("native_eval_rx", Blinded, native_eval_rx),
             ("native_p_poly", Dense, native_p_poly),
             ("native_hashes_rx", Blinded, native_hashes_rx),
-            ("native_collapse_rx", Blinded, native_collapse_rx),
             ("native_compute_v_rx", Blinded, native_compute_v_rx),
             (
                 "native_bind_endoscalar_rx",
@@ -289,6 +288,11 @@ impl<'a> Parts<'a> {
                 .map(|rx| ("nested_endoscaling_step_rxs", Blinded, rx)),
         );
 
+        native.extend(
+            native_collapse_rx
+                .iter()
+                .map(|rx| ("native_collapse_rx", Blinded, rx)),
+        );
         let mut host = Vec::from([
             native_preamble_commitment.0,
             native_inner_error_commitment.0,
@@ -300,7 +304,6 @@ impl<'a> Parts<'a> {
             native_eval_commitment.0,
             native_p_commitment.0,
             native_hashes_commitment.0,
-            native_collapse_commitment.0,
             native_compute_v_commitment.0,
             native_bind_endoscalar_commitment.0,
             native_points_binding_commitment.0,
@@ -310,11 +313,12 @@ impl<'a> Parts<'a> {
             native_points_f_commitment.0,
             native_points_walk_commitment.0,
         ]);
+        host.extend(native_collapse_commitment.iter().map(|c| c.0));
         host.extend(native_bind_challenges_commitments.iter().map(|c| c.0));
         host.extend(native_endoscaling_step_commitments.iter().map(|c| c.0));
 
         let mut nested_points = Vec::from([
-            *nested_challenges_partial,
+            *nested_challenges_binding,
             nested_endoscalar_commitment.0,
             nested_points_commitment.0,
             nested_a_commitment.0,

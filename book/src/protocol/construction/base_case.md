@@ -16,7 +16,7 @@ native [predicate](internal_circuits.md) $\text{base}$ is read by `collapse` and
 The prover sets $\sigma = +1$ when both headers end in $2$ and $\sigma = -1$
 otherwise. No nested circuit constrains $\sigma$. The native
 `bind_challenges[0]` places $\pm \Gamma_8$, the generator of the sign's
-position, in `nested_challenges_partial` according to $\text{base}$, and the
+position, in `nested_challenges_binding` according to $\text{base}$, and the
 [binding chain](stage_contents.md#challenge-stage) of the challenge stage
 carries that sign to the polynomial that the nested claims are about.
 

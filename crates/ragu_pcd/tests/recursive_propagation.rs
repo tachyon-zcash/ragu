@@ -571,13 +571,13 @@ pub(crate) mod support {
             };
             let mut wires = wires_of(&child.unified.c)?;
             wires.extend(wires_of(&child.unified.pre_beta)?);
-            wires.extend(wires_of(&child.unified.nested_challenges_partial)?);
+            wires.extend(wires_of(&child.unified.nested_challenges_binding)?);
             Ok(wires)
         })?;
         let reader = StageReader::new(&parent.native_preamble_rx);
         let expected: Vec<_> = [child.native_c(), child.pre_beta()]
             .into_iter()
-            .chain(coordinates(child.nested_challenges_partial()))
+            .chain(coordinates(child.nested_challenges_binding()))
             .collect();
         assert_eq!(
             native_claims
@@ -1507,8 +1507,8 @@ mod commitments {
                     crate::internal::nested::stages::challenges::BETA_INDEX,
                 )
             {
-                changed.nested_challenges_partial =
-                    (changed.nested_challenges_partial.to_projective()
+                changed.nested_challenges_binding =
+                    (changed.nested_challenges_binding.to_projective()
                         + C::nested_generators(app.params).g()[coefficient] * delta)
                         .to_affine();
             }
@@ -1580,7 +1580,7 @@ mod commitments {
             "challenge commitment is not the generator combination of the lifts"
         );
         assert_eq!(
-            parent.nested_challenges_partial(),
+            parent.nested_challenges_binding(),
             binding.to_affine(),
             "the exported binding is not the commitment without beta's term"
         );
@@ -1608,7 +1608,7 @@ mod commitments {
                 assert_eq!(partials.partials[k], acc.to_affine(), "partial {k}");
             }
         }
-        assert_eq!(parent.nested_challenges_partial(), partials.binding);
+        assert_eq!(parent.nested_challenges_binding(), partials.binding);
 
         Ok(())
     }

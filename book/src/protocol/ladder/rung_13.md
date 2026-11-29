@@ -56,14 +56,13 @@ combination of generators weighted by its contents. The native
 `bind_challenges` circuits recompute that combination from the transcript's
 challenges, which ties the nested side's challenges to the hash.
 
-One challenge cannot be bound this way within the same fuse. The binding
-circuits keep their running sums in the `eval` stage, and `pre_beta` is squeezed
-only after that stage is committed. The fuse therefore exports the combination
-without its $\beta_q$ term, and the parent's native `collapse` circuit adds the term
-and compares the result with the commitment the parent uses. The root has no
-parent, so the decider recomputes the root's whole challenge stage from the
-challenges and the root's circuit identifier, which determines the sign, and
-compares.
+The first group uses a running sum in the `eval` stage, which is committed
+before `pre_beta` is squeezed. Standard's final binder takes the beta term
+from the unified instance. The parent checks the resulting full commitment
+against the point it uses. Profiles with separate hashes and collapse add
+the beta term in the parent. At the root the decider recomputes the whole
+challenge stage from the challenges and the root's circuit identifier,
+which determines the sign.
 
 Extracting an endoscalar from a transcript output requires the output's
 canonical value to be below $2^{254}$. A uniform element of $\F_p$ misses that

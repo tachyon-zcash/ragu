@@ -386,9 +386,9 @@ instance that the parent binds to `BridgeHash`.
    sign ($+1$ if both input headers have suffix $2$, $-1$ otherwise), and
    $\beta_q$. Each occupies an $\v{a}$ wire with its $\v{d}$ wire zero,
    and the stage's free coefficients are zero. The native `bind_challenges`
-   circuits compute `nested_challenges_partial` from the eight challenges and
-   the headers. A parent's `collapse` adds the $\beta_q$ term and checks the
-   stage commitment, as the
+   circuits compute `nested_challenges_binding` from the eight challenges and
+   the headers. Standard checks the $\beta_q$ term in its final challenge
+   binder and the parent checks the full commitment, as the
    [figure](construction/stage_contents.md#challenge-stage) of that chain
    shows. The
    [uncompressed root check](construction/decider.md#decider-checks)
@@ -397,7 +397,7 @@ instance that the parent binds to `BridgeHash`.
 ### Final message {#iop-final}
 
 $\mathcal{P}$ forms the two batched polynomials
-$$p = \beta^{69} f + \sum_{j < 69} \beta^{68 - j} \psi_j,\qquad
+$$p = \beta^{67} f + \sum_{j < 67} \beta^{66 - j} \psi_j,\qquad
 p_q = \beta_q^{59} f_q + \sum_{j < 59} \beta_q^{58 - j} \psi_{q,j}.$$
 It sends $c=\revdot{A}{B}$, $v=p(u)$, $c_q=\revdot{A_q}{B_q}$,
 $v_q=p_q(u_q)$ and the bridge-hash coordinates $(h_x,h_y)$.

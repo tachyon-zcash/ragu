@@ -54,7 +54,8 @@ its public output, and constrains only the slots listed for it on the
 ### `hashes` {#hashes}
 
 The circuit replays the full transcript and checks two targets of each
-child. Public output: [$k_{\text{bridge}}$](proof.md#native-unified), over the
+child. Standard also runs the collapse checks below in this circuit on
+the inner-error stage chain. Public output: [$k_{\text{bridge}}$](proof.md#native-unified), over the
 unified instance and the fuse's own $\text{hdr}_O$ and $\omega_{\text{id}}$ of
 the `preamble` stage.
 
@@ -128,17 +129,17 @@ it.
 
 #### Child commitments {#bind-beta}
 
-Native `collapse` ties each child's points in `points::BindingStage` to that
-child's unified instance and completes the child's challenge stage commitment.
+Native collapse ties each child's points in `points::BindingStage` to that
+child's unified instance.
 For each child $i$, with $\mathcal{B}^{(i)}$ the child's block of
 `points::BindingStage`:
 
 1. the nine points `bridges` of $\mathcal{B}^{(i)}$ equal the nine bridge
    commitments of $U^{(i)}$, in order;
-2. $\text{pre\_beta}^{(i)}$ is decomposed, and
-
-   $$\mathcal{B}^{(i)}.\texttt{challenges} = U^{(i)}.\texttt{nested\_challenges\_partial} + \beta_q^{(i)} \cdot \Gamma_9;$$
-
+2. the challenge stage point equals `nested_challenges_binding` in
+   Standard. Profiles with a separate collapse circuit add the
+   $\beta_q^{(i)} \cdot \Gamma_9$ term to the stored binding before
+   checking equality;
 3. the points `p`, `a`, `b` and `registry_xy` of $\mathcal{B}^{(i)}$ equal the
    slots `nested_p_commitment`, `nested_a_commitment`, `nested_b_commitment` and
    `nested_registry_xy_commitment` of $U^{(i)}$.
@@ -157,9 +158,9 @@ the folded polynomials and computes $v$. Public output:
    the inverses of $x$ and $z$, so the circuit requires $x \ne 0$ and $z \ne 0$.
 4. $\text{ax}$ and $\text{bx}$ are computed as on the
    [batch page](batch.md#ax-bx).
-5. For each of the $45$ opening points $\rho$ an inverse $d_\rho$ is allocated
+5. For each of the $43$ opening points $\rho$ an inverse $d_\rho$ is allocated
    with $d_\rho \cdot (u - \rho) = 1$. The points are $u^{(i)}$, $y^{(i)}$ and
-   $x^{(i)}$ for each child, $w$, $x$, $y$, $xz$, $\omega_{\text{id}}$, the $28$
+   $x^{(i)}$ for each child, $w$, $x$, $y$, $xz$, $\omega_{\text{id}}$, the $26$
    constants $\omega_j$, and the six $\xi_s$.
 6. $v$ is computed by the [batch formula](batch.md#batch-structure) over the
    $101$ native openings and the $69$ evaluations of the `eval` stage, with
@@ -177,7 +178,8 @@ The Standard profile checks the nested challenge commitment in two groups.
 `compute_v` decomposes the first three challenges, scales their fixed
 generators, and checks the partial sum in `eval`. The standalone
 `bind_challenges` circuit scales the remaining five, adds the base-case
-sign's term, and checks the sum against `nested_challenges_partial`. See the [challenge stage commitment](stage_contents.md#challenge-stage).
+sign and $\beta_q$ terms, and checks the resulting full commitment against
+`nested_challenges_binding`. See the [challenge stage commitment](stage_contents.md#challenge-stage).
 
 ### `bind_endoscalar` {#bind-endoscalar}
 

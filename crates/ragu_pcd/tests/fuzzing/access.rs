@@ -44,7 +44,7 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
                 Query => &mut self.native_query_rx,
                 Eval => &mut self.native_eval_rx,
                 Hashes => &mut self.native_hashes_rx,
-                Collapse => &mut self.native_collapse_rx,
+                Collapse => &mut self.native_collapse_rx[0],
                 ComputeV => &mut self.native_compute_v_rx,
                 BindChallenges(k) => &mut self.native_bind_challenges_rxs[k as usize],
                 BindEndoscalar => &mut self.native_bind_endoscalar_rx,
@@ -127,8 +127,8 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
     }
 
     /// The nested challenge stage's exported partial binding, mutably.
-    pub(crate) fn nested_challenges_partial_mut(&mut self) -> &mut C::NestedCurve {
-        &mut self.nested_challenges_partial
+    pub(crate) fn nested_challenges_binding_mut(&mut self) -> &mut C::NestedCurve {
+        &mut self.nested_challenges_binding
     }
 
     /// The proof's `index`-th online polynomial, mutably, or `None` past
@@ -172,7 +172,7 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
                 Query => &mut self.native_query_commitment.0,
                 Eval => &mut self.native_eval_commitment.0,
                 Hashes => &mut self.native_hashes_commitment.0,
-                Collapse => &mut self.native_collapse_commitment.0,
+                Collapse => &mut self.native_collapse_commitment[0].0,
                 ComputeV => &mut self.native_compute_v_commitment.0,
                 BindChallenges(k) => &mut self.native_bind_challenges_commitments[k as usize].0,
                 BindEndoscalar => &mut self.native_bind_endoscalar_commitment.0,

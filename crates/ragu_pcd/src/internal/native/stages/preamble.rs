@@ -249,6 +249,15 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
         dr: &mut D,
         y: &Element<'dr, D>,
     ) -> Result<(Element<'dr, D>, Element<'dr, D>)> {
+        self.unified_ky_values_with_header(dr, y, None)
+    }
+
+    pub(crate) fn unified_ky_values_with_header(
+        &self,
+        dr: &mut D,
+        y: &Element<'dr, D>,
+        header: Option<(&Element<'dr, D>, &Element<'dr, D>)>,
+    ) -> Result<(Element<'dr, D>, Element<'dr, D>)> {
         let mut ky = Horner::new(y);
         self.unified.write(dr, &mut ky)?;
 
@@ -259,7 +268,11 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
                 ky.finish_ky(dr)?
             }),
             ({
-                self.output_header.write(dr, &mut ky)?;
+                if let Some((power, value)) = header {
+                    ky.append_evaluated(dr, power, value)?;
+                } else {
+                    self.output_header.write(dr, &mut ky)?;
+                }
                 self.circuit_id.write(dr, &mut ky)?;
                 self.step_binding.write(dr, &mut ky)?;
                 Element::zero(dr).write(dr, &mut ky)?;
@@ -570,6 +583,12 @@ pub fn encode_output_header<'dr, D: Driver<'dr>, H: Header<D::F>, const HEADER_S
     })
 }
 
+/// Child header evaluations shared by the transcript and collapse checks.
+pub(crate) struct HeaderEvaluations<'dr, D: Driver<'dr>> {
+    pub power: Element<'dr, D>,
+    pub children: [Element<'dr, D>; 2],
+}
+
 /// Prover-internal output of the native preamble stage.
 ///
 /// This is stage communication data, not part of the circuit's public instance.
@@ -634,12 +653,51 @@ impl<'dr, D: Driver<'dr>, C: ProfiledCycle<CircuitField = D::F>, const HEADER_SI
         zeta: &Element<'dr, D>,
         bridge_hash: &Point<'dr, D, C::NestedCurve>,
     ) -> Result<Element<'dr, D>> {
+        self.application_ky_with_headers(dr, y, zeta, bridge_hash, None)
+    }
+
+    pub(crate) fn header_evaluations(
+        &self,
+        dr: &mut D,
+        y: &Element<'dr, D>,
+    ) -> Result<HeaderEvaluations<'dr, D>> {
+        let mut power = Element::one();
+        for bit in (0..(usize::BITS - HEADER_SIZE.leading_zeros())).rev() {
+            power = power.square(dr)?;
+            if (HEADER_SIZE >> bit) & 1 == 1 {
+                power = power.mul(dr, y)?;
+            }
+        }
+        let mut left = Horner::new(y);
+        self.left.output_header.write(dr, &mut left)?;
+        let mut right = Horner::new(y);
+        self.right.output_header.write(dr, &mut right)?;
+        Ok(HeaderEvaluations {
+            power,
+            children: [left.finish(dr), right.finish(dr)],
+        })
+    }
+
+    pub(crate) fn application_ky_with_headers(
+        &self,
+        dr: &mut D,
+        y: &Element<'dr, D>,
+        zeta: &Element<'dr, D>,
+        bridge_hash: &Point<'dr, D, C::NestedCurve>,
+        headers: Option<&HeaderEvaluations<'dr, D>>,
+    ) -> Result<Element<'dr, D>> {
         let mut ky = Horner::new(y);
         zeta.write(dr, &mut ky)?;
         self.own.online.write(dr, &mut ky)?;
         bridge_hash.write(dr, &mut ky)?;
-        self.left.output_header.write(dr, &mut ky)?;
-        self.right.output_header.write(dr, &mut ky)?;
+        if let Some(headers) = headers {
+            for value in &headers.children {
+                ky.append_evaluated(dr, &headers.power, value)?;
+            }
+        } else {
+            self.left.output_header.write(dr, &mut ky)?;
+            self.right.output_header.write(dr, &mut ky)?;
+        }
         self.own.output_header.write(dr, &mut ky)?;
         ky.finish_ky(dr)
     }

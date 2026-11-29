@@ -177,7 +177,9 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             self.params,
             &nested_challenges,
         );
-        builder.set_nested_challenges_partial(binding.binding);
+        if !C::Profile::MERGE_NATIVE_HASHES_COLLAPSE {
+            builder.set_nested_challenges_binding(binding.binding);
+        }
         builder.set_native_eval_rx(
             native::stages::eval::Stage::<C, R, HEADER_SIZE>::rx(
                 C::CircuitField::ONE,
@@ -188,7 +190,9 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         // native_p_poly: deferred until after endoscaling computation,
         // since the real p commitment is the PointsStage last interstitial.
         builder.set_native_hashes_rx(ones_host.clone());
-        builder.set_native_collapse_rx(ones_host.clone());
+        if !C::Profile::MERGE_NATIVE_HASHES_COLLAPSE {
+            builder.set_native_collapse_rx(ones_host.clone());
+        }
         builder.set_native_compute_v_rx(ones_host.clone());
         builder.set_native_bind_challenges_rxs(vec![
             ones_host.clone();
@@ -282,6 +286,9 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             )
             .expect("trivial challenge stage rx"),
         );
+        if C::Profile::MERGE_NATIVE_HASHES_COLLAPSE {
+            builder.set_nested_challenges_binding(builder.nested_challenges_commitment());
+        }
         builder.set_nested_collapse_rx(ones_nested.clone());
 
         // Bridge polynomials: compute via Stage::rx() with trivial witnesses
@@ -471,7 +478,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             let registry_xy_commitment = builder.native_registry_xy_commitment();
             let trivial_child_witness = nested::stages::preamble::ChildWitness {
                 hashes: host_commitment,
-                collapse: host_commitment,
+                collapse: FixedVec::from_fn(|_| host_commitment),
                 compute_v: host_commitment,
                 bind_challenges: FixedVec::from_fn(|_| host_commitment),
                 bind_endoscalar: host_commitment,

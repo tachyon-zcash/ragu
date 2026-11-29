@@ -610,7 +610,7 @@ fn proof_lines<C: FixtureCycle>(proof: &Proof<C, C::Rank>, lines: &mut Lines) {
         nested_registry_xy_poly,
         nested_p_poly,
         nested_challenges_rx,
-        nested_challenges_partial,
+        nested_challenges_binding,
         nested_collapse_rx,
         nested_endoscaling_step_commitments: _,
         nested_extension_circuit_commitments: _,
@@ -709,7 +709,9 @@ fn proof_lines<C: FixtureCycle>(proof: &Proof<C, C::Rank>, lines: &mut Lines) {
     lines.poly("native_eval_rx", native_eval_rx);
     lines.poly("native_p_poly", native_p_poly);
     lines.poly("native_hashes_rx", native_hashes_rx);
-    lines.poly("native_collapse_rx", native_collapse_rx);
+    if let Some(rx) = native_collapse_rx.first() {
+        lines.poly("native_collapse_rx", rx);
+    }
     lines.poly("native_compute_v_rx", native_compute_v_rx);
     lines.polys("native_bind_challenges_rxs", native_bind_challenges_rxs);
     lines.poly("native_bind_endoscalar_rx", native_bind_endoscalar_rx);
@@ -749,7 +751,7 @@ fn proof_lines<C: FixtureCycle>(proof: &Proof<C, C::Rank>, lines: &mut Lines) {
     lines.poly("nested_registry_xy_poly", nested_registry_xy_poly);
     lines.poly("nested_p_poly", nested_p_poly);
     lines.poly("nested_challenges_rx", nested_challenges_rx);
-    lines.point("nested_challenges_partial", nested_challenges_partial);
+    lines.point("nested_challenges_binding", nested_challenges_binding);
     lines.poly("nested_collapse_rx", nested_collapse_rx);
 
     lines.field("w", w);
@@ -906,7 +908,7 @@ fn encode_compressed<C: Cycle>(proof: &CompressedProof<C>, out: &mut Writer) {
         nested: nested_commitments,
         nested_registry_xy,
         nested_p,
-        nested_challenges_partial,
+        nested_challenges_binding,
         bridge_alpha,
         c,
         v,
@@ -929,7 +931,7 @@ fn encode_compressed<C: Cycle>(proof: &CompressedProof<C>, out: &mut Writer) {
     out.points(nested_commitments);
     out.point(nested_registry_xy);
     out.point(nested_p);
-    out.point(nested_challenges_partial);
+    out.point(nested_challenges_binding);
     out.field(bridge_alpha);
     out.field(c);
     out.field(v);
@@ -1034,7 +1036,7 @@ fn decode_compressed<C: Cycle>(cursor: &mut Cursor<'_>) -> Option<CompressedProo
     let nested_commitments = cursor.points()?;
     let nested_registry_xy = cursor.point()?;
     let nested_p = cursor.point()?;
-    let nested_challenges_partial = cursor.point()?;
+    let nested_challenges_binding = cursor.point()?;
     let bridge_alpha = cursor.field()?;
     let c = cursor.field()?;
     let v = cursor.field()?;
@@ -1102,7 +1104,7 @@ fn decode_compressed<C: Cycle>(cursor: &mut Cursor<'_>) -> Option<CompressedProo
         nested: nested_commitments,
         nested_registry_xy,
         nested_p,
-        nested_challenges_partial,
+        nested_challenges_binding,
         bridge_alpha,
         c,
         v,
@@ -1868,7 +1870,7 @@ fn random_compressed<C: Cycle>(shape: &CompressedProof<C>, tape: &mut Tape) -> C
         nested: tape.points(lengths.nested.len()),
         nested_registry_xy: tape.point(),
         nested_p: tape.point(),
-        nested_challenges_partial: tape.point(),
+        nested_challenges_binding: tape.point(),
         bridge_alpha: tape.field(),
         c: tape.field(),
         v: tape.field(),

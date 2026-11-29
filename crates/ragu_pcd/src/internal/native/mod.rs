@@ -161,7 +161,7 @@ const FIXED_RX_WITHOUT_BINDERS: usize = 15;
 
 /// The count of fixed native polynomials for this profile.
 pub(crate) const fn num_fixed_rx<P: Profile>() -> usize {
-    FIXED_RX_WITHOUT_BINDERS + num_binders::<P>()
+    FIXED_RX_WITHOUT_BINDERS + num_binders::<P>() - P::MERGE_NATIVE_HASHES_COLLAPSE as usize
 }
 
 /// Standalone binders in the standard profile.
@@ -188,7 +188,20 @@ impl<P: Profile> Len for NumBinders<P> {
 /// The native internal circuits that are not endoscaling steps: the rx
 /// polynomials' circuits and stages, the four final stage masks, and the
 /// application stage's mask and final mask.
-pub const NUM_FIXED_INTERNAL: usize = NUM_FIXED_RX + 4 + 2;
+pub const NUM_FIXED_INTERNAL: usize = num_fixed_internal::<crate::profile::Standard>();
+
+const fn num_fixed_internal<P: Profile>() -> usize {
+    num_fixed_rx::<P>() + 6 - P::MERGE_NATIVE_HASHES_COLLAPSE as usize
+}
+
+/// The standalone collapse trace, present only when hashes and collapse are separate.
+pub struct NumCollapse<P: Profile>(PhantomData<P>);
+
+impl<P: Profile> Len for NumCollapse<P> {
+    fn len() -> usize {
+        usize::from(!P::MERGE_NATIVE_HASHES_COLLAPSE)
+    }
+}
 
 /// The minimum groups for the native quotient fold: fourteen groups with
 /// seven claims each provide room for 98 claims, and the fifteenth holds the
@@ -205,8 +218,10 @@ pub const FOLD_GROUP_SIZE: usize = 8;
 /// circuit's claim per child, and each mask's claim across both.
 pub fn num_claims<P: Profile>() -> usize {
     let extension = crate::profile::extension_lengths::<P>(false);
-    let circuits = 4 + num_binders::<P>() + NumStepCircuits::<P>::len() + extension.circuits;
-    let masks = 17 + extension.masks;
+    let circuits = 4 + num_binders::<P>() - P::MERGE_NATIVE_HASHES_COLLAPSE as usize
+        + NumStepCircuits::<P>::len()
+        + extension.circuits;
+    let masks = 17 - P::MERGE_NATIVE_HASHES_COLLAPSE as usize + extension.masks;
     2 + 1 + 2 * circuits + masks
 }
 
@@ -350,7 +365,9 @@ impl InternalCircuitIndex {
         let mut slots = [None; Self::NUM];
         let mut c = 0;
         push(&mut slots, &mut c, Self::HashesCircuit);
-        push(&mut slots, &mut c, Self::CollapseCircuit);
+        if !<crate::profile::Standard as Profile>::MERGE_NATIVE_HASHES_COLLAPSE {
+            push(&mut slots, &mut c, Self::CollapseCircuit);
+        }
         push(&mut slots, &mut c, Self::ComputeVCircuit);
         {
             let mut k = 0;
@@ -379,7 +396,9 @@ impl InternalCircuitIndex {
         push(&mut slots, &mut c, Self::PointsFStage);
         push(&mut slots, &mut c, Self::PointsWalkStage);
         push(&mut slots, &mut c, Self::InnerErrorFinalStaged);
-        push(&mut slots, &mut c, Self::OuterErrorFinalStaged);
+        if !<crate::profile::Standard as Profile>::MERGE_NATIVE_HASHES_COLLAPSE {
+            push(&mut slots, &mut c, Self::OuterErrorFinalStaged);
+        }
         push(&mut slots, &mut c, Self::EvalFinalStaged);
         push(&mut slots, &mut c, Self::PointsWalkFinalStaged);
         push(&mut slots, &mut c, Self::ApplicationStage);
@@ -391,8 +410,7 @@ impl InternalCircuitIndex {
     /// The number of internal circuits registered by [`register_all`] in
     /// profile `P`, equal to the length of [`all`](Self::all).
     pub fn num<P: Profile>() -> usize {
-        num_fixed_rx::<P>()
-            + 6
+        num_fixed_internal::<P>()
             + NumStepCircuits::<P>::len()
             + crate::profile::native_extension::<P>().internal()
     }
@@ -404,6 +422,7 @@ impl InternalCircuitIndex {
     pub fn all<P: Profile>() -> Vec<Self> {
         let extension = crate::profile::native_extension::<P>();
         let all = Self::all_with(
+            P::MERGE_NATIVE_HASHES_COLLAPSE,
             num_binders::<P>(),
             NumStepCircuits::<P>::len(),
             extension.circuits.len(),
@@ -417,6 +436,7 @@ impl InternalCircuitIndex {
     /// steps, `circuits` extension circuits after the walk and `masks` extension
     /// masks after the fuse's masks.
     pub(crate) fn all_with(
+        merged: bool,
         binders: usize,
         num_steps: usize,
         circuits: usize,
@@ -427,6 +447,19 @@ impl InternalCircuitIndex {
         );
         for &id in &Self::ALL {
             match id {
+                Self::HashesCircuit => {
+                    all.push(id);
+                    if !merged {
+                        all.push(Self::CollapseCircuit);
+                    }
+                }
+                Self::InnerErrorFinalStaged => {
+                    all.push(id);
+                    if !merged {
+                        all.push(Self::OuterErrorFinalStaged);
+                    }
+                }
+                Self::CollapseCircuit | Self::OuterErrorFinalStaged => {}
                 Self::BindChallengesCircuit(0) => {
                     all.extend((0..binders as u32).map(Self::BindChallengesCircuit));
                 }
@@ -448,14 +481,18 @@ impl InternalCircuitIndex {
         use InternalCircuitIndex::*;
         let steps = NumStepCircuits::<P>::len();
         let extension = crate::profile::extension_lengths::<P>(false);
-        let endoscaling = 4 + num_binders::<P>();
+        let merged = P::MERGE_NATIVE_HASHES_COLLAPSE as usize;
+        let endoscaling = 4 + num_binders::<P>() - merged;
         let mask = endoscaling + steps + extension.circuits;
         let pos = match self {
             HashesCircuit => 0,
-            CollapseCircuit => 1,
-            ComputeVCircuit => 2,
-            BindChallengesCircuit(i) => 3 + super::checked_index(i, num_binders::<P>()),
-            BindEndoscalarCircuit => 3 + num_binders::<P>(),
+            CollapseCircuit => {
+                assert_eq!(merged, 0);
+                1
+            }
+            ComputeVCircuit => 2 - merged,
+            BindChallengesCircuit(i) => 3 - merged + super::checked_index(i, num_binders::<P>()),
+            BindEndoscalarCircuit => endoscaling - 1,
             EndoscalingStep(i) => endoscaling + super::checked_index(i, steps),
             ExtensionCircuit(i) => {
                 endoscaling + steps + super::checked_index(i, extension.circuits)
@@ -472,12 +509,15 @@ impl InternalCircuitIndex {
             PointsFStage => mask + 9,
             PointsWalkStage => mask + 10,
             InnerErrorFinalStaged => mask + 11,
-            OuterErrorFinalStaged => mask + 12,
-            EvalFinalStaged => mask + 13,
-            PointsWalkFinalStaged => mask + 14,
-            ApplicationStage => mask + 15,
-            ApplicationFinalStaged => mask + 16,
-            ExtensionMask(i) => mask + 17 + super::checked_index(i, extension.masks),
+            OuterErrorFinalStaged => {
+                assert_eq!(merged, 0);
+                mask + 12
+            }
+            EvalFinalStaged => mask + 13 - merged,
+            PointsWalkFinalStaged => mask + 14 - merged,
+            ApplicationStage => mask + 15 - merged,
+            ApplicationFinalStaged => mask + 16 - merged,
+            ExtensionMask(i) => mask + 17 - merged + super::checked_index(i, extension.masks),
         };
         CircuitIndex::new(pos)
     }
@@ -526,7 +566,7 @@ impl InternalCircuitIndex {
 #[derive(Clone)]
 pub struct InternalCircuitValues<T, P: Profile> {
     pub hashes_circuit: T,
-    pub collapse_circuit: T,
+    pub collapse_circuit: FixedVec<T, NumCollapse<P>>,
     pub compute_v_circuit: T,
     pub bind_challenges_circuits: FixedVec<T, NumBinders<P>>,
     pub bind_endoscalar_circuit: T,
@@ -546,7 +586,7 @@ pub struct InternalCircuitValues<T, P: Profile> {
     pub points_f_stage: T,
     pub points_walk_stage: T,
     pub inner_error_final_staged: T,
-    pub outer_error_final_staged: T,
+    pub outer_error_final_staged: FixedVec<T, NumCollapse<P>>,
     pub eval_final_staged: T,
     pub points_walk_final_staged: T,
     pub application_stage: T,
@@ -577,7 +617,7 @@ impl<T, P: Profile> InternalCircuitValues<T, P> {
         use InternalCircuitIndex::*;
         match id {
             HashesCircuit => &self.hashes_circuit,
-            CollapseCircuit => &self.collapse_circuit,
+            CollapseCircuit => &self.collapse_circuit[0],
             ComputeVCircuit => &self.compute_v_circuit,
             BindChallengesCircuit(k) => &self.bind_challenges_circuits[k as usize],
             BindEndoscalarCircuit => &self.bind_endoscalar_circuit,
@@ -595,7 +635,7 @@ impl<T, P: Profile> InternalCircuitValues<T, P> {
             PointsFStage => &self.points_f_stage,
             PointsWalkStage => &self.points_walk_stage,
             InnerErrorFinalStaged => &self.inner_error_final_staged,
-            OuterErrorFinalStaged => &self.outer_error_final_staged,
+            OuterErrorFinalStaged => &self.outer_error_final_staged[0],
             EvalFinalStaged => &self.eval_final_staged,
             PointsWalkFinalStaged => &self.points_walk_final_staged,
             ApplicationStage => &self.application_stage,
@@ -623,7 +663,7 @@ impl<T, P: Profile> InternalCircuitValues<T, P> {
         use InternalCircuitIndex::*;
         Ok(InternalCircuitValues {
             hashes_circuit: f(HashesCircuit)?,
-            collapse_circuit: f(CollapseCircuit)?,
+            collapse_circuit: try_fixed_vec(|_| f(CollapseCircuit))?,
             compute_v_circuit: f(ComputeVCircuit)?,
             bind_challenges_circuits: try_fixed_vec(|k| f(BindChallengesCircuit(k as u32)))?,
             bind_endoscalar_circuit: f(BindEndoscalarCircuit)?,
@@ -641,7 +681,7 @@ impl<T, P: Profile> InternalCircuitValues<T, P> {
             points_f_stage: f(PointsFStage)?,
             points_walk_stage: f(PointsWalkStage)?,
             inner_error_final_staged: f(InnerErrorFinalStaged)?,
-            outer_error_final_staged: f(OuterErrorFinalStaged)?,
+            outer_error_final_staged: try_fixed_vec(|_| f(OuterErrorFinalStaged))?,
             eval_final_staged: f(EvalFinalStaged)?,
             points_walk_final_staged: f(PointsWalkFinalStaged)?,
             application_stage: f(ApplicationStage)?,
@@ -711,7 +751,9 @@ impl RxIndex {
         let mut slots = [None; Self::NUM];
         let mut c = 0;
         push(&mut slots, &mut c, Self::Hashes);
-        push(&mut slots, &mut c, Self::Collapse);
+        if !<crate::profile::Standard as Profile>::MERGE_NATIVE_HASHES_COLLAPSE {
+            push(&mut slots, &mut c, Self::Collapse);
+        }
         push(&mut slots, &mut c, Self::ComputeV);
         {
             let mut k = 0;
@@ -755,6 +797,7 @@ impl RxIndex {
     pub fn all<P: Profile>() -> Vec<Self> {
         let extension = crate::profile::native_extension::<P>();
         let all = Self::all_with(
+            P::MERGE_NATIVE_HASHES_COLLAPSE,
             num_binders::<P>(),
             NumStepCircuits::<P>::len(),
             extension.circuits.len(),
@@ -768,6 +811,7 @@ impl RxIndex {
     /// `circuits` extension circuits' and `stages` extension stages'
     /// polynomials.
     pub(crate) fn all_with(
+        merged: bool,
         binders: usize,
         num_steps: usize,
         circuits: usize,
@@ -777,6 +821,13 @@ impl RxIndex {
             Vec::with_capacity(FIXED_RX_WITHOUT_BINDERS + binders + num_steps + circuits + stages);
         for &id in &Self::ALL {
             match id {
+                Self::Hashes => {
+                    all.push(id);
+                    if !merged {
+                        all.push(Self::Collapse);
+                    }
+                }
+                Self::Collapse => {}
                 Self::BindChallenges(0) => {
                     all.extend((0..binders as u32).map(Self::BindChallenges));
                 }
@@ -799,14 +850,18 @@ impl RxIndex {
     pub fn position<P: Profile>(self) -> usize {
         use RxIndex::*;
         let steps = NumStepCircuits::<P>::len();
-        let endoscaling = 4 + num_binders::<P>();
+        let merged = P::MERGE_NATIVE_HASHES_COLLAPSE as usize;
+        let endoscaling = 4 + num_binders::<P>() - merged;
         let stages = endoscaling + steps;
         match self {
             Hashes => 0,
-            Collapse => 1,
-            ComputeV => 2,
-            BindChallenges(i) => 3 + super::checked_index(i, num_binders::<P>()),
-            BindEndoscalar => 3 + num_binders::<P>(),
+            Collapse => {
+                assert_eq!(merged, 0);
+                1
+            }
+            ComputeV => 2 - merged,
+            BindChallenges(i) => 3 - merged + super::checked_index(i, num_binders::<P>()),
+            BindEndoscalar => endoscaling - 1,
             EndoscalingStep(i) => endoscaling + super::checked_index(i, steps),
             Preamble => stages,
             InnerError => stages + 1,
@@ -845,7 +900,7 @@ impl RxIndex {
 #[derive(Clone)]
 pub struct RxValues<T, P: Profile> {
     pub hashes: T,
-    pub collapse: T,
+    pub collapse: FixedVec<T, NumCollapse<P>>,
     pub compute_v: T,
     pub bind_challenges: FixedVec<T, NumBinders<P>>,
     pub bind_endoscalar: T,
@@ -889,7 +944,7 @@ impl<T, P: Profile> RxValues<T, P> {
         use RxIndex::*;
         match id {
             Hashes => &self.hashes,
-            Collapse => &self.collapse,
+            Collapse => &self.collapse[0],
             ComputeV => &self.compute_v,
             BindChallenges(k) => &self.bind_challenges[k as usize],
             BindEndoscalar => &self.bind_endoscalar,
@@ -928,7 +983,7 @@ impl<T, P: Profile> RxValues<T, P> {
         use RxIndex::*;
         Ok(RxValues {
             hashes: f(Hashes)?,
-            collapse: f(Collapse)?,
+            collapse: try_fixed_vec(|_| f(Collapse))?,
             compute_v: f(ComputeV)?,
             bind_challenges: try_fixed_vec(|k| f(BindChallenges(k as u32)))?,
             bind_endoscalar: f(BindEndoscalar)?,
@@ -1140,6 +1195,12 @@ pub fn register_all<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize
             EndoscalingStep(step) => pages.circuit(
                 registry,
                 circuits::endoscaling_step::Circuit::<C, R>::new(step as usize),
+            )?,
+            HashesCircuit if C::Profile::MERGE_NATIVE_HASHES_COLLAPSE => pages.circuit(
+                registry,
+                circuits::collapse::WithHashes::<C, R, HEADER_SIZE, RevdotParameters<C::Profile>>::new(
+                    params, log2_circuits,
+                ),
             )?,
             HashesCircuit => pages.circuit(
                 registry,

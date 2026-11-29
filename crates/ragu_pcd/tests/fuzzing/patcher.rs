@@ -629,7 +629,9 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             &randomizers,
             &builder,
         )?;
-        builder.set_nested_challenges_partial(eval_witness.partials.binding);
+        if !C::Profile::MERGE_NATIVE_HASHES_COLLAPSE {
+            builder.set_nested_challenges_binding(eval_witness.partials.binding);
+        }
 
         // Mirrors `fuse`: `pre_beta` is ground rather than squeezed once, so
         // each attempt redraws the eval stages' alphas and re-derives it from a
@@ -661,6 +663,10 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             *pre_beta.element().value().take(),
             &mut builder,
         )?;
+
+        if C::Profile::MERGE_NATIVE_HASHES_COLLAPSE {
+            builder.set_nested_challenges_binding(builder.nested_challenges_commitment());
+        }
 
         let (points_witness, native_points, native_walk) = self.compute_p(
             rng,
@@ -738,7 +744,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                     bridge_eval_commitment: builder.bridge_eval_commitment(),
                     pre_beta: builder.pre_beta(),
                     v: builder.v(),
-                    nested_challenges_partial: builder.nested_challenges_partial(),
+                    nested_challenges_binding: builder.nested_challenges_binding(),
                     nested_p_commitment: builder.nested_p_commitment(),
                     nested_a_commitment: builder.nested_a_commitment(),
                     nested_b_commitment: builder.nested_b_commitment(),
@@ -809,43 +815,31 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 outer_error_witness: &native_outer_error_witness,
             })
         };
-        let hashes_spec = CircuitSpec {
-            name: "hashes".into(),
-            outputs: covered_outputs(
-                &hashes,
-                hashes_witness()?,
-                coverage(&[
-                    "bridge_preamble_commitment",
-                    // Exposed, not computed: the parent binds it to the
-                    // bridge-hash stage it folds.
-                    "bridge_hash_commitment",
-                    "bridge_s_prime_commitment",
-                    "bridge_inner_error_commitment",
-                    "bridge_outer_error_commitment",
-                    "bridge_ab_commitment",
-                    "bridge_query_commitment",
-                    "bridge_f_commitment",
-                    "bridge_eval_commitment",
-                ]),
-            )?
+        let absorbed = &[
+            "bridge_preamble_commitment",
+            // Exposed, not computed: the parent binds it to the
+            // bridge-hash stage it folds.
+            "bridge_hash_commitment",
+            "bridge_s_prime_commitment",
+            "bridge_inner_error_commitment",
+            "bridge_outer_error_commitment",
+            "bridge_ab_commitment",
+            "bridge_query_commitment",
+            "bridge_f_commitment",
+            "bridge_eval_commitment",
+        ];
+        let hashes_stage_outputs =
+            stage_wire_indices::<_, R, OuterError<C, R, C::Profile, HEADER_SIZE>>(|stage| {
+                let mut wires = Vec::new();
+                for child in [&stage.left, &stage.right] {
+                    wires.extend(wires_of(&child.unified)?);
+                    wires.extend(wires_of(&child.unified_bridge)?);
+                }
+                Ok(wires)
+            })?
             .into_iter()
-            .map(OutputRef::Instance)
-            .chain(
-                stage_wire_indices::<_, R, OuterError<C, R, C::Profile, HEADER_SIZE>>(|stage| {
-                    let mut wires = Vec::new();
-                    for child in [&stage.left, &stage.right] {
-                        wires.extend(wires_of(&child.unified)?);
-                        wires.extend(wires_of(&child.unified_bridge)?);
-                    }
-                    Ok(wires)
-                })?
-                .into_iter()
-                .map(OutputRef::Stage),
-            )
-            .collect(),
-        };
-        visitor.visit(&hashes_spec, &hashes, &preamble_outer_error, hashes_witness)?;
-
+            .map(OutputRef::Stage)
+            .collect::<Vec<_>>();
         // collapse checks both fold layers and the children's compute_v
         // bridge k(y) values, computing the step's own application k(y)
         // itself. Only the final c comparison is waived at bootstrap, where
@@ -869,7 +863,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         // At the base case the covered slot, c, is left free by design; the
         // base-case pin forces the own output header, circuit id and output
         // openings instead.
-        let collapse_covered = if base_case {
+        let collapse_covered = if base_case || C::Profile::MERGE_NATIVE_HASHES_COLLAPSE {
             Vec::new()
         } else {
             covered_outputs(&collapse, collapse_witness()?, coverage(&[]))?
@@ -922,12 +916,73 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 )
                 .collect(),
         };
-        visitor.visit(
-            &collapse_spec,
-            &collapse,
-            &chain(&[&preamble_values, &outer_error_values, &inner_error_values]),
-            collapse_witness,
-        )?;
+        let collapse_chain = chain(&[&preamble_values, &outer_error_values, &inner_error_values]);
+        if C::Profile::MERGE_NATIVE_HASHES_COLLAPSE {
+            let merged = native::circuits::collapse::WithHashes::<
+                C,
+                R,
+                HEADER_SIZE,
+                native::RevdotParameters<C::Profile>,
+            >::new(
+                self.params,
+                total_circuit_counts::<C::Profile>(self.num_application_steps).1,
+            );
+            let absorbed = if base_case {
+                // The bootstrap's collapse leaves c free.
+                const BOOTSTRAP_INPUTS: &[&str] = &[
+                    "bridge_preamble_commitment",
+                    "bridge_hash_commitment",
+                    "bridge_s_prime_commitment",
+                    "bridge_inner_error_commitment",
+                    "bridge_outer_error_commitment",
+                    "bridge_ab_commitment",
+                    "bridge_query_commitment",
+                    "bridge_f_commitment",
+                    "bridge_eval_commitment",
+                    "c",
+                ];
+                BOOTSTRAP_INPUTS
+            } else {
+                absorbed.as_slice()
+            };
+            let covered = covered_outputs(&merged, collapse_witness()?, coverage(absorbed))?;
+            let outputs = covered
+                .into_iter()
+                .map(OutputRef::Instance)
+                .chain(hashes_stage_outputs)
+                .chain(
+                    collapse_spec
+                        .outputs
+                        .into_iter()
+                        .filter(|output| matches!(output, OutputRef::Stage(_))),
+                )
+                .collect();
+            visitor.visit(
+                &CircuitSpec {
+                    name: "hashes".into(),
+                    outputs,
+                },
+                &merged,
+                &collapse_chain,
+                collapse_witness,
+            )?;
+        } else {
+            let outputs = covered_outputs(&hashes, hashes_witness()?, coverage(absorbed))?
+                .into_iter()
+                .map(OutputRef::Instance)
+                .chain(hashes_stage_outputs)
+                .collect();
+            visitor.visit(
+                &CircuitSpec {
+                    name: "hashes".into(),
+                    outputs,
+                },
+                &hashes,
+                &preamble_outer_error,
+                hashes_witness,
+            )?;
+            visitor.visit(&collapse_spec, &collapse, &collapse_chain, collapse_witness)?;
+        }
 
         type Eval<C, R, const HEADER_SIZE: usize> = native::stages::eval::Stage<C, R, HEADER_SIZE>;
         // compute_v derives v and, when the profile combines them, checks

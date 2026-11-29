@@ -48,7 +48,7 @@ use crate::{
     Application, Pcd, RAGU_TAG,
     internal::{nested, transcript::Transcript},
     profile::{
-        ProfiledCycle, Source,
+        Profile, ProfiledCycle, Source,
         online::{Phase, PreparationChallenges},
     },
     proof::ProofBuilder,
@@ -513,7 +513,9 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             &randomizers,
             &builder,
         )?;
-        builder.set_nested_challenges_partial(eval_witness.partials.binding);
+        if !C::Profile::MERGE_NATIVE_HASHES_COLLAPSE {
+            builder.set_nested_challenges_binding(eval_witness.partials.binding);
+        }
 
         // Rejection-sample the eval-stage alphas until the squeezed `pre_beta`
         // lands in range as an endoscalar challenge. Unlike the single-shot
@@ -552,13 +554,16 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         builder.set_bridge_eval_rx(bridge_eval_rx, bridge_eval_commitment);
 
         // Every nested challenge is now known: commit the nested challenge
-        // stage with a zero alpha. Its expected commitment is computed by this
-        // step's native binders and completed with beta by the parent's.
+        // stage with a zero alpha. The native binders check the expected
+        // commitment, including beta when the profile binds the full point.
         let nested_challenges = self.commit_nested_challenges(
             nested_challenges_witness,
             *pre_beta.element().value().take(),
             &mut builder,
         )?;
+        if C::Profile::MERGE_NATIVE_HASHES_COLLAPSE {
+            builder.set_nested_challenges_binding(builder.nested_challenges_commitment());
+        }
 
         let (points, native_points, native_walk) = self.compute_p(
             rng,

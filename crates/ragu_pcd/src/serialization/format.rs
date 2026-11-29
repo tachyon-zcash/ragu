@@ -75,8 +75,8 @@ impl PayloadKind {
         }
     }
 }
-const PROOF_SCHEMA_VERSION: u16 = 10;
-const COMPRESSED_SCHEMA_VERSION: u16 = 10;
+const PROOF_SCHEMA_VERSION: u16 = 11;
+const COMPRESSED_SCHEMA_VERSION: u16 = 11;
 // Matches the verification semantics identified by RAGU_TAG and IPA_TAG.
 // Held at 1 until the first release: nothing is deployed, so a change to
 // the semantics before then, such as the lifted challenges and the run
@@ -343,17 +343,17 @@ mod tests {
 
     // Pin the standard proof layout under the current schema.
     #[test]
-    fn schema_v10_pins_protocol_and_shape() {
-        assert_eq!(PROOF_SCHEMA_VERSION, 10);
-        assert_eq!(COMPRESSED_SCHEMA_VERSION, 10);
+    fn schema_v11_pins_protocol_and_shape() {
+        assert_eq!(PROOF_SCHEMA_VERSION, 11);
+        assert_eq!(COMPRESSED_SCHEMA_VERSION, 11);
         assert_eq!(crate::RAGU_TAG, b"ragu-pcd-v1");
         assert_eq!(crate::ipa::IPA_TAG, b"ragu-ipa-v1");
         assert_eq!(ragu_primitives::ENDOSCALAR_BITS, 143);
         assert_eq!(
             Shape::of::<Standard>(),
             Shape {
-                native_rx: 22,
-                nested_points: 70,
+                native_rx: 21,
+                nested_points: 68,
                 nested_steps: 8,
                 nested_rx: 21,
                 nested_online: 0,
@@ -367,7 +367,7 @@ mod tests {
     #[test]
     fn encoded_length_is_a_function_of_profile_and_rank() {
         // Every polynomial of the shape, with `2^rank` coefficients each; a
-        // commitment per polynomial plus the nested challenges partial; the
+        // commitment per polynomial plus the nested challenge binding; the
         // bridge alpha and nine challenges; one circuit index. The envelope
         // adds 28 bytes.
         fn payload<R: Rank>() -> usize {
@@ -386,11 +386,11 @@ mod tests {
             Proof::<Pasta, WalletRank>::encoded_len(),
             28 + payload::<WalletRank>()
         );
-        // 54 instance points; 17 instance scalars; per side 6+2R points,
+        // 53 instance points; 17 instance scalars; per side 6+2R points,
         // 21 scalars; plus the circuit index and common envelope.
         assert_eq!(
             CompressedProof::<Pasta>::encoded_len::<WalletRank>(),
-            28 + 4 + (54 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
+            28 + 4 + (53 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
         );
     }
 
@@ -421,7 +421,7 @@ mod tests {
                 ));
             }
             bytes[8..10].copy_from_slice(&ENVELOPE_VERSION.to_le_bytes());
-            for version in [4u16, 5, 6, 7, 8, 9, 11] {
+            for version in [4u16, 5, 6, 7, 8, 9, 10, 12] {
                 bytes[12..14].copy_from_slice(&version.to_le_bytes());
                 assert!(matches!(
                     open(&bytes, kind, Some(TestRank::RANK)),

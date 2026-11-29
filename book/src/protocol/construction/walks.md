@@ -17,15 +17,15 @@ up to nine endoscalings on either side in Standard at rank 14.
 
 ## Nested Walk {#nested-walk}
 
-The nested walk runs in circuits over $\F_q$ and folds $70$ points of $\E_q$
+The nested walk runs in circuits over $\F_q$ and folds $68$ points of $\E_q$
 into $P$. The points are $C_0 = [f]$ and $C_{j+1} = [\psi_j]$ for the
-[native batched polynomials](batch.md#native-p) $\psi_0, \dots, \psi_{68}$.
+[native batched polynomials](batch.md#native-p) $\psi_0, \dots, \psi_{66}$.
 
 $$I_{-1} = C_0, \qquad I_s = \beta^9 \cdot I_{s-1} + \sum_{t=0}^{8} \beta^{8-t} \cdot C_{9s+t+1} \quad (s = 0, \dots, 6),$$
 
-$$I_7 = \beta^6 \cdot I_6 + \sum_{t=0}^{5} \beta^{5-t} C_{64+t}, \qquad P = I_7 = \sum_{k=0}^{69} \beta^{69-k} \cdot C_k.$$
+$$I_7 = \beta^4 \cdot I_6 + \sum_{t=0}^{3} \beta^{3-t} C_{64+t}, \qquad P = I_7 = \sum_{k=0}^{67} \beta^{67-k} \cdot C_k.$$
 
-The last line takes in the six points that remain after seven lines of nine.
+The last line takes in the four points that remain after seven lines of nine.
 
 The `EndoscalarStage` holds $e$, and the `PointsStage` holds every $C_k$ and
 every **interstitial** $I_s$. Both are committed after $\text{pre\_beta}$ is
@@ -36,20 +36,20 @@ that the transcript absorbed.
 | Point $k$ | $C_k$ | Bridge-Stage Field |
 |---|---|---|
 | 0 | $[f]$ | `BridgeF.native_f` |
-| $1 + 26i + t$, $t < 22$ | $R^{(i)}[\cdot]$ in [rx order](setup.md#rx-order) | the child's field of that name in `BridgePreamble` |
-| $23 + 26i$, $24 + 26i$ | $[A^{(i)}]$, $[B^{(i)}]$ | `stashed_ab_a`, `stashed_ab_b` |
-| $25 + 26i$ | $[m(W, x^{(i)}, y^{(i)})]$ | `stashed_registry_xy` |
-| $26 + 26i$ | $P^{(i)}$ | `stashed_p` |
-| 53, 54 | $[m(w, x^{(0)}, Y)]$, $[m(w, x^{(1)}, Y)]$ | `BridgeSPrime.registry_wx0`, `.registry_wx1` |
-| 55 | $R[\texttt{Application}]$ | `BridgeSPrime.native_application` |
-| 56 | $R[\texttt{ApplicationStage}]$ | `BridgePreamble.application_stage` |
-| 57 | $[m(w, X, y)]$ | `BridgeInnerError.registry_wy` |
-| 58, 59 | $[A]$, $[B]$ | `BridgeAB.a`, `.b` |
-| 60 | $[m(W, x, y)]$ | `BridgeQuery.registry_xy` |
-| 61, 62 | $[a_\star]$, $[b_\star]$ | `BridgeSPrime.randomizer_a`, `.randomizer_b` |
-| 63 | $[p_\star]$ | `BridgeF.native_mask` |
-| 64 to 67 | $O^{(0)}_0, O^{(0)}_1, O^{(1)}_0, O^{(1)}_1$ | the children's `stashed_online_commitments` |
-| 68, 69 | $O_0$, $O_1$ | `BridgePreamble.online_commitments` |
+| $1 + 25i + t$, $t < 21$ | $R^{(i)}[\cdot]$ in [rx order](setup.md#rx-order) | the child's field of that name in `BridgePreamble` |
+| $22 + 25i$, $23 + 25i$ | $[A^{(i)}]$, $[B^{(i)}]$ | `stashed_ab_a`, `stashed_ab_b` |
+| $24 + 25i$ | $[m(W, x^{(i)}, y^{(i)})]$ | `stashed_registry_xy` |
+| $25 + 25i$ | $P^{(i)}$ | `stashed_p` |
+| 51, 52 | $[m(w, x^{(0)}, Y)]$, $[m(w, x^{(1)}, Y)]$ | `BridgeSPrime.registry_wx0`, `.registry_wx1` |
+| 53 | $R[\texttt{Application}]$ | `BridgeSPrime.native_application` |
+| 54 | $R[\texttt{ApplicationStage}]$ | `BridgePreamble.application_stage` |
+| 55 | $[m(w, X, y)]$ | `BridgeInnerError.registry_wy` |
+| 56, 57 | $[A]$, $[B]$ | `BridgeAB.a`, `.b` |
+| 58 | $[m(W, x, y)]$ | `BridgeQuery.registry_xy` |
+| 59, 60 | $[a_\star]$, $[b_\star]$ | `BridgeSPrime.randomizer_a`, `.randomizer_b` |
+| 61 | $[p_\star]$ | `BridgeF.native_mask` |
+| 62 to 65 | $O^{(0)}_0, O^{(0)}_1, O^{(1)}_0, O^{(1)}_1$ | the children's `stashed_online_commitments` |
+| 66, 67 | $O_0$, $O_1$ | `BridgePreamble.online_commitments` |
 
 Two kinds of circuit check the walk.
 

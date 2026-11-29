@@ -19,8 +19,7 @@
 //! It also carries the partial sum from the first group of nested challenge
 //! terms. The profile checks it in `compute_v` or a separate
 //! `bind_challenges` circuit. The final binder includes this partial in the
-//! nested challenge stage commitment without its $\beta$ term and pins the
-//! result to the unified instance.
+//! nested challenge binding and pins the result to the unified instance.
 
 use alloc::vec::Vec;
 use core::marker::PhantomData;
@@ -66,8 +65,8 @@ pub type PartialsLen = ConstLen<{ NUM_CHALLENGE_GROUPS - 1 }>;
 /// first `first_group_len::<P>()` terms of the nested challenge stage's
 /// commitment.
 /// The binding is the sum of all challenge terms and the base-case sign's: the
-/// stage's commitment without its $\beta$ term, which the last binding
-/// circuit pins to the unified instance.
+/// stage's commitment without its $\beta$ term. The final binder in a
+/// profile with separate hashes and collapse pins this partial.
 #[derive(Clone)]
 pub struct BindingPartials<P> {
     pub partials: FixedVec<P, PartialsLen>,
@@ -77,7 +76,7 @@ pub struct BindingPartials<P> {
 impl<P: udon::curve::EndomorphismAffine> BindingPartials<P> {
     /// Computes the partial sums and binding from the nested challenge
     /// witness's lifts and base-case sign. The beta field is not used:
-    /// its term is added by the parent's binding circuit.
+    /// the final binder or the parent's collapse circuit adds that term.
     pub fn compute<C: Cycle<NestedCurve = P, ScalarField = P::Scalar> + ProfiledCycle, R: Rank, B>(
         params: &C::Params,
         challenges: &nested::stages::challenges::Witness<C::ScalarField>,

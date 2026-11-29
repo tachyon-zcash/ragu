@@ -337,6 +337,9 @@ pub trait Profile: Copy + Default + Eq + fmt::Debug + Send + Sync + 'static {
     /// Whether `bind_endoscalar` checks every native walk input's curve
     /// membership. Otherwise each walk circuit checks the inputs it uses.
     const NATIVE_WALK_CHECKS_IN_BINDER: bool = false;
+    /// Whether the native hashes circuit checks collapse on the inner-error
+    /// chain, with the challenge binder binding its own full commitment.
+    const MERGE_NATIVE_HASHES_COLLAPSE: bool = false;
 
     /// The pages the profile cuts each of the fuse's internal circuits
     /// into (see [`PageCounts`]). The default leaves every circuit whole.
@@ -1709,6 +1712,7 @@ impl Profile for Standard {
     const NATIVE_ENDOSCALINGS_PER_STEP: usize = native::ENDOSCALINGS_PER_STEP;
     const NESTED_ENDOSCALINGS_PER_STEP: usize = nested::ENDOSCALINGS_PER_STEP;
     const NATIVE_WALK_CHECKS_IN_BINDER: bool = true;
+    const MERGE_NATIVE_HASHES_COLLAPSE: bool = true;
     const BUILT_IN: Option<BuiltIn> = Some(BuiltIn(TypeId::of::<Self>));
     const NATIVE_EXTENSION: usize = 0;
     const NESTED_EXTENSION: usize = 0;

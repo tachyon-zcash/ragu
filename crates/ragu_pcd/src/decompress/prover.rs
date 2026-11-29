@@ -1087,7 +1087,7 @@ impl<C: IpaCycle + ProfiledCycle<Profile = Standard>> Prepare<C> for Native {
         points.extend([
             instance.nested_registry_xy,
             instance.nested_p,
-            instance.nested_challenges_partial,
+            instance.nested_challenges_binding,
         ]);
         let (l, r) = (instance.left, instance.right);
         let mut elements = alloc::vec![

@@ -326,11 +326,10 @@ define_unified_instance! {
     pre_beta: Element,
     /// Expected evaluation at the challenge point for consistency verification.
     v: Element,
-    /// The nested challenge stage's commitment without its $\beta$ term:
-    /// the sum the `bind_challenges` circuits recompute from the transcript
-    /// challenges, which a parent's native `collapse` completes and holds against
-    /// the stage as walked.
-    nested_challenges_partial: Point,
+    /// The nested challenge commitment checked by the last native binder.
+    /// Standard includes the $\beta$ term. When hashes and collapse are
+    /// separate, the parent's collapse adds that term.
+    nested_challenges_binding: Point,
     /// The nested batch's commitment $P_n$: the last interstitial of the
     /// native endoscaling walk, which `bind_endoscalar` pins here and a
     /// parent's native `collapse` holds against the copy it walks.
@@ -511,7 +510,7 @@ impl<'dr, D: Driver<'dr>, C: Cycle<CircuitField = D::F>> Output<'dr, D, C> {
             bridge_eval_commitment: point!(bridge_eval_commitment),
             pre_beta: element!(pre_beta),
             v: element!(v),
-            nested_challenges_partial: point!(nested_challenges_partial),
+            nested_challenges_binding: point!(nested_challenges_binding),
             nested_p_commitment: point!(nested_p_commitment),
             nested_a_commitment: point!(nested_a_commitment),
             nested_b_commitment: point!(nested_b_commitment),
@@ -564,8 +563,8 @@ impl<'dr, D: Driver<'dr>, C: Cycle<CircuitField = D::F>> Output<'dr, D, C> {
             Point::alloc(dr, proof.as_ref().map(|p| p.bridge_eval_commitment()))?;
         let pre_beta = Element::alloc(dr, allocator, proof.as_ref().map(|p| p.pre_beta()))?;
         let v = Element::alloc(dr, allocator, proof.as_ref().map(|p| p.v()))?;
-        let nested_challenges_partial =
-            Point::alloc(dr, proof.as_ref().map(|p| p.nested_challenges_partial()))?;
+        let nested_challenges_binding =
+            Point::alloc(dr, proof.as_ref().map(|p| p.nested_challenges_binding()))?;
         let nested_p_commitment =
             Point::alloc(dr, proof.as_ref().map(|p| p.nested_p_commitment()))?;
         let nested_a_commitment =
@@ -598,7 +597,7 @@ impl<'dr, D: Driver<'dr>, C: Cycle<CircuitField = D::F>> Output<'dr, D, C> {
             bridge_eval_commitment,
             pre_beta,
             v,
-            nested_challenges_partial,
+            nested_challenges_binding,
             nested_p_commitment,
             nested_a_commitment,
             nested_b_commitment,
@@ -696,7 +695,7 @@ mod tests {
             bridge_eval_commitment: true,
             pre_beta: true,
             v: true,
-            nested_challenges_partial: true,
+            nested_challenges_binding: true,
             nested_p_commitment: true,
             nested_a_commitment: true,
             nested_b_commitment: true,

@@ -608,10 +608,13 @@ fn online_stage_bindings_are_in_the_native_claims() -> Result<()> {
         } else {
             native::claims::build::<Standard, _, _>(&Components, &mut claims)?;
         }
-        for id in [
-            native::InternalCircuitIndex::ComputeVCircuit,
-            native::InternalCircuitIndex::CollapseCircuit,
-        ] {
+        use native::InternalCircuitIndex::*;
+        let collapse = if active {
+            CollapseCircuit
+        } else {
+            HashesCircuit
+        };
+        for id in [ComputeVCircuit, collapse] {
             let components = &claims
                 .0
                 .iter()
@@ -620,7 +623,7 @@ fn online_stage_bindings_are_in_the_native_claims() -> Result<()> {
                 .1;
             assert_eq!(
                 components.contains(&native::RxComponent::Rx(native::RxIndex::PointsBinding)),
-                active
+                active || id == collapse
             );
         }
     }
@@ -675,7 +678,7 @@ fn native_online_targets_share_sums_and_actual_foreign_points() -> Result<()> {
         bridge_eval_commitment: EpAffine::generator(),
         pre_beta: Fp::from(20),
         v: Fp::from(21),
-        nested_challenges_partial: EpAffine::generator(),
+        nested_challenges_binding: EpAffine::generator(),
         nested_p_commitment: EpAffine::generator(),
         nested_a_commitment: EpAffine::generator(),
         nested_b_commitment: EpAffine::generator(),

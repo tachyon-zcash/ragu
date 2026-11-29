@@ -101,7 +101,7 @@ use crate::{
 };
 
 /// The nested commitments the instance lists, then the nested registry
-/// restriction's, $p$'s and the challenge stage's partial.
+/// restriction's, $p$'s and the challenge binding.
 pub(crate) const NESTED_POINTS: usize = 2 + nested::RxIndex::NUM + 3;
 /// The circuit field's values the instance carries, in
 /// [`native_scalars`] order.
@@ -227,7 +227,7 @@ impl Spans {
 pub(crate) struct InstanceLayout {
     /// Points: the commitments of the side's curve in the instance's
     /// order, then its registry restriction's and $p$'s, and on the
-    /// circuit-field side the challenge stage's partial.
+    /// circuit-field side the challenge binding.
     pub commitments: Span,
     /// Elements: this field's instance values, in [`native_scalars`] or
     /// [`nested_scalars`] order.

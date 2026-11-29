@@ -84,7 +84,7 @@ codec! {
     native_eval_rx => serialization::DefaultEncoding,
     native_p_poly => serialization::DefaultEncoding,
     native_hashes_rx => serialization::DefaultEncoding,
-    native_collapse_rx => serialization::DefaultEncoding,
+    native_collapse_rx => serialization::FixedSequence<serialization::DefaultEncoding, native::NumCollapse<C::Profile>>,
     native_compute_v_rx => serialization::DefaultEncoding,
     native_bind_challenges_rxs => serialization::FixedSequence<serialization::DefaultEncoding, native::NumBinders<C::Profile>>,
     // The native endoscaling walk over the nested batch's commitments: the
@@ -143,11 +143,9 @@ codec! {
     // commitment): the lifts of this step's native challenges, the
     // base-case sign and the lift of `pre_beta`.
     nested_challenges_rx => serialization::DefaultEncoding,
-    // The challenge stage's commitment without its beta term: the sum the
-    // `bind_challenges` circuits recompute from the transcript challenges,
-    // carried by the native unified instance so that a parent can complete
-    // it and hold it against the stage it walks.
-    nested_challenges_partial => serialization::Point,
+    // The nested challenge binding exported in the native unified instance.
+    // Standard stores the full commitment. A separate collapse adds beta.
+    nested_challenges_binding => serialization::Point,
 
     // Nested instance circuits (ScalarField, NestedCurve commitments): the
     // collapse circuit pins the nested unified instance to the stages and
@@ -197,7 +195,7 @@ codec! {
     native_eval_commitment => CachedPoint,
     native_p_commitment => CachedPoint,
     native_hashes_commitment => CachedPoint,
-    native_collapse_commitment => CachedPoint,
+    native_collapse_commitment => serialization::FixedSequence<CachedPoint, native::NumCollapse<C::Profile>>,
     native_compute_v_commitment => CachedPoint,
     native_bind_challenges_commitments => serialization::FixedSequence<CachedPoint, native::NumBinders<C::Profile>>,
     native_bind_endoscalar_commitment => CachedPoint,

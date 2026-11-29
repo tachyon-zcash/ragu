@@ -590,7 +590,7 @@ fn check_compressed_proofs_match(
         nested: _,
         nested_registry_xy: _,
         nested_p: _,
-        nested_challenges_partial: _,
+        nested_challenges_binding: _,
         bridge_alpha: _,
         c: _,
         v: _,
@@ -655,7 +655,7 @@ fn check_compressed_proofs_match(
         instance.nested,
         instance.nested_registry_xy,
         instance.nested_p,
-        instance.nested_challenges_partial,
+        instance.nested_challenges_binding,
         instance.bridge_alpha,
         instance.c,
         instance.v,
@@ -1067,8 +1067,8 @@ fn selected_backend_dispatch_reaches_protocol_phases() {
     );
     assert_eq!(
         TRACKING_MSM_PAIRS.load(Ordering::Relaxed),
-        2,
-        "Fuse registry commitment pairs"
+        3,
+        "Fuse registry commitments and challenge partials"
     );
 
     TrackingBackend::reset_calls();
@@ -1434,7 +1434,7 @@ mod proof_equivalence {
                 nested_registry_xy_poly: _,
                 nested_p_poly: _,
                 nested_challenges_rx: _,
-                nested_challenges_partial: _,
+                nested_challenges_binding: _,
                 nested_collapse_rx: _,
                 nested_endoscaling_step_commitments: _,
                 nested_extension_circuit_commitments: _,
@@ -1643,7 +1643,7 @@ mod proof_equivalence {
             if self.nested_registry_xy_commitment != other.nested_registry_xy_commitment
                 || self.nested_p_commitment != other.nested_p_commitment
                 || self.nested_challenges_commitment != other.nested_challenges_commitment
-                || self.nested_challenges_partial != other.nested_challenges_partial
+                || self.nested_challenges_binding != other.nested_challenges_binding
                 || self.nested_collapse_commitment != other.nested_collapse_commitment
             {
                 return Some("nested protocol commitments");

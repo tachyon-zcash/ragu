@@ -1,4 +1,4 @@
-//! Native circuits checking the nested challenge stage's partial commitment.
+//! Native circuits binding the nested challenge stage's commitment.
 //!
 //! ## Operations
 //!
@@ -10,20 +10,15 @@
 //! ([`EndoscalarChallenge`]) and endoscale the matching generators.
 //! The first group checks its sum against the partial in the [`eval`] stage.
 //! The second group continues from that partial and adds the sign, reading the
-//! base case off the [`preamble`] as the native circuits do, and enforces
-//! the sum equal to the instance's [`nested_challenges_partial`] slot: the
-//! challenge stage's commitment without its $\beta$ term, which the nested
-//! side reads the base case from and which a parent's
-//! [`collapse`](super::collapse) completes with $\beta$'s term and holds
-//! against the stage as walked. $\beta$ is squeezed after the eval stage is
-//! committed, so its term cannot be bound here.
+//! base case off the [`preamble`] as the native circuits do. In Standard the
+//! final binder adds the $\beta$ term from the unified instance and pins
+//! the full commitment to [`nested_challenges_binding`]. The parent's
+//! [`collapse`](super::collapse) compares it with the walked commitment.
+//! Profiles with separate hashes and collapse bind the sum through the
+//! sign here and add the $\beta$ term in the parent's collapse circuit.
+//! The `eval` stage holds the first group's sum and precedes $\beta$.
 //!
-//! These checks fix the claimed partial to the expected generator sum. A
-//! parent carries that point to the stage polynomial the nested claims
-//! consume, through its [`collapse`](super::collapse), its endoscaling walk
-//! and its nested batch (see [`challenges`]).
-//!
-//! ## Staging
+////! ## Staging
 //!
 //! Chained through [`eval`] for its partials. The last binding circuit reads
 //! [`preamble`] for base-case detection; the binding stage at the root and
@@ -32,9 +27,9 @@
 //! ## Instance
 //!
 //! Uses [`unified::Output`] via [`unified::InternalOutputKind`]. The circuits
-//! read challenges; the last covers [`nested_challenges_partial`].
+//! read challenges; the last covers [`nested_challenges_binding`].
 //!
-//! [`nested_challenges_partial`]: unified::Output::nested_challenges_partial
+//! [`nested_challenges_binding`]: unified::Output::nested_challenges_binding
 //!
 //! [`challenges`]: crate::internal::nested::stages::challenges
 //! [`eval`]: super::super::stages::eval
@@ -285,8 +280,17 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, const K: usize>
             let negate = is_base_case.not(dr);
             let term = generator.conditional_negate(dr, &negate)?;
             acc = NonzeroBank::scope(dr, |dr, bank| acc.add_incomplete(dr, &term, bank))?;
+            if C::Profile::MERGE_NATIVE_HASHES_COLLAPSE {
+                let pre_beta = unified_output.pre_beta.read(dr, allocator)?;
+                let pre_beta = EndoscalarChallenge::from_element(dr, allocator, pre_beta)?;
+                let bits = Endoscalar::extract(pre_beta);
+                let base = generators.g()
+                    [native_eval::generator_index::<C, R>(nested::stages::challenges::BETA_INDEX)];
+                let beta_term = bits.group_scale_fixed(dr, base)?;
+                acc = NonzeroBank::scope(dr, |dr, bank| acc.add_incomplete(dr, &beta_term, bank))?;
+            }
             let binding = unified_output
-                .nested_challenges_partial
+                .nested_challenges_binding
                 .receive(dr, allocator)?;
             acc.enforce_equal(dr, &binding)?;
         }

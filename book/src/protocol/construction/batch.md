@@ -240,17 +240,17 @@ nested claims, with $x_q$, $z_q$, $\mu_q$ and $\mu'_q$.
 
 ## Native Openings {#native-openings}
 
-The $101$ native openings fall into five groups, by what they establish.
+The $97$ native openings fall into five groups, by what they establish.
 
 - Openings $0$ and $1$ are the children's own batched openings.
 - Openings $2$ to $12$ are the [registry chain](#registry-chain) and the value
   of the registry at the fuse's own step circuit.
-- Openings $13$ to $66$ concern $A$, $B$, the children's $A^{(i)}$ and
+- Openings $13$ to $64$ concern $A$, $B$, the children's $A^{(i)}$ and
   $B^{(i)}$, the two polynomials of the step circuit's trace, the two fold
   randomizers and every rx polynomial of the children, at $xz$ or $x$. The
   circuit [recomputes](#ax-bx) the values of $A$ and $B$ from the others.
-- Openings $67$ to $94$ read the registry at the fixed domain points.
-- Openings $95$ to $100$ are the online openings of the step.
+- Openings $65$ to $90$ read the registry at the fixed domain points.
+- Openings $91$ to $96$ are the online openings of the step.
 
 The claimed values in the last column are fields of the
 [`query` stage](stage_contents.md#native-query) unless stated otherwise.
@@ -270,27 +270,27 @@ The claimed values in the last column are fields of the
 | 17, 18 | $A$, $B$ | $xz$, $x$ | $\text{ax}$, $\text{bx}$, [computed in circuit](#ax-bx) |
 | 19, 20 | $r[\texttt{Application}]$, $r[\texttt{ApplicationStage}]$ | $xz$ | `application_at_xz`, `application_stage_at_xz` |
 | 21, 22 | $a_\star$, $b_\star$ | $xz$, $x$ | `randomizer_a_at_xz`, `randomizer_b_at_x` |
-| $23 + t$, $t < 22$ | $r^{(0)}[\cdot]$ in [rx order](setup.md#rx-order) | $xz$ | `left.rx` |
-| $45 + t$, $t < 22$ | $r^{(1)}[\cdot]$ in rx order | $xz$ | `right.rx` |
-| $67 + j$, $j < 28$ | $m(W, x, y)$ | $\omega_j$ | `fixed_registry` |
-| $95 + s$, $s < 6$ | the online slot polynomial $s$ | $\xi_s$ | $\eta_s$ from `preamble` |
+| $23 + t$, $t < 21$ | $r^{(0)}[\cdot]$ in [rx order](setup.md#rx-order) | $xz$ | `left.rx` |
+| $44 + t$, $t < 21$ | $r^{(1)}[\cdot]$ in rx order | $xz$ | `right.rx` |
+| $65 + j$, $j < 26$ | $m(W, x, y)$ | $\omega_j$ | `fixed_registry` |
+| $91 + s$, $s < 6$ | the online slot polynomial $s$ | $\xi_s$ | $\eta_s$ from `preamble` |
 
 ### Native Batched Polynomials {#native-p}
 
 | $j$ | Batched Polynomial $\psi_j$ |
 |---|---|
-| $26i + t$, $t < 22$ | $r^{(i)}[\cdot]$ in rx order |
-| $26i + 22$, $26i + 23$ | $A^{(i)}$, $B^{(i)}$ |
-| $26i + 24$ | $m(W, x^{(i)}, y^{(i)})$ |
-| $26i + 25$ | $p^{(i)}$ |
-| 52, 53 | $m(w, x^{(0)}, Y)$, $m(w, x^{(1)}, Y)$ |
-| 54, 55 | $r[\texttt{Application}]$, $r[\texttt{ApplicationStage}]$ |
-| 56 | $m(w, X, y)$ |
-| 57, 58 | $A$, $B$ |
-| 59 | $m(W, x, y)$ |
-| 60, 61 | $a_\star$, $b_\star$ |
-| 62 | $p_\star$ |
-| 63 to 68 | $o^{(0)}_0, o^{(0)}_1, o^{(1)}_0, o^{(1)}_1, o_0, o_1$ |
+| $25i + t$, $t < 21$ | $r^{(i)}[\cdot]$ in rx order |
+| $25i + 21$, $25i + 22$ | $A^{(i)}$, $B^{(i)}$ |
+| $25i + 23$ | $m(W, x^{(i)}, y^{(i)})$ |
+| $25i + 24$ | $p^{(i)}$ |
+| 50, 51 | $m(w, x^{(0)}, Y)$, $m(w, x^{(1)}, Y)$ |
+| 52, 53 | $r[\texttt{Application}]$, $r[\texttt{ApplicationStage}]$ |
+| 54 | $m(w, X, y)$ |
+| 55, 56 | $A$, $B$ |
+| 57 | $m(W, x, y)$ |
+| 58, 59 | $a_\star$, $b_\star$ |
+| 60 | $p_\star$ |
+| 61 to 66 | $o^{(0)}_0, o^{(0)}_1, o^{(1)}_0, o^{(1)}_1, o_0, o_1$ |
 
 ## Nested Openings {#nested-openings}
 

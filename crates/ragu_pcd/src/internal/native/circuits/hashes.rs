@@ -54,7 +54,7 @@ use ragu_core::{
     maybe::Maybe,
 };
 use ragu_primitives::{
-    Element, GadgetExt, WithSuffix,
+    Element, GadgetExt, Point, WithSuffix,
     allocator::Standard,
     io::Write,
     vec::{ConstLen, FixedVec},
@@ -209,109 +209,18 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
         let outer_error =
             outer_error.unenforced(dr, witness.as_ref().map(|w| w.outer_error_witness))?;
 
-        // Verify the step's circuit ID is a valid root of unity in the
-        // registry domain.
-        preamble
-            .own
-            .circuit_id
-            .enforce_root_of_unity(dr, self.log2_circuits)?;
-
         let allocator = &mut Standard::new();
         let mut unified_output = OutputBuilder::new(witness.map(|w| w.unified));
-
-        // Create a transcript for all challenge derivations
-        let mut transcript = Transcript::new(dr, C::circuit_poseidon(self.params), RAGU_TAG)?;
-
-        // Derive w by absorbing bridge_preamble_commitment and squeezing
-        let w = {
-            let bridge_preamble_commitment = unified_output
-                .bridge_preamble_commitment
-                .receive(dr, allocator)?;
-            bridge_preamble_commitment.write(dr, &mut transcript)?;
-            transcript.challenge(dr)?
-        };
-        unified_output.w.provide(w.clone());
-
-        // Expose the bridge-hash commitment without absorbing it into the
-        // transcript. The parent binds it to the bridge-hash stage it folds
-        // (see native `collapse`), or the terminal verifier binds it at the root.
-        unified_output
-            .bridge_hash_commitment
-            .receive(dr, allocator)?;
-
-        // Derive (y, z) by absorbing bridge_s_prime_commitment and squeezing twice
-        let (y, z) = {
-            let bridge_s_prime_commitment = unified_output
-                .bridge_s_prime_commitment
-                .receive(dr, allocator)?;
-            bridge_s_prime_commitment.write(dr, &mut transcript)?;
-            let y = transcript.challenge(dr)?;
-            let z = transcript.challenge(dr)?;
-            (y, z)
-        };
-        unified_output.y.provide(y.clone());
-        unified_output.z.provide(z);
-
-        for (child, staged) in [
-            (&preamble.left, &outer_error.left),
-            (&preamble.right, &outer_error.right),
-        ] {
-            let (unified_ky, unified_bridge_ky) = child.unified_ky_values(dr, &y)?;
-            unified_ky.enforce_equal(dr, &staged.unified)?;
-            unified_bridge_ky.enforce_equal(dr, &staged.unified_bridge)?;
-        }
-
-        let bridge_inner_error_commitment = unified_output
-            .bridge_inner_error_commitment
-            .receive(dr, allocator)?;
-        bridge_inner_error_commitment.write(dr, &mut transcript)?;
-        let mu = transcript.challenge(dr)?;
-        unified_output.mu.provide(mu);
-
-        // Derive the second-layer challenge after the outer-error commitment.
-        let bridge_outer_error_commitment = unified_output
-            .bridge_outer_error_commitment
-            .receive(dr, allocator)?;
-        bridge_outer_error_commitment.write(dr, &mut transcript)?;
-        let mu_prime = transcript.challenge(dr)?;
-        unified_output.mu_prime.provide(mu_prime);
-
-        // Derive x by absorbing bridge_ab_commitment and squeezing
-        let x = {
-            let bridge_ab_commitment =
-                unified_output.bridge_ab_commitment.receive(dr, allocator)?;
-            bridge_ab_commitment.write(dr, &mut transcript)?;
-            transcript.challenge(dr)?
-        };
-        unified_output.x.provide(x);
-
-        // Derive alpha by absorbing bridge_query_commitment and squeezing
-        let alpha = {
-            let bridge_query_commitment = unified_output
-                .bridge_query_commitment
-                .receive(dr, allocator)?;
-            bridge_query_commitment.write(dr, &mut transcript)?;
-            transcript.challenge(dr)?
-        };
-        unified_output.alpha.provide(alpha.clone());
-
-        // Derive u by absorbing bridge_f_commitment and squeezing
-        let u = {
-            let bridge_f_commitment = unified_output.bridge_f_commitment.receive(dr, allocator)?;
-            bridge_f_commitment.write(dr, &mut transcript)?;
-            transcript.challenge(dr)?
-        };
-        unified_output.u.provide(u);
-
-        // Derive pre_beta by absorbing bridge_eval_commitment and squeezing
-        let pre_beta = {
-            let bridge_eval_commitment = unified_output
-                .bridge_eval_commitment
-                .receive(dr, allocator)?;
-            bridge_eval_commitment.write(dr, &mut transcript)?;
-            transcript.challenge(dr)?
-        };
-        unified_output.pre_beta.provide(pre_beta);
+        enforce(
+            dr,
+            allocator,
+            self.params,
+            self.log2_circuits,
+            &preamble,
+            &outer_error,
+            &mut unified_output,
+            false,
+        )?;
 
         // The step's own output header and circuit ID from the preamble +
         // unified instance. The parent's `unified_bridge_ky` for this proof
@@ -327,4 +236,151 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
         let zero = Element::zero(dr);
         Ok(WithAux::new(WithSuffix::new(output, zero), updated))
     }
+}
+
+/// Transcript values consumed by the native collapse checks.
+pub(super) struct FoldInputs<'dr, D: Driver<'dr>, C: Cycle<CircuitField = D::F>> {
+    pub y: Element<'dr, D>,
+    pub w: Element<'dr, D>,
+    pub mu: Element<'dr, D>,
+    pub mu_prime: Element<'dr, D>,
+    pub bridge_hash: Point<'dr, D, C::NestedCurve>,
+    pub headers: Option<native_preamble::HeaderEvaluations<'dr, D>>,
+}
+
+/// Checks the transcript and child targets on already loaded stages.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn enforce<'dr, D, C, const HEADER_SIZE: usize, FP>(
+    dr: &mut D,
+    allocator: &mut Standard<D::Extra>,
+    params: &'dr C::Params,
+    log2_circuits: u32,
+    preamble: &native_preamble::Output<'dr, D, C, HEADER_SIZE>,
+    outer_error: &native_outer_error::Output<'dr, D, FP>,
+    unified_output: &mut OutputBuilder<'dr, D, Standard<D::Extra>, C>,
+    share_headers: bool,
+) -> Result<FoldInputs<'dr, D, C>>
+where
+    D: Driver<'dr, F = C::CircuitField>,
+    C: ProfiledCycle,
+    FP: revdot::Parameters,
+{
+    // Verify the step's circuit ID is a valid root of unity in the
+    // registry domain.
+    preamble
+        .own
+        .circuit_id
+        .enforce_root_of_unity(dr, log2_circuits)?;
+
+    // Create a transcript for all challenge derivations
+    let mut transcript = Transcript::new(dr, C::circuit_poseidon(params), RAGU_TAG)?;
+
+    // Derive w by absorbing bridge_preamble_commitment and squeezing
+    let w = {
+        let bridge_preamble_commitment = unified_output
+            .bridge_preamble_commitment
+            .receive(dr, allocator)?;
+        bridge_preamble_commitment.write(dr, &mut transcript)?;
+        transcript.challenge(dr)?
+    };
+    unified_output.w.provide(w.clone());
+
+    // Expose the bridge-hash commitment without absorbing it into the
+    // transcript. The parent binds it to the bridge-hash stage it folds
+    // (see native `collapse`), or the terminal verifier binds it at the root.
+    let bridge_hash = unified_output
+        .bridge_hash_commitment
+        .receive(dr, allocator)?;
+
+    // Derive (y, z) by absorbing bridge_s_prime_commitment and squeezing twice
+    let (y, z) = {
+        let bridge_s_prime_commitment = unified_output
+            .bridge_s_prime_commitment
+            .receive(dr, allocator)?;
+        bridge_s_prime_commitment.write(dr, &mut transcript)?;
+        let y = transcript.challenge(dr)?;
+        let z = transcript.challenge(dr)?;
+        (y, z)
+    };
+    unified_output.y.provide(y.clone());
+    unified_output.z.provide(z);
+
+    let headers = if share_headers && HEADER_SIZE > 2 {
+        Some(preamble.header_evaluations(dr, &y)?)
+    } else {
+        None
+    };
+    for (i, (child, staged)) in [
+        (&preamble.left, &outer_error.left),
+        (&preamble.right, &outer_error.right),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let header = headers.as_ref().map(|h| (&h.power, &h.children[i]));
+        let (unified_ky, unified_bridge_ky) =
+            child.unified_ky_values_with_header(dr, &y, header)?;
+        unified_ky.enforce_equal(dr, &staged.unified)?;
+        unified_bridge_ky.enforce_equal(dr, &staged.unified_bridge)?;
+    }
+
+    let bridge_inner_error_commitment = unified_output
+        .bridge_inner_error_commitment
+        .receive(dr, allocator)?;
+    bridge_inner_error_commitment.write(dr, &mut transcript)?;
+    let mu = transcript.challenge(dr)?;
+    unified_output.mu.provide(mu.clone());
+
+    // Derive the second-layer challenge after the outer-error commitment.
+    let bridge_outer_error_commitment = unified_output
+        .bridge_outer_error_commitment
+        .receive(dr, allocator)?;
+    bridge_outer_error_commitment.write(dr, &mut transcript)?;
+    let mu_prime = transcript.challenge(dr)?;
+    unified_output.mu_prime.provide(mu_prime.clone());
+
+    // Derive x by absorbing bridge_ab_commitment and squeezing
+    let x = {
+        let bridge_ab_commitment = unified_output.bridge_ab_commitment.receive(dr, allocator)?;
+        bridge_ab_commitment.write(dr, &mut transcript)?;
+        transcript.challenge(dr)?
+    };
+    unified_output.x.provide(x);
+
+    // Derive alpha by absorbing bridge_query_commitment and squeezing
+    let alpha = {
+        let bridge_query_commitment = unified_output
+            .bridge_query_commitment
+            .receive(dr, allocator)?;
+        bridge_query_commitment.write(dr, &mut transcript)?;
+        transcript.challenge(dr)?
+    };
+    unified_output.alpha.provide(alpha.clone());
+
+    // Derive u by absorbing bridge_f_commitment and squeezing
+    let u = {
+        let bridge_f_commitment = unified_output.bridge_f_commitment.receive(dr, allocator)?;
+        bridge_f_commitment.write(dr, &mut transcript)?;
+        transcript.challenge(dr)?
+    };
+    unified_output.u.provide(u);
+
+    // Derive pre_beta by absorbing bridge_eval_commitment and squeezing
+    let pre_beta = {
+        let bridge_eval_commitment = unified_output
+            .bridge_eval_commitment
+            .receive(dr, allocator)?;
+        bridge_eval_commitment.write(dr, &mut transcript)?;
+        transcript.challenge(dr)?
+    };
+    unified_output.pre_beta.provide(pre_beta);
+
+    Ok(FoldInputs {
+        y,
+        w,
+        mu,
+        mu_prime,
+        bridge_hash,
+        headers,
+    })
 }

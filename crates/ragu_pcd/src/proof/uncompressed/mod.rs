@@ -175,7 +175,7 @@ pub struct Proof<C: Cycle, R: Rank> {
     pub(crate) native_eval_rx: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_p_poly: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_hashes_rx: sparse::Polynomial<C::CircuitField, R>,
-    pub(crate) native_collapse_rx: sparse::Polynomial<C::CircuitField, R>,
+    pub(crate) native_collapse_rx: Vec<sparse::Polynomial<C::CircuitField, R>>,
     pub(crate) native_compute_v_rx: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_bind_challenges_rxs: Vec<sparse::Polynomial<C::CircuitField, R>>,
     // The native endoscaling walk over the nested batch's commitments: the
@@ -245,11 +245,9 @@ pub struct Proof<C: Cycle, R: Rank> {
     // commitment): the lifts of this step's native challenges, the
     // base-case sign and the lift of `pre_beta`.
     pub(crate) nested_challenges_rx: sparse::Polynomial<C::ScalarField, R>,
-    // The challenge stage's commitment without its beta term: the sum the
-    // `bind_challenges` circuits recompute from the transcript challenges,
-    // carried by the native unified instance so that a parent can complete
-    // it and hold it against the stage it walks.
-    pub(crate) nested_challenges_partial: C::NestedCurve,
+    // The nested challenge binding exported in the native unified instance.
+    // Standard stores the full commitment. A separate collapse adds beta.
+    pub(crate) nested_challenges_binding: C::NestedCurve,
 
     // Nested instance circuits (ScalarField, NestedCurve commitments): the
     // collapse circuit pins the nested unified instance to the stages and
@@ -299,7 +297,7 @@ pub struct Proof<C: Cycle, R: Rank> {
     pub(crate) native_eval_commitment: Cached<C::HostCurve>,
     pub(crate) native_p_commitment: Cached<C::HostCurve>,
     pub(crate) native_hashes_commitment: Cached<C::HostCurve>,
-    pub(crate) native_collapse_commitment: Cached<C::HostCurve>,
+    pub(crate) native_collapse_commitment: Vec<Cached<C::HostCurve>>,
     pub(crate) native_compute_v_commitment: Cached<C::HostCurve>,
     pub(crate) native_bind_challenges_commitments: Vec<Cached<C::HostCurve>>,
     pub(crate) native_bind_endoscalar_commitment: Cached<C::HostCurve>,
@@ -399,6 +397,8 @@ impl<C: ProfiledCycle, R: Rank> Proof<C, R> {
                     crate::profile::online::stages::Nested,
                     2,
                 >::len()
+            && self.native_collapse_rx.len() == native::NumCollapse::<C::Profile>::len()
+            && self.native_collapse_commitment.len() == native::NumCollapse::<C::Profile>::len()
             && self.native_bind_challenges_rxs.len() == native::num_binders::<C::Profile>()
             && self.native_bind_challenges_commitments.len() == native::num_binders::<C::Profile>()
             && self.native_endoscaling_step_rxs.len() == native_steps
@@ -428,7 +428,7 @@ impl<C: Cycle, R: Rank> core::ops::Index<RxIndex> for Proof<C, R> {
             Query => &self.native_query_rx,
             Eval => &self.native_eval_rx,
             Hashes => &self.native_hashes_rx,
-            Collapse => &self.native_collapse_rx,
+            Collapse => &self.native_collapse_rx[0],
             ComputeV => &self.native_compute_v_rx,
             BindChallenges(k) => &self.native_bind_challenges_rxs[k as usize],
             BindEndoscalar => &self.native_bind_endoscalar_rx,
@@ -586,10 +586,9 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
         self.nested_challenges_commitment.0
     }
 
-    /// The nested challenge stage's commitment without its $\beta$ term, as
-    /// the native unified instance carries it.
-    pub(crate) fn nested_challenges_partial(&self) -> C::NestedCurve {
-        self.nested_challenges_partial
+    /// The nested challenge binding carried by the native unified instance.
+    pub(crate) fn nested_challenges_binding(&self) -> C::NestedCurve {
+        self.nested_challenges_binding
     }
 
     pub(crate) fn nested_collapse_commitment(&self) -> C::NestedCurve {
@@ -717,7 +716,7 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
             Query => self.native_query_commitment.0,
             Eval => self.native_eval_commitment.0,
             Hashes => self.native_hashes_commitment.0,
-            Collapse => self.native_collapse_commitment.0,
+            Collapse => self.native_collapse_commitment[0].0,
             ComputeV => self.native_compute_v_commitment.0,
             BindChallenges(k) => self.native_bind_challenges_commitments[k as usize].0,
             BindEndoscalar => self.native_bind_endoscalar_commitment.0,

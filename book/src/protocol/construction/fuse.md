@@ -135,10 +135,9 @@ curves, see the [detailed Fuse PIOP](../iop.md).
 ### Round 8 {#fuse-round-8}
 
 34. Lift the eight challenges so far. Compute the sign $\sigma$ from
-    $\text{hdr}_L$ and $\text{hdr}_R$. Compute the partial sum and
-    `nested_challenges_partial` of the
+    $\text{hdr}_L$ and $\text{hdr}_R$. Compute the first group’s partial sum for the
     [challenge stage commitment](stage_contents.md#challenge-stage).
-35. Evaluate the $69$ native batched polynomials at $u$ and the $59$ nested
+35. Evaluate the $67$ native batched polynomials at $u$ and the $59$ nested
     ones at $u_q$.
 36. Repeat until $\text{pre\_beta} < 2^{254}$: set $r[\texttt{Eval}]$ to the
     stage of the native evaluations and the partial sums; set
@@ -146,11 +145,12 @@ curves, see the [detailed Fuse PIOP](../iop.md).
     evaluations; on a copy of the transcript, absorb $R_q[\texttt{BridgeEval}]$
     and squeeze $\text{pre\_beta}$.
 37. Set $r_q[\texttt{ChallengeStage}]$ to the stage of the eight lifts, $\sigma$
-    and $\beta_q$ with $\v{a}_0 = 0$.
+    and $\beta_q$ with $\v{a}_0 = 0$. Standard stores its full commitment as
+    `nested_challenges_binding`.
 
 ### Final Message {#fuse-final}
 
-38. Compute $p$. Run the [nested walk](walks.md#nested-walk) over the $70$
+38. Compute $p$. Run the [nested walk](walks.md#nested-walk) over the $68$
     native commitments: set $r_q[\texttt{EndoscalarStage}]$ and
     $r_q[\texttt{PointsStage}]$ to their stages and
     $r_q[\texttt{EndoscalingStep}(s)]$ to the trace of each endoscaling step.
@@ -160,8 +160,8 @@ curves, see the [detailed Fuse PIOP](../iop.md).
     $r[\texttt{EndoscalingStep}(s)]$ to the trace of each standalone step. Set $P_q$ to the last
     interstitial, which `bind_endoscalar` checks.
 40. Assemble the [native unified instance](proof.md#native-unified) with
-    $c = \revdot{A}{B}$ and $v = p(u)$. Compute the traces of `hashes`,
-    `collapse`, `compute_v`, `bind_challenges`, and `bind_endoscalar`.
+    $c = \revdot{A}{B}$ and $v = p(u)$. Compute the traces of `hashes` with the collapse checks,
+    `compute_v`, `bind_challenges`, and `bind_endoscalar`.
 41. Assemble the [nested unified instance](proof.md#nested-unified) with
     $c_q = \revdot{A_q}{B_q}$ and $v_q = p_q(u_q)$. Compute the trace of `Collapse`.
 42. Compute every commitment not yet computed and output $\pi$. The proof keeps

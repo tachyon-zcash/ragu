@@ -541,8 +541,9 @@ where
             (bridge(BridgeEval), &unified.bridge_eval_commitment),
             (
                 run.commitment(listed + 2),
-                &unified.nested_challenges_partial,
+                &unified.nested_challenges_binding,
             ),
+            (bridge(ChallengeStage), &unified.nested_challenges_binding),
             (run.commitment(listed + 1), &unified.nested_p_commitment),
             (
                 commitment(nested::RxComponent::AbA),

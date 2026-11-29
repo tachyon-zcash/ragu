@@ -107,7 +107,7 @@ fn rejects_identity_instance_commitments() {
     reject_identities!(
         app,
         original,
-        nested_challenges_partial,
+        nested_challenges_binding,
         nested_p_commitment.0,
         nested_a_commitment.0,
         nested_b_commitment.0,

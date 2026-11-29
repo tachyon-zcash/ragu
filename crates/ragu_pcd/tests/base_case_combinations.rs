@@ -105,8 +105,8 @@ fn flipped_sign(
     );
     let delta = -sign - sign;
     let generator = C::nested_generators(app.params).g()[stage_wire_degree::<R>(sign_wire)];
-    changed.nested_challenges_partial =
-        (changed.nested_challenges_partial.to_projective() + generator * delta).to_affine();
+    changed.nested_challenges_binding =
+        (changed.nested_challenges_binding.to_projective() + generator * delta).to_affine();
     changed
 }
 
@@ -508,19 +508,22 @@ fn check_proof_guards(
     native_delta: Fp,
     nested_delta: Fq,
 ) -> Result<()> {
-    let mut native_trace = proof.native_collapse_rx.clone();
+    let mut native_trace = proof.native_hashes_rx.clone();
     native_trace.add_assign(&proof.native_points_binding_rx);
     native_trace.add_assign(&proof.native_preamble_rx);
     native_trace.add_assign(&proof.native_outer_error_rx);
     native_trace.add_assign(&proof.native_inner_error_rx);
     assert_eq!(
         accepts_wrong_c(
-            native::circuits::collapse::Circuit::<
+            native::circuits::collapse::WithHashes::<
                 C,
                 R,
                 HEADER_SIZE,
                 native::RevdotParameters<crate::profile::Standard>,
-            >::new(crate::pasta::baked()),
+            >::new(
+                crate::pasta::baked(),
+                native::total_circuit_counts::<crate::profile::Standard>(4).1
+            ),
             &native_trace,
             native_c_position(),
             proof.native_c(),
@@ -1624,16 +1627,19 @@ fn preamble_bridge_hash_must_match_unified_bridge_hash() -> Result<()> {
             gates: 1,
             linear: Vec::new(),
         };
-        let circuit = native::circuits::collapse::Circuit::<
+        let circuit = native::circuits::collapse::WithHashes::<
             C,
             R,
             HEADER_SIZE,
             native::RevdotParameters<crate::profile::Standard>,
-        >::new(app.params);
+        >::new(
+            app.params,
+            native::total_circuit_counts::<crate::profile::Standard>(app.num_application_steps).1,
+        );
         circuit.witness(&mut constraints, Empty)?;
 
         let proof = honest.proof();
-        let mut trace = proof.native_collapse_rx.clone();
+        let mut trace = proof.native_hashes_rx.clone();
         trace.add_assign(&proof.native_points_binding_rx);
         trace.add_assign(&proof.native_preamble_rx);
         trace.add_assign(&proof.native_outer_error_rx);

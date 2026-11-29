@@ -36,6 +36,24 @@ impl<'a, 'dr, D: Driver<'dr>> Horner<'a, 'dr, D> {
         }
     }
 
+    /// Appends a coefficient block evaluated at this buffer's point.
+    /// `power` is the point raised to the number of coefficients in the block.
+    ///
+    /// # Errors
+    /// Propagates any error from multiplying the accumulated prefix by `power`.
+    pub fn append_evaluated(
+        &mut self,
+        dr: &mut D,
+        power: &Element<'dr, D>,
+        value: &Element<'dr, D>,
+    ) -> Result<()> {
+        self.result = Some(match self.result.take() {
+            Some(prefix) => prefix.mul(dr, power)?.add(dr, value),
+            None => value.clone(),
+        });
+        Ok(())
+    }
+
     /// Finishes the evaluation, returning the accumulated result.
     ///
     /// Returns zero if no elements were written.

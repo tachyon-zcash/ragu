@@ -70,7 +70,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             bridge_eval_commitment: builder.bridge_eval_commitment(),
             pre_beta: builder.pre_beta(),
             v: builder.v(),
-            nested_challenges_partial: builder.nested_challenges_partial(),
+            nested_challenges_binding: builder.nested_challenges_binding(),
             nested_p_commitment: builder.nested_p_commitment(),
             nested_a_commitment: builder.nested_a_commitment(),
             nested_b_commitment: builder.nested_b_commitment(),
@@ -81,42 +81,51 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         // Every circuit is traced through the pager, which traces it whole
         // or, for a profile that pages it, once for each of its pages.
         let mut pages = builder.take_native_pages(&self.native_plans);
-        let (hashes_rx, unified) = pages.prove(
-            native::circuits::hashes::Circuit::<
-                C,
-                R,
-                HEADER_SIZE,
-                native::RevdotParameters<C::Profile>,
-            >::new(
-                self.params,
-                total_circuit_counts::<C::Profile>(self.num_application_steps).1,
-            ),
-            &self.native_registry,
-            || native::circuits::hashes::Witness {
-                unified: unified.duplicate(),
-                preamble_witness,
-                outer_error_witness: native_outer_error_witness,
-            },
-            &mut *rng,
-        )?;
-
-        let (collapse_rx, unified) = pages.prove(
-            native::circuits::collapse::Circuit::<
-                C,
-                R,
-                HEADER_SIZE,
-                native::RevdotParameters<C::Profile>,
-            >::new(self.params),
-            &self.native_registry,
-            || native::circuits::collapse::Witness {
+        type Revdot<C> = native::RevdotParameters<<C as ProfiledCycle>::Profile>;
+        let log2_circuits = total_circuit_counts::<C::Profile>(self.num_application_steps).1;
+        let collapse_witness =
+            |unified: &native::unified::Instance<C>| native::circuits::collapse::Witness {
                 binding: &native_points.binding,
                 preamble_witness,
                 unified: unified.duplicate(),
                 outer_error_witness: native_outer_error_witness,
                 inner_error_witness: native_inner_error_witness,
-            },
-            &mut *rng,
-        )?;
+            };
+        let (hashes_rx, collapse_rx, unified) = if C::Profile::MERGE_NATIVE_HASHES_COLLAPSE {
+            let (rx, unified) = pages.prove(
+                native::circuits::collapse::WithHashes::<C, R, HEADER_SIZE, Revdot<C>>::new(
+                    self.params,
+                    log2_circuits,
+                ),
+                &self.native_registry,
+                || collapse_witness(&unified),
+                &mut *rng,
+            )?;
+            (rx, None, unified)
+        } else {
+            let (hashes_rx, unified) = pages.prove(
+                native::circuits::hashes::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(
+                    self.params,
+                    log2_circuits,
+                ),
+                &self.native_registry,
+                || native::circuits::hashes::Witness {
+                    unified: unified.duplicate(),
+                    preamble_witness,
+                    outer_error_witness: native_outer_error_witness,
+                },
+                &mut *rng,
+            )?;
+            let (collapse_rx, unified) = pages.prove(
+                native::circuits::collapse::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(
+                    self.params,
+                ),
+                &self.native_registry,
+                || collapse_witness(&unified),
+                &mut *rng,
+            )?;
+            (hashes_rx, Some(collapse_rx), unified)
+        };
 
         // The online batch's helper, traced first: compute-v takes its fold.
         let challenges = Challenges {
@@ -173,7 +182,9 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         }
 
         builder.set_native_hashes_rx(hashes_rx);
-        builder.set_native_collapse_rx(collapse_rx);
+        if let Some(rx) = collapse_rx {
+            builder.set_native_collapse_rx(rx);
+        }
 
         // The native walk's inputs: the bits the endoscaling steps walked
         // with are pre_beta's, and the points lie on the curve.

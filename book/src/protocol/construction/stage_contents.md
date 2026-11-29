@@ -206,16 +206,16 @@ The nested stages form one chain.
 |---|---|---|---|---|
 | `EndoscalarStage` | 237 | 1 | final message | random |
 | `BridgeHash` | 2 | 73 | round 1, not absorbed | zero |
-| `PointsStage` | 156 | 74 | final message | random |
-| `BridgePreamble` | 132 | 152 | round 1 | random |
-| `BridgeSPrime` | 14 | 218 | round 2 | random |
-| `BridgeInnerError` | 101 | 225 | round 3 | random |
-| `BridgeOuterError` | 25 | 276 | round 4 | random |
-| `BridgeAB` | 6 | 289 | round 5 | $\v{a}_0 = \texttt{bridge\_alpha}^2$, the blind gate zero |
-| `BridgeQuery` | 80 | 292 | round 6 | random |
-| `BridgeF` | 6 | 332 | round 7 | random |
-| `BridgeEval` | 61 | 335 | round 8 | random, drawn again on each attempt at $\text{pre\_beta}$ |
-| `ChallengeStage` | 20 | 366 | final message | zero |
+| `PointsStage` | 152 | 74 | final message | random |
+| `BridgePreamble` | 128 | 150 | round 1 | random |
+| `BridgeSPrime` | 14 | 214 | round 2 | random |
+| `BridgeInnerError` | 101 | 221 | round 3 | random |
+| `BridgeOuterError` | 25 | 272 | round 4 | random |
+| `BridgeAB` | 6 | 285 | round 5 | $\v{a}_0 = \texttt{bridge\_alpha}^2$, the blind gate zero |
+| `BridgeQuery` | 80 | 288 | round 6 | random |
+| `BridgeF` | 6 | 328 | round 7 | random |
+| `BridgeEval` | 61 | 331 | round 8 | random, drawn again on each attempt at $\text{pre\_beta}$ |
+| `ChallengeStage` | 20 | 362 | final message | zero |
 
 The parent of each stage is the stage above it in the table. The nine stages
 named `Bridge...` are the **bridge stages**. They hold native commitments, and
@@ -382,26 +382,26 @@ lifts of the transcript's challenges by recomputing its commitment.
 The stage is committed with its free coefficients zero, so that its commitment
 is a function of its ten values alone and a native circuit can recompute it.
 The value at [position](#challenge-stage-layout) $\iota$ of the stage is the
-wire $\v{a}_{366 + \iota}$, at the coefficient of degree
-$2n - 1 - (366 + \iota) = 2n - 367 - \iota$. With $G$ the generators of $\E_p$,
-we write $\Gamma_\iota = G_{2n - 367 - \iota}$ for the generator of position
+wire $\v{a}_{362 + \iota}$, at the coefficient of degree
+$2n - 1 - (362 + \iota) = 2n - 363 - \iota$. With $G$ the generators of $\E_p$,
+we write $\Gamma_\iota = G_{2n - 363 - \iota}$ for the generator of position
 $\iota$. Then, with
 $(\chi_0, \dots, \chi_7) = (w, y, z, \mu, \mu', x, \alpha, u)$,
 
 $$R_q[\texttt{ChallengeStage}] = \sum_{\iota=0}^{7} \chi_{\iota,q} \cdot \Gamma_\iota + \sigma \cdot \Gamma_8 + \beta_q \cdot \Gamma_9.$$
 
 The native `compute_v` circuit checks the first three terms against the
-running sum in the `eval` stage. The `bind_challenges` circuit continues
-from that sum with the five remaining challenges and the sign. The `eval`
-stage is committed before $\text{pre\_beta}$ is drawn. The parent's native
-`collapse` adds the term of $\beta_q$.
+running sum in the `eval` stage. Standard's `bind_challenges` circuit reads
+that partial sum and adds the five remaining challenges, the sign and the
+term for $\beta_q$ from the unified instance. The `eval` stage is committed
+before $\text{pre\_beta}$ is drawn.
 
-$$\text{partial}_0 = \sum_{\iota=0}^{2} \chi_{\iota,q} \cdot \Gamma_\iota,$$
+$$\text{partial}_0 = \sum_{\iota=0}^{2} \chi_{\iota,q} \cdot \Gamma_\iota.$$
 
-$$\texttt{nested\_challenges\_partial} = \sum_{\iota=0}^{7} \chi_{\iota,q} \cdot \Gamma_\iota + \sigma \cdot \Gamma_8.$$
-
-The partial sum is in the `eval` stage. The last sum is a slot of the
-native unified instance.
+The partial sum is in the `eval` stage. Standard's unified instance slot
+`nested_challenges_binding` holds the full challenge stage commitment.
+Profiles with separate hashes and collapse store the sum through the sign
+in this slot. The parent's collapse adds the term for $\beta_q$.
 
 The figure shows which fuse does each part. The box with a dashed border is
 the stage itself, which a fuse commits after $\text{pre\_beta}$ is drawn, when
@@ -410,19 +410,19 @@ no challenge is left to depend on it.
 ```mermaid
 flowchart TB
     accTitle: Binding of the challenge stage across generations
-    accDescr: This fuse's compute_v circuit checks a partial sum of three lifts held in its eval stage. The bind_challenges circuit adds five lifts and the sign to it and binds the result to nested_challenges_partial. The parent holds this fuse's unified instance in its preamble stage. The parent's native collapse adds the term for this fuse's beta and equates the sum with a point of its points binding stage. The parent's native walk folds that point into its nested batched commitment, the parent's nested batch opens this fuse's challenge stage polynomial against it, and the opened value enters this fuse's Collapse claim in the parent's fold. At the root, the decider or the compressed verifier rebuilds the challenge stage polynomial.
+    accDescr: This fuse's compute_v circuit checks a partial sum of three lifts held in its eval stage. The bind_challenges circuit adds five lifts, the sign and the beta term to it and binds the result to nested_challenges_binding. The parent holds this fuse's unified instance in its preamble stage. The parent's native collapse equates that commitment with a point of its points binding stage. The parent's native walk folds that point into its nested batched commitment, the parent's nested batch opens this fuse's challenge stage polynomial against it, and the opened value enters this fuse's Collapse claim in the parent's fold. At the root, the decider or the compressed verifier rebuilds the challenge stage polynomial.
     subgraph F["This fuse"]
         CH["challenges w, y, z, mu,<br/>mu', x, alpha, u<br/>in the unified instance"]
         CV["compute_v<br/>checks the first three lifts"]
         EV["eval stage<br/>partial sum after<br/>3 lifts"]
-        BC["bind_challenges<br/>adds five lifts<br/>and the sign"]
-        NP["nested_challenges_partial<br/>8 lifts and the sign,<br/>no term for beta"]
+        BC["bind_challenges<br/>adds five lifts,<br/>the sign and beta"]
+        NP["nested_challenges_binding<br/>8 lifts, the sign<br/>and the beta term"]
         CS["ChallengeStage<br/>8 lifts, the sign and<br/>the lift of pre_beta"]
         NC["Collapse<br/>reads its challenges<br/>from ChallengeStage"]
     end
     subgraph P["Parent fuse"]
         PR["preamble stage<br/>holds this fuse's<br/>unified instance"]
-        BB["native collapse<br/>adds this fuse's beta term,<br/>equates the sum with a point<br/>of points::BindingStage"]
+        BB["native collapse<br/>equates the full commitment<br/>with a point of points::BindingStage"]
         WK["native walk<br/>folds that point into<br/>the parent's P_q"]
         NB["nested batch<br/>opens ChallengeStage's<br/>polynomial against P_q"]
         FD["fold<br/>the opened value enters<br/>this fuse's Collapse claim"]
@@ -454,7 +454,7 @@ parent reads in this fuse's unified instance.
 The stage's contents are bound by the following chain.
 
 1. This fuse's `compute_v` and `bind_challenges` circuits recompute
-   `nested_challenges_partial` from the challenges in the native unified
+   `nested_challenges_binding` from the challenges in the native unified
    instance, endoscaling each constant generator by the challenge's bits. The
    last of them takes the sign $\sigma$ from the headers.
 2. The parent holds this fuse's native unified instance in its `preamble` stage,

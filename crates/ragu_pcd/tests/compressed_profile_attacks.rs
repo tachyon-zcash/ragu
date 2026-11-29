@@ -103,7 +103,7 @@ fn check_edits<P: Profile, Rk: Rank>(
     point!(native_p);
     point!(nested_registry_xy);
     point!(nested_p);
-    point!(nested_challenges_partial);
+    point!(nested_challenges_binding);
 
     macro_rules! length {
         ($field:ident $(.$part:ident)*) => {
@@ -240,7 +240,7 @@ fn mix_instance<P: Profile>(native: &Instance<C<P>>, nested: &Instance<C<P>>) ->
         nested: nested.nested.clone(),
         nested_registry_xy: nested.nested_registry_xy,
         nested_p: nested.nested_p,
-        nested_challenges_partial: nested.nested_challenges_partial,
+        nested_challenges_binding: nested.nested_challenges_binding,
         bridge_alpha: nested.bridge_alpha,
         nested_c: nested.nested_c,
         nested_v: nested.nested_v,
