@@ -1706,8 +1706,7 @@ mod aggregator {
                 + P::NATIVE_EXTENSION
                 + crate::profile::online::stages::RXS
                 + rxs::<P>(&P::PAGE_COUNTS, false)
-                + native::num_step_circuits(shape.native_steps)
-                    * (1 + added(P::PAGE_COUNTS.endoscaling_step))
+                + shape.native_step_circuits * (1 + added(P::PAGE_COUNTS.endoscaling_step))
         );
         // The nested walk folds more points with the Standard profile's
         // step size, so it takes more steps.

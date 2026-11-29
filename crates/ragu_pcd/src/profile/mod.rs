@@ -342,6 +342,15 @@ pub trait Profile: Copy + Default + Eq + fmt::Debug + Send + Sync + 'static {
     const MERGE_NATIVE_HASHES_COLLAPSE: bool = false;
     /// Whether nested collapse also checks the nested walk's final step.
     const NESTED_TAIL_IN_COLLAPSE: bool = false;
+    /// The most endoscalings of the native walk's final step that
+    /// `bind_endoscalar` checks beside its own work. A longer final step is
+    /// a walk circuit of its own, and `bind_endoscalar` then checks none.
+    const NATIVE_TAIL_LIMIT: usize = usize::MAX;
+    /// The most endoscalings of the nested walk's final step that nested
+    /// collapse checks, in a profile whose collapse checks that step
+    /// ([`NESTED_TAIL_IN_COLLAPSE`](Self::NESTED_TAIL_IN_COLLAPSE)). A longer
+    /// final step is a walk circuit of its own.
+    const NESTED_TAIL_LIMIT: usize = usize::MAX;
 
     /// The pages the profile cuts each of the fuse's internal circuits
     /// into (see [`PageCounts`]). The default leaves every circuit whole.
@@ -1716,6 +1725,10 @@ impl Profile for Standard {
     const NATIVE_WALK_CHECKS_IN_BINDER: bool = true;
     const MERGE_NATIVE_HASHES_COLLAPSE: bool = true;
     const NESTED_TAIL_IN_COLLAPSE: bool = true;
+    // What fits each circuit beside its own work at the wallet rank, at
+    // about 433 gates an endoscaling.
+    const NATIVE_TAIL_LIMIT: usize = 7;
+    const NESTED_TAIL_LIMIT: usize = 5;
     const BUILT_IN: Option<BuiltIn> = Some(BuiltIn(TypeId::of::<Self>));
     const NATIVE_EXTENSION: usize = 0;
     const NESTED_EXTENSION: usize = 0;
@@ -1872,6 +1885,10 @@ pub struct Shape {
     pub nested_points: usize,
     /// The nested walk's steps.
     pub nested_steps: usize,
+    /// The nested walk's steps that are circuits of their own: all of them,
+    /// or all but the last when collapse checks it
+    /// ([`Profile::NESTED_TAIL_LIMIT`]).
+    pub nested_step_circuits: usize,
     /// The nested rx polynomials, with the nested online batch's helper
     /// circuit and stages when [`Profile::NESTED_ONLINE`] is nonempty.
     pub nested_rx: usize,
@@ -1882,9 +1899,14 @@ pub struct Shape {
     /// the commitments of the [`nested_online`](Self::nested_online)
     /// polynomials.
     pub native_points: usize,
-    /// The native walk's steps: the fixed point, where the count the batch
-    /// needs is the count the native rx polynomials were sized with.
+    /// The native walk's steps.
     pub native_steps: usize,
+    /// The native walk's steps that are circuits of their own: all of them,
+    /// or all but the last when `bind_endoscalar` checks it
+    /// ([`Profile::NATIVE_TAIL_LIMIT`]). This is the fixed point, where the
+    /// count the batch needs is the count the native rx polynomials were
+    /// sized with.
+    pub native_step_circuits: usize,
     /// The outgoing source polynomial retained for each active source mesh.
     pub source_polynomials: usize,
 }
@@ -1918,11 +1940,12 @@ impl Shape {
             (
                 P::NATIVE_ENDOSCALINGS_PER_STEP,
                 1 + paging::added(P::PAGE_COUNTS.endoscaling_step),
+                native::tail_limit::<P>(),
             ),
             (
                 P::NESTED_ENDOSCALINGS_PER_STEP,
                 1 + paging::added(P::PAGE_COUNTS.nested_endoscaling_step),
-                P::NESTED_TAIL_IN_COLLAPSE,
+                nested::tail_limit::<P>(),
             ),
         );
         shape.source_polynomials =
@@ -1951,8 +1974,8 @@ impl Shape {
             nested_extension,
             nested_online,
             0,
-            (native_endoscalings, 1),
-            (nested_endoscalings, 1, false),
+            (native_endoscalings, 1, Some(usize::MAX)),
+            (nested_endoscalings, 1, None),
         )
     }
 
@@ -1960,21 +1983,23 @@ impl Shape {
     /// count together, with the step's online Fp polynomials,
     /// and each walk given as the endoscalings a step performs and the
     /// polynomials a step takes: one, or one more for each page a paged
-    /// step adds and for its carry stage. The nested walk also indicates
-    /// whether collapse already provides its final step.
+    /// step adds and for its carry stage. Each walk also gives the most
+    /// endoscalings of its final step that another circuit checks:
+    /// `bind_endoscalar` for the native walk, collapse for the nested one;
+    /// none when its final step is always a circuit of its own.
     const fn solve_with_online(
         native_fixed_rx: usize,
         nested_extension: usize,
         nested_online: usize,
         native_online: usize,
-        native_walk: (usize, usize),
-        nested_walk: (usize, usize, bool),
+        native_walk: (usize, usize, Option<usize>),
+        nested_walk: (usize, usize, Option<usize>),
     ) -> Self {
-        let mut native_steps = 1;
+        let mut native_step_circuits = 0;
         let mut rounds = 0;
         loop {
-            let shape = Self::with_native_steps(
-                native_steps,
+            let shape = Self::with_native_step_circuits(
+                native_step_circuits,
                 native_fixed_rx,
                 nested_extension,
                 nested_online,
@@ -1982,42 +2007,50 @@ impl Shape {
                 native_walk,
                 nested_walk,
             );
-            if shape.native_steps == native_steps {
+            if shape.native_step_circuits == native_step_circuits {
                 return shape;
             }
             rounds += 1;
             assert!(rounds < 256, "the walk sizes did not converge");
-            native_steps = shape.native_steps;
+            native_step_circuits = shape.native_step_circuits;
         }
     }
 
-    /// One pass around the cycle: the shape that `native_steps` native steps
-    /// imply, whose `native_steps` is the count the resulting batch needs.
-    const fn with_native_steps(
-        native_steps: usize,
+    /// One pass around the cycle: the shape that `native_step_circuits`
+    /// native walk circuits imply, whose `native_step_circuits` is the count
+    /// the resulting batch needs.
+    const fn with_native_step_circuits(
+        native_step_circuits: usize,
         native_fixed_rx: usize,
         nested_extension: usize,
         nested_online: usize,
         native_online: usize,
-        (native_endoscalings, native_step_rxs): (usize, usize),
-        (nested_endoscalings, nested_step_rxs, nested_tail_in_collapse): (usize, usize, bool),
+        (native_endoscalings, native_step_rxs, native_limit): (usize, usize, Option<usize>),
+        (nested_endoscalings, nested_step_rxs, nested_limit): (usize, usize, Option<usize>),
     ) -> Self {
-        let native_rx = native_fixed_rx + native::num_step_circuits(native_steps) * native_step_rxs;
+        let native_rx = native_fixed_rx + native_step_circuits * native_step_rxs;
         let nested_points = nested::num_endoscaling_points(native_rx) + native_online;
         let nested_steps = endoscalar::num_steps(nested_endoscalings, nested_points);
-        let nested_rx = nested::NUM_FIXED_RX
-            + (nested_steps - nested_tail_in_collapse as usize) * nested_step_rxs
-            + nested_extension;
+        let nested_step_circuits =
+            endoscalar::num_step_circuits(nested_endoscalings, nested_points, nested_limit);
+        let nested_rx =
+            nested::NUM_FIXED_RX + nested_step_circuits * nested_step_rxs + nested_extension;
         let native_points = nested::pcs::num_batched_points(nested_rx, nested_online);
         let native_steps = endoscalar::num_steps(native_endoscalings, native_points);
         Shape {
             native_rx,
             nested_points,
             nested_steps,
+            nested_step_circuits,
             nested_rx,
             nested_online,
             native_points,
             native_steps,
+            native_step_circuits: endoscalar::num_step_circuits(
+                native_endoscalings,
+                native_points,
+                native_limit,
+            ),
             source_polynomials: 0,
         }
     }

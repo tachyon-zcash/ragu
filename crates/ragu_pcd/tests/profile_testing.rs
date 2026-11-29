@@ -76,6 +76,8 @@ impl Profile for Twin {
     const NATIVE_WALK_CHECKS_IN_BINDER: bool = <Standard as Profile>::NATIVE_WALK_CHECKS_IN_BINDER;
     const MERGE_NATIVE_HASHES_COLLAPSE: bool = <Standard as Profile>::MERGE_NATIVE_HASHES_COLLAPSE;
     const NESTED_TAIL_IN_COLLAPSE: bool = <Standard as Profile>::NESTED_TAIL_IN_COLLAPSE;
+    const NATIVE_TAIL_LIMIT: usize = <Standard as Profile>::NATIVE_TAIL_LIMIT;
+    const NESTED_TAIL_LIMIT: usize = <Standard as Profile>::NESTED_TAIL_LIMIT;
     const NATIVE_EXTENSION: usize = 0;
     const NESTED_EXTENSION: usize = 0;
 

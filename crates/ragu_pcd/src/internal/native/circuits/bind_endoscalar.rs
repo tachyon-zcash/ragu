@@ -164,13 +164,17 @@ impl<C: ProfiledCycle, R: Rank> MultiStageCircuit<C::CircuitField, R> for Circui
                 inputs.input(i).enforce_consistent(dr)?;
             }
         }
-        enforce_step(
-            dr,
-            NumStepCircuits::<C::Profile>::len(),
-            &inputs,
-            &walk,
-            &endoscalar,
-        )?;
+        // The walk's final step, unless it is long enough to be a walk
+        // circuit of its own.
+        if super::super::tail_in_binder::<C::Profile>() {
+            enforce_step(
+                dr,
+                NumStepCircuits::<C::Profile>::len(),
+                &inputs,
+                &walk,
+                &endoscalar,
+            )?;
+        }
 
         let allocator = &mut Standard::new();
         let mut unified_output = OutputBuilder::new(witness.map(|w| w.unified));

@@ -121,7 +121,7 @@ fn census<P: Profile, Rk: Rank>(label: &str) -> Result<()> {
     };
     let mut walk_p = 0;
     let mut walk_q = 0;
-    for step in 0..native::num_step_circuits(shape.native_steps) {
+    for step in 0..shape.native_step_circuits {
         walk_p = walk_p.max(
             synthesis_counts(&native::circuits::endoscaling_step::Circuit::<C<P>, Rk>::new(step))?
                 .num_gates,

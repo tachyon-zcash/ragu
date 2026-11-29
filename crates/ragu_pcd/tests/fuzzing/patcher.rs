@@ -1106,7 +1106,11 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 native_points::WalkStage<Nested<C>, C::Profile>,
             >(|walk| {
                 let mut wires = wires_of(&walk.endoscalar)?;
-                wires.extend(wires_of(walk.p())?);
+                // P_n, which the circuit derives when it runs the walk's
+                // final step; otherwise that step's walk circuit does.
+                if crate::internal::native::tail_in_binder::<C::Profile>() {
+                    wires.extend(wires_of(walk.p())?);
+                }
                 Ok(wires)
             })?
             .into_iter()
@@ -1311,7 +1315,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 if base_case { &["c"] } else { &[] },
             )
         })?;
-        let final_interstitial = if C::Profile::NESTED_TAIL_IN_COLLAPSE {
+        let final_interstitial = if nested::tail_in_collapse::<C::Profile>() {
             stage_wire_indices::<C::ScalarField, R, PointsStage<C::HostCurve, C::Profile>>(
                 |points| {
                     wires_of(

@@ -355,10 +355,12 @@ mod tests {
                 native_rx: 21,
                 nested_points: 68,
                 nested_steps: 8,
+                nested_step_circuits: 7,
                 nested_rx: 20,
                 nested_online: 0,
                 native_points: 58,
                 native_steps: 7,
+                native_step_circuits: 6,
                 source_polynomials: 0,
             }
         );

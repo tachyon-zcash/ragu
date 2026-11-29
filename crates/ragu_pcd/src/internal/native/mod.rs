@@ -92,22 +92,47 @@ const _: () = assert!(
 /// [`NUM_ENDOSCALING_STEPS`].
 pub type NumSteps<P> = endoscalar::NumStepsLen<NumPoints<P>, Endoscalings<P>>;
 
-/// Number of standalone native walk circuits for a walk of `steps` steps.
-/// The final step runs in `bind_endoscalar`.
-pub(crate) const fn num_step_circuits(steps: usize) -> usize {
-    steps - 1
+/// The most endoscalings of the native walk's final step that
+/// `bind_endoscalar` checks in profile `P`
+/// ([`Profile::NATIVE_TAIL_LIMIT`]).
+pub(crate) const fn tail_limit<P: Profile>() -> Option<usize> {
+    Some(P::NATIVE_TAIL_LIMIT)
 }
 
-/// The standard profile's standalone native walk circuits.
-pub(crate) const NUM_ENDOSCALING_STEP_CIRCUITS: usize = num_step_circuits(NUM_ENDOSCALING_STEPS);
+/// The standard profile's standalone native walk circuits: every step, or
+/// every step but the final one when `bind_endoscalar` checks it.
+///
+/// Pinned like [`NUM_ENDOSCALING_STEPS`], and for the same reason: the
+/// nested batch's size depends on it.
+pub(crate) const NUM_ENDOSCALING_STEP_CIRCUITS: usize = 6;
+
+const _: () = assert!(
+    endoscalar::num_step_circuits(
+        ENDOSCALINGS_PER_STEP,
+        NUM_ENDOSCALING_POINTS,
+        tail_limit::<crate::profile::Standard>(),
+    ) == NUM_ENDOSCALING_STEP_CIRCUITS,
+    "NUM_ENDOSCALING_STEP_CIRCUITS is not the walk circuits over the nested batch; re-pin it"
+);
 
 /// Length type for the standalone native walk circuits of profile `P`.
 pub struct NumStepCircuits<P: Profile>(PhantomData<P>);
 
+impl<P: Profile> NumStepCircuits<P> {
+    /// The count, evaluated once per profile.
+    pub const LEN: usize = Shape::of::<P>().native_step_circuits;
+}
+
 impl<P: Profile> Len for NumStepCircuits<P> {
     fn len() -> usize {
-        num_step_circuits(NumSteps::<P>::len())
+        Self::LEN
     }
+}
+
+/// Whether `bind_endoscalar` checks the native walk's final step in profile
+/// `P`: whether that step is not a circuit of its own.
+pub(crate) fn tail_in_binder<P: Profile>() -> bool {
+    NumStepCircuits::<P>::len() < NumSteps::<P>::len()
 }
 
 /// Length type for the circuits of the profile's native extension.

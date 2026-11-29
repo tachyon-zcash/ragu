@@ -260,7 +260,7 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
         stages.points.enforce_consistent(dr)?;
         stages.endoscalar.enforce_consistent(dr)?;
 
-        if P::NESTED_TAIL_IN_COLLAPSE {
+        if crate::internal::nested::tail_in_collapse::<P>() {
             let last = EndoscalingStep::<C, R, P>::new(NumSteps::<P>::len() - 1);
             last.enforce(dr, &stages.endoscalar, &stages.points)?;
         }

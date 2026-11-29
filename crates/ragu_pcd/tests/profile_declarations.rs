@@ -529,7 +529,7 @@ fn extension_entries_take_their_places() {
     assert_eq!(circuits.len(), NativeCircuit::num::<Wider>());
     assert_eq!(
         circuits.len(),
-        native::num_fixed_rx::<Wider>() + 6 + native::num_step_circuits(shape.native_steps) + 6
+        native::num_fixed_rx::<Wider>() + 6 + shape.native_step_circuits + 6
     );
     let last_step = circuits
         .iter()
@@ -560,7 +560,7 @@ fn extension_entries_take_their_places() {
     assert_eq!(rx.len(), NativeRx::num::<Wider>());
     assert_eq!(
         rx.len(),
-        native::num_fixed_rx::<Wider>() + native::num_step_circuits(shape.native_steps) + 4
+        native::num_fixed_rx::<Wider>() + shape.native_step_circuits + 4
     );
     assert_eq!(
         rx[rx.len() - 4..],
@@ -621,10 +621,12 @@ fn standard_is_the_crate_layout() {
             native_rx: 21,
             nested_points: 68,
             nested_steps: 8,
+            nested_step_circuits: 7,
             nested_rx: 20,
             nested_online: 0,
             native_points: 58,
             native_steps: 7,
+            native_step_circuits: 6,
             source_polynomials: 0,
         }
     );
@@ -658,10 +660,12 @@ fn a_nested_online_polynomial_alone_fills_the_native_walk() {
             native_rx: 44,
             nested_points: 114,
             nested_steps: 29,
+            nested_step_circuits: 29,
             nested_rx: 42,
             nested_online: 3,
             native_points: 105,
             native_steps: 26,
+            native_step_circuits: 25,
             source_polynomials: 0,
         }
     );
@@ -677,10 +681,12 @@ fn a_nested_online_polynomial_alone_fills_the_native_walk() {
             native_rx: 45,
             nested_points: 116,
             nested_steps: 29,
+            nested_step_circuits: 29,
             nested_rx: 42,
             nested_online: 4,
             native_points: 106,
             native_steps: 27,
+            native_step_circuits: 26,
             source_polynomials: 0,
         }
     );
@@ -719,11 +725,15 @@ fn aggregator_declares_the_decompression() {
                 nested_pages + nested_stages + batch + paging::rxs::<Aggregator<4>>(&pages, true),
                 21,
                 21,
-                (per_step, 1 + paging::added(pages.endoscaling_step)),
+                (
+                    per_step,
+                    1 + paging::added(pages.endoscaling_step),
+                    Some(<Aggregator<4> as Profile>::NATIVE_TAIL_LIMIT),
+                ),
                 (
                     per_step,
                     1 + paging::added(pages.nested_endoscaling_step),
-                    false,
+                    None,
                 ),
             );
             shape.source_polynomials = 2;
@@ -817,14 +827,14 @@ fn solve_finds_a_fixed_point_for_wider_profiles() {
         [(0, 0), (1, 0), (0, 1), (10, 10), (134, 116), (300, 300)]
     {
         let shape = Shape::solve(native_extension, nested_extension, 0, 4, 4);
-        let again = Shape::with_native_steps(
-            shape.native_steps,
+        let again = Shape::with_native_step_circuits(
+            shape.native_step_circuits,
             native::DEFAULT_FIXED_RX + native_extension,
             nested_extension,
             0,
             0,
-            (4, 1),
-            (4, 1, false),
+            (4, 1, Some(usize::MAX)),
+            (4, 1, None),
         );
         assert_eq!(
             again, shape,

@@ -104,16 +104,43 @@ pub(crate) const NUM_ENDOSCALING_STEPS: usize =
 /// [`NUM_ENDOSCALING_STEPS`].
 pub type NumSteps<P> = endoscalar::NumStepsLen<NumPoints<P>, Endoscalings<P>>;
 
-/// Standalone nested walk circuits in Standard. Collapse checks the last step.
-pub const NUM_ENDOSCALING_STEP_CIRCUITS: usize = NUM_ENDOSCALING_STEPS - 1;
+/// The most endoscalings of the nested walk's final step that collapse
+/// checks in profile `P` ([`Profile::NESTED_TAIL_LIMIT`]), and `None` in a
+/// profile whose collapse checks no step.
+pub(crate) const fn tail_limit<P: Profile>() -> Option<usize> {
+    if P::NESTED_TAIL_IN_COLLAPSE {
+        Some(P::NESTED_TAIL_LIMIT)
+    } else {
+        None
+    }
+}
+
+/// Standalone nested walk circuits in Standard: every step, or every step
+/// but the final one when collapse checks it.
+pub const NUM_ENDOSCALING_STEP_CIRCUITS: usize = endoscalar::num_step_circuits(
+    ENDOSCALINGS_PER_STEP,
+    NUM_ENDOSCALING_POINTS,
+    tail_limit::<crate::profile::Standard>(),
+);
 
 /// Length of a profile's standalone nested walk trace list.
 pub struct NumStepCircuits<P: Profile>(PhantomData<P>);
 
+impl<P: Profile> NumStepCircuits<P> {
+    /// The count, evaluated once per profile.
+    pub const LEN: usize = Shape::of::<P>().nested_step_circuits;
+}
+
 impl<P: Profile> Len for NumStepCircuits<P> {
     fn len() -> usize {
-        NumSteps::<P>::len() - usize::from(P::NESTED_TAIL_IN_COLLAPSE)
+        Self::LEN
     }
+}
+
+/// Whether collapse checks the nested walk's final step in profile `P`:
+/// whether that step is not a circuit of its own.
+pub(crate) fn tail_in_collapse<P: Profile>() -> bool {
+    NumStepCircuits::<P>::len() < NumSteps::<P>::len()
 }
 
 /// Length type for the circuits of the profile's nested extension.

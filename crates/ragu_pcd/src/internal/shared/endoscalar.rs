@@ -80,6 +80,30 @@ pub(crate) const fn num_steps(endoscalings: usize, num_points: usize) -> usize {
     if steps > 1 { steps } else { 1 }
 }
 
+/// The endoscalings of the last step of a walk over `num_points` curve
+/// points at `endoscalings` per step: what the earlier steps leave, which
+/// is `endoscalings` for a walk the steps divide evenly and zero for a walk
+/// of one point.
+pub(crate) const fn tail(endoscalings: usize, num_points: usize) -> usize {
+    num_points - 1 - endoscalings * (num_steps(endoscalings, num_points) - 1)
+}
+
+/// The steps of a walk that are circuits of their own. Another circuit
+/// checks the walk's last step beside its own work when that step has at
+/// most `limit` endoscalings; with a longer last step, or with no `limit`,
+/// every step is a circuit.
+pub(crate) const fn num_step_circuits(
+    endoscalings: usize,
+    num_points: usize,
+    limit: Option<usize>,
+) -> usize {
+    let steps = num_steps(endoscalings, num_points);
+    match limit {
+        Some(limit) if tail(endoscalings, num_points) <= limit => steps - 1,
+        _ => steps,
+    }
+}
+
 /// Number of steps (= interstitials) for a walk over `N` points at `E`
 /// endoscalings per step.
 pub struct NumStepsLen<N: Len, E: Len>(core::marker::PhantomData<(N, E)>);

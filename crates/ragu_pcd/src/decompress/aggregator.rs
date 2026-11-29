@@ -276,6 +276,8 @@ impl<const HEADER_SIZE: usize> Aggregator<HEADER_SIZE> {
 
 impl<const HEADER_SIZE: usize> Profile for Aggregator<HEADER_SIZE> {
     const NAME: &'static str = AGGREGATOR_NAME;
+    // The final native step bind_endoscalar holds beside its own work.
+    const NATIVE_TAIL_LIMIT: usize = 7;
     const BUILT_IN: Option<BuiltIn> = Some(BuiltIn(TypeId::of::<Self>));
     const NATIVE_COMPUTE_V_CHALLENGES: usize = (HEADER_SIZE <= PACKED_HEADER_SIZE) as usize;
     // The pages, the statement circuit and the stages on the native side;
