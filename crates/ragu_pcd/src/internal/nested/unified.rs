@@ -45,7 +45,10 @@ use ragu_primitives::{
 };
 use udon::curve::EndomorphismAffine as Affine;
 
-use crate::internal::native::{online::NUM_ONLINE_FP_POLYS, unified::Slot};
+use crate::internal::{
+    native::{online::NUM_ONLINE_FP_POLYS, unified::Slot},
+    transcript::{ChallengeU, ChallengeX, ChallengeY, Tagged},
+};
 
 /// The host-curve commitments the instance exports, in [`Write`] order:
 /// the fourteen stage commitments and the step's own online commitments.
@@ -172,9 +175,14 @@ impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>> Output<'dr, D, C> {
         })
     }
 
-    /// Evaluates this instance's $k(Y)$ at `y`: the Horner evaluation of its
-    /// wires in [`Write`] order with the trailing constant $1$.
-    pub fn ky(&self, dr: &mut D, y: &Element<'dr, D>) -> Result<Element<'dr, D>> {
+    /// Evaluates this instance's $k(Y)$ at `y`, the lift of a step's $y$:
+    /// the Horner evaluation of its wires in [`Write`] order with the
+    /// trailing constant $1$.
+    pub fn ky(
+        &self,
+        dr: &mut D,
+        y: &Tagged<Element<'dr, D>, ChallengeY>,
+    ) -> Result<Element<'dr, D>> {
         let mut horner = Horner::new(y);
         self.write(dr, &mut horner)?;
         horner.finish_ky(dr)
@@ -194,13 +202,14 @@ fn alloc_exported<'dr, D: Driver<'dr>, C: Affine<Base = D::F>>(
 /// Each field is a [`Slot`] a circuit can read without taking responsibility
 /// for it, receive and constrain, or compute and provide; whatever is left
 /// is allocated by [`finish`](Self::finish), which also folds the circuit's
-/// coverage into the [`Instance`] it returns.
+/// coverage into the [`Instance`] it returns. The slots of the lifted
+/// challenges hold them [`Tagged`] with the challenge each lifts.
 pub struct OutputBuilder<'dr, D: Driver<'dr>, A, C: Affine<Base = D::F>> {
     pub c: Slot<'dr, D, A, Element<'dr, D>, C::Base>,
     pub v: Slot<'dr, D, A, Element<'dr, D>, C::Base>,
-    pub x: Slot<'dr, D, A, Element<'dr, D>, C::Base>,
-    pub y: Slot<'dr, D, A, Element<'dr, D>, C::Base>,
-    pub u: Slot<'dr, D, A, Element<'dr, D>, C::Base>,
+    pub x: Slot<'dr, D, A, Tagged<Element<'dr, D>, ChallengeX>, C::Base>,
+    pub y: Slot<'dr, D, A, Tagged<Element<'dr, D>, ChallengeY>, C::Base>,
+    pub u: Slot<'dr, D, A, Tagged<Element<'dr, D>, ChallengeU>, C::Base>,
     pub exported: Slot<'dr, D, A, FixedVec<Point<'dr, D, C>, ExportedLen>, [C; NUM_EXPORTED]>,
     instance: DriverValue<D, Instance<C>>,
 }
@@ -218,6 +227,13 @@ impl<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, C: Affine<Base = D::F>>
         ) -> Result<Element<'dr, D>> {
             Element::alloc(dr, allocator, value)
         }
+        fn challenge<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, T>(
+            dr: &mut D,
+            allocator: &mut A,
+            value: DriverValue<D, D::F>,
+        ) -> Result<Tagged<Element<'dr, D>, T>> {
+            Element::alloc(dr, allocator, value).map(Tagged::new)
+        }
         fn exported<'dr, D: Driver<'dr>, A, C: Affine<Base = D::F>>(
             dr: &mut D,
             _: &mut A,
@@ -228,9 +244,9 @@ impl<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, C: Affine<Base = D::F>>
         OutputBuilder {
             c: Slot::new(instance.as_ref().map(|i| i.c), element),
             v: Slot::new(instance.as_ref().map(|i| i.v), element),
-            x: Slot::new(instance.as_ref().map(|i| i.x), element),
-            y: Slot::new(instance.as_ref().map(|i| i.y), element),
-            u: Slot::new(instance.as_ref().map(|i| i.u), element),
+            x: Slot::new(instance.as_ref().map(|i| i.x), challenge),
+            y: Slot::new(instance.as_ref().map(|i| i.y), challenge),
+            u: Slot::new(instance.as_ref().map(|i| i.u), challenge),
             exported: Slot::new(instance.as_ref().map(|i| i.exported), exported),
             instance,
         }
@@ -252,9 +268,9 @@ impl<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, C: Affine<Base = D::F>>
         let output = Output {
             c: c.0,
             v: v.0,
-            x: x.0,
-            y: y.0,
-            u: u.0,
+            x: x.0.into_inner(),
+            y: y.0.into_inner(),
+            u: u.0.into_inner(),
             exported: exported.0,
         };
         let instance = self.instance.map(move |mut inst| {

@@ -24,12 +24,22 @@
 //!
 //! ### Typed challenges
 //!
-//! A squeeze returns a [`Challenge`] tagged with a zero-sized marker naming
-//! the challenge it is in the fuse's schedule, [`ChallengeW`] through
-//! [`ChallengePreBeta`]. Distinct markers make distinct types, so a function
-//! or field that takes one challenge refuses another at compile time. The
-//! tag names the role only: it places no restriction on the value, which can
-//! be zero like any squeeze.
+//! A squeeze returns its value [`Tagged`] with a zero-sized marker naming the
+//! challenge it is in the fuse's schedule, [`ChallengeW`] through
+//! [`ChallengePreBeta`]. Distinct markers make distinct types, so a function,
+//! field or slot that takes one challenge refuses another at compile time.
+//! The tag names the role only: it places no restriction on the value, which
+//! can be zero like any squeeze.
+//!
+//! The tag follows the challenge into the circuits that check the fuse. The
+//! `hashes` circuits provide each squeeze to the unified instance's slot of
+//! the same tag, a circuit that reads a slot gets the challenge back tagged,
+//! and the routines it hands the challenge to take it tagged: the $k(y)$
+//! evaluations, the revdot folds, and the quotient denominators. The nested
+//! side's challenges are lifts of these, and its challenge stage hands each
+//! lift out under the tag of the challenge it lifts. A tag is dropped only
+//! where the value is consumed whole, such as an endoscalar decomposition,
+//! or becomes a wire of a public instance.
 //!
 //! Name the tag at the squeeze. A tag left to inference takes whatever the
 //! challenge's first use expects, so two squeezes passed in the wrong order
@@ -53,9 +63,14 @@
 
 use core::{marker::PhantomData, ops::Deref};
 
-use ragu_core::{PoseidonPermutation, Result, drivers::Driver, maybe::Maybe};
+use ragu_core::{
+    PoseidonPermutation, Result,
+    drivers::{Driver, DriverValue},
+    maybe::Maybe,
+};
 use ragu_primitives::{
-    Element,
+    Element, GadgetExt,
+    allocator::Allocator,
     io::Buffer,
     poseidon::{SaveError, Sponge, SpongeState},
 };
@@ -114,8 +129,8 @@ impl<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> Transcript<'dr, D, P> {
     }
 
     /// Squeezes the challenge `T` from the transcript.
-    pub fn challenge<T>(&mut self, dr: &mut D) -> Result<Challenge<Element<'dr, D>, T>> {
-        Ok(Challenge::new(self.sponge.squeeze(dr)?))
+    pub fn challenge<T>(&mut self, dr: &mut D) -> Result<Tagged<Element<'dr, D>, T>> {
+        Ok(Tagged::new(self.sponge.squeeze(dr)?))
     }
 
     /// Saves the transcript state (analogous to flush).
@@ -163,9 +178,9 @@ pub struct ResumedTranscript<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> 
 
 impl<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> ResumedTranscript<'dr, D, P> {
     /// Squeezes the challenge `T`.
-    pub fn challenge<T>(&mut self, dr: &mut D) -> Result<Challenge<Element<'dr, D>, T>> {
+    pub fn challenge<T>(&mut self, dr: &mut D) -> Result<Tagged<Element<'dr, D>, T>> {
         self.squeezed = true;
-        Ok(Challenge::new(self.sponge.squeeze(dr)?))
+        Ok(Tagged::new(self.sponge.squeeze(dr)?))
     }
 
     /// Transitions back to a full transcript that supports absorbing.
@@ -193,39 +208,53 @@ impl<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> Buffer<'dr, D> for Trans
     }
 }
 
-/// A Fiat–Shamir challenge, tagged with the marker `T` naming which challenge
-/// of the fuse's schedule it is.
+/// A Fiat–Shamir challenge's value, tagged with the marker `T` naming which
+/// challenge of the fuse's schedule it is.
 ///
-/// The tag is a phantom type, so a challenge costs what its value does.
-/// [`Deref`] reads the value for arithmetic, and
-/// [`into_inner`](Self::into_inner) discards the tag where the value leaves
-/// the typed boundary, such as a circuit's wires.
-pub struct Challenge<F, T> {
+/// The tag is a phantom type, so a tagged value costs what the value does.
+/// [`Deref`] reads the value for arithmetic, [`try_map`](Self::try_map)
+/// carries the tag through a step that keeps the challenge's role, and
+/// [`into_inner`](Self::into_inner) discards the tag where the value is
+/// consumed.
+pub struct Tagged<F, T> {
     value: F,
     _marker: PhantomData<T>,
 }
 
-impl<F, T> Challenge<F, T> {
+impl<F, T> Tagged<F, T> {
     /// Tags `value` as the challenge `T`.
     ///
-    /// The transcript's squeezes tag their own output. Use this where a
-    /// challenge was derived some other way: read back from a proof, or
+    /// The transcript's squeezes tag their own output, and so do the unified
+    /// instance's slots and the nested challenge stage when read. Use this
+    /// where a challenge was derived some other way: read back from a proof,
     /// squeezed by the compression, which replays the fuse's schedule over
-    /// its own transcript.
+    /// its own transcript, or chosen by a verifier that checks the claims
+    /// at a point of its own in the challenge's role.
     pub fn new(value: F) -> Self {
-        Challenge {
+        Tagged {
             value,
             _marker: PhantomData,
         }
     }
 
-    /// Unwraps the challenge, discarding its tag.
+    /// Unwraps the value, discarding its tag.
     pub fn into_inner(self) -> F {
         self.value
     }
+
+    /// Applies `f` to the value, keeping the tag: for a step that leaves the
+    /// challenge's role unchanged, such as enforcing it invertible or lifting
+    /// it to the nested field.
+    ///
+    /// # Errors
+    ///
+    /// Propagates the error from `f`.
+    pub fn try_map<G>(self, f: impl FnOnce(F) -> Result<G>) -> Result<Tagged<G, T>> {
+        Ok(Tagged::new(f(self.value)?))
+    }
 }
 
-impl<F, T> Deref for Challenge<F, T> {
+impl<F, T> Deref for Tagged<F, T> {
     type Target = F;
 
     fn deref(&self) -> &F {
@@ -233,20 +262,46 @@ impl<F, T> Deref for Challenge<F, T> {
     }
 }
 
-impl<F: Clone, T> Clone for Challenge<F, T> {
+impl<F: Clone, T> Clone for Tagged<F, T> {
     fn clone(&self) -> Self {
-        Challenge::new(self.value.clone())
+        Tagged::new(self.value.clone())
     }
 }
 
-impl<F: Copy, T> Copy for Challenge<F, T> {}
+impl<F: Copy, T> Copy for Tagged<F, T> {}
 
-impl<'dr, D: Driver<'dr>, T> Challenge<Element<'dr, D>, T> {
+impl<'dr, D: Driver<'dr>, T> Tagged<Element<'dr, D>, T> {
+    /// Allocates the challenge `value` as a wire, keeping its tag.
+    ///
+    /// # Errors
+    ///
+    /// Propagates an allocation error.
+    pub fn alloc<A: Allocator<'dr, D>>(
+        dr: &mut D,
+        allocator: &mut A,
+        value: DriverValue<D, Tagged<D::F, T>>,
+    ) -> Result<Self>
+    where
+        T: Send,
+    {
+        Element::alloc(dr, allocator, value.map(Tagged::into_inner)).map(Tagged::new)
+    }
+
     /// The challenge's value, still tagged. Like [`Maybe::take`], this is
     /// for a driver that holds witness values, such as the prover's emulator,
     /// and fails to compile on one that does not.
-    pub fn take(&self) -> Challenge<D::F, T> {
-        Challenge::new(*self.value().take())
+    pub fn take(&self) -> Tagged<D::F, T> {
+        Tagged::new(*self.value().take())
+    }
+
+    /// Enforces this challenge equal to `other`, the same challenge by its
+    /// tag.
+    ///
+    /// # Errors
+    ///
+    /// Propagates a constraint error.
+    pub fn enforce_equal(&self, dr: &mut D, other: &Self) -> Result<()> {
+        self.value.enforce_equal(dr, &other.value)
     }
 }
 
@@ -476,10 +531,10 @@ mod tests {
     fn challenge_costs_its_value() {
         use core::mem::{align_of, size_of};
 
-        assert_eq!(size_of::<Challenge<Fp, ChallengeW>>(), size_of::<Fp>());
-        assert_eq!(align_of::<Challenge<Fp, ChallengeW>>(), align_of::<Fp>());
+        assert_eq!(size_of::<Tagged<Fp, ChallengeW>>(), size_of::<Fp>());
+        assert_eq!(align_of::<Tagged<Fp, ChallengeW>>(), align_of::<Fp>());
         assert_eq!(
-            size_of::<Challenge<Element<'static, Sim>, ChallengeX>>(),
+            size_of::<Tagged<Element<'static, Sim>, ChallengeX>>(),
             size_of::<Element<'static, Sim>>()
         );
     }

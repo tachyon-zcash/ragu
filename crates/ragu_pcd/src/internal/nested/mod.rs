@@ -43,8 +43,8 @@ use crate::{
         endoscalar,
         revdot::Parameters,
         transcript::{
-            Challenge, ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
-            ChallengeW, ChallengeX, ChallengeY, ChallengeZ,
+            ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
+            ChallengeW, ChallengeX, ChallengeY, ChallengeZ, Tagged,
         },
     },
     profile::{CircuitSlot, MaskSlot, Profile, ProfiledCycle, Shape},
@@ -269,36 +269,80 @@ pub fn challenge<C: Cycle>(native: C::CircuitField) -> Result<C::ScalarField> {
     Ok(lift_endoscalar(extract_endoscalar(native)?))
 }
 
-/// The native challenges the nested side consumes, in the order the
-/// challenge stage holds their lifts (see [`stages::challenges`]), with
-/// `pre_beta` last. Each is tagged with its role (see [`Challenge`]).
+/// The native challenges the nested side consumes. Each is tagged with its
+/// role (see [`Tagged`]), which names the position the challenge stage holds
+/// its lift at (see [`Lifted`]).
+///
+/// [`Lifted`]: stages::challenges::Lifted
 #[derive(Clone, Copy)]
 pub struct Challenges<F> {
-    pub w: Challenge<F, ChallengeW>,
-    pub y: Challenge<F, ChallengeY>,
-    pub z: Challenge<F, ChallengeZ>,
-    pub mu: Challenge<F, ChallengeMu>,
-    pub mu_prime: Challenge<F, ChallengeMuPrime>,
-    pub x: Challenge<F, ChallengeX>,
-    pub alpha: Challenge<F, ChallengeAlpha>,
-    pub u: Challenge<F, ChallengeU>,
-    pub pre_beta: Challenge<F, ChallengePreBeta>,
+    pub w: Tagged<F, ChallengeW>,
+    pub y: Tagged<F, ChallengeY>,
+    pub z: Tagged<F, ChallengeZ>,
+    pub mu: Tagged<F, ChallengeMu>,
+    pub mu_prime: Tagged<F, ChallengeMuPrime>,
+    pub x: Tagged<F, ChallengeX>,
+    pub alpha: Tagged<F, ChallengeAlpha>,
+    pub u: Tagged<F, ChallengeU>,
+    pub pre_beta: Tagged<F, ChallengePreBeta>,
 }
 
 impl<F: Copy> Challenges<F> {
+    /// The challenges the `bind_challenges` circuits bind: all but
+    /// `pre_beta`.
+    pub fn bound(&self) -> BoundChallenges<F> {
+        BoundChallenges {
+            w: self.w,
+            y: self.y,
+            z: self.z,
+            mu: self.mu,
+            mu_prime: self.mu_prime,
+            x: self.x,
+            alpha: self.alpha,
+            u: self.u,
+        }
+    }
+
     /// The challenges' values in stage order, `pre_beta` last.
     pub fn in_order(&self) -> [F; stages::challenges::NUM + 1] {
-        [
-            *self.w,
-            *self.y,
-            *self.z,
-            *self.mu,
-            *self.mu_prime,
-            *self.x,
-            *self.alpha,
-            *self.u,
-            *self.pre_beta,
-        ]
+        let mut out = [*self.pre_beta; stages::challenges::NUM + 1];
+        out[..stages::challenges::NUM].copy_from_slice(&self.bound().in_order());
+        out
+    }
+}
+
+/// The native challenges squeezed before `pre_beta`, which the
+/// `bind_challenges` circuits bind: the prover commits the partial sums over
+/// their lifts before `pre_beta` is squeezed.
+#[derive(Clone, Copy)]
+pub struct BoundChallenges<F> {
+    pub w: Tagged<F, ChallengeW>,
+    pub y: Tagged<F, ChallengeY>,
+    pub z: Tagged<F, ChallengeZ>,
+    pub mu: Tagged<F, ChallengeMu>,
+    pub mu_prime: Tagged<F, ChallengeMuPrime>,
+    pub x: Tagged<F, ChallengeX>,
+    pub alpha: Tagged<F, ChallengeAlpha>,
+    pub u: Tagged<F, ChallengeU>,
+}
+
+impl<F: Copy> BoundChallenges<F> {
+    /// The challenges' values in stage order, each at the position its tag
+    /// names.
+    pub fn in_order(&self) -> [F; stages::challenges::NUM] {
+        fn place<F: Copy, T: stages::challenges::Lifted>(out: &mut [F], challenge: Tagged<F, T>) {
+            out[T::INDEX] = *challenge;
+        }
+        let mut out = [*self.w; stages::challenges::NUM];
+        place(&mut out, self.w);
+        place(&mut out, self.y);
+        place(&mut out, self.z);
+        place(&mut out, self.mu);
+        place(&mut out, self.mu_prime);
+        place(&mut out, self.x);
+        place(&mut out, self.alpha);
+        place(&mut out, self.u);
+        out
     }
 }
 

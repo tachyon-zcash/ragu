@@ -270,7 +270,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
                 .bridge_preamble_commitment
                 .receive(dr, allocator)?;
             bridge_preamble_commitment.write(dr, &mut transcript)?;
-            transcript.challenge::<ChallengeW>(dr)?.into_inner()
+            transcript.challenge::<ChallengeW>(dr)?
         };
         unified_output.w.provide(w.clone());
 
@@ -287,8 +287,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
                 .bridge_s_prime_commitment
                 .receive(dr, allocator)?;
             bridge_s_prime_commitment.write(dr, &mut transcript)?;
-            let y = transcript.challenge::<ChallengeY>(dr)?.into_inner();
-            let z = transcript.challenge::<ChallengeZ>(dr)?.into_inner();
+            let y = transcript.challenge::<ChallengeY>(dr)?;
+            let z = transcript.challenge::<ChallengeZ>(dr)?;
             (y, z)
         };
         unified_output.y.provide(y.clone());

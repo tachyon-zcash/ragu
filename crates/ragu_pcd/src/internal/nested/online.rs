@@ -15,7 +15,7 @@ use rand::CryptoRng;
 use super::challenge;
 use crate::{
     Application, Proof, SelectableBackend,
-    internal::transcript::{Challenge, ChallengeU},
+    internal::transcript::{ChallengeU, Tagged},
     profile::{
         Profile, ProfiledCycle, Source,
         online::{Phase, PreparationChallenges, prover::State},
@@ -136,7 +136,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: Selectable
     /// `pre_beta`.
     pub(crate) fn commit_nested_online_eval<RNG: CryptoRng>(
         &self,
-        u: Challenge<C::CircuitField, ChallengeU>,
+        u: Tagged<C::CircuitField, ChallengeU>,
         rng: &mut RNG,
         builder: &mut ProofBuilder<'_, C, R, B>,
     ) -> Result<()> {

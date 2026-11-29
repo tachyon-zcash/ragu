@@ -68,7 +68,13 @@ use ragu_primitives::{
 };
 use udon::{curve::EndomorphismAffine as Affine, field::Field};
 
-use crate::profile::Profile;
+use crate::{
+    internal::transcript::{
+        ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU, ChallengeW,
+        ChallengeX, ChallengeY, ChallengeZ, Tagged,
+    },
+    profile::Profile,
+};
 
 /// The native challenges this stage holds the lifts of before the sign and
 /// $\beta$, in order: `w, y, z, mu, mu_prime, x, alpha, u`.
@@ -95,8 +101,60 @@ pub const SIGN_INDEX: usize = NUM;
 /// The position of the lift of `pre_beta`, $\beta$.
 pub const BETA_INDEX: usize = NUM + 1;
 
+// The challenges before the sign take the first `NUM` positions, each its
+// own, so a lift placed at its challenge's position fills them all.
+const _: () = assert!(
+    (1 << W)
+        | (1 << Y)
+        | (1 << Z)
+        | (1 << MU)
+        | (1 << MU_PRIME)
+        | (1 << X)
+        | (1 << ALPHA)
+        | (1 << U)
+        == (1 << NUM) - 1
+);
+
 /// Length type for the challenge lifts before the sign and $\beta$.
 pub type Len = ConstLen<NUM>;
+
+/// A native challenge whose lift the stage holds, at [`INDEX`](Self::INDEX).
+///
+/// The marker of a challenge names its position, so whatever reads or places
+/// a lift by its challenge's tag finds the stage's position for it (see
+/// [`Output::lift`]).
+pub trait Lifted {
+    /// The position of the challenge's lift in the stage.
+    const INDEX: usize;
+}
+
+impl Lifted for ChallengeW {
+    const INDEX: usize = W;
+}
+impl Lifted for ChallengeY {
+    const INDEX: usize = Y;
+}
+impl Lifted for ChallengeZ {
+    const INDEX: usize = Z;
+}
+impl Lifted for ChallengeMu {
+    const INDEX: usize = MU;
+}
+impl Lifted for ChallengeMuPrime {
+    const INDEX: usize = MU_PRIME;
+}
+impl Lifted for ChallengeX {
+    const INDEX: usize = X;
+}
+impl Lifted for ChallengeAlpha {
+    const INDEX: usize = ALPHA;
+}
+impl Lifted for ChallengeU {
+    const INDEX: usize = U;
+}
+impl Lifted for ChallengePreBeta {
+    const INDEX: usize = BETA_INDEX;
+}
 
 /// The lifts, in stage order, the base-case sign and the lift of `pre_beta`.
 #[derive(Clone)]
@@ -166,6 +224,19 @@ pub struct Output<'dr, D: Driver<'dr>> {
     pub base_case: Pair<'dr, D>,
     #[ragu(gadget)]
     pub beta: Pair<'dr, D>,
+}
+
+impl<'dr, D: Driver<'dr>> Output<'dr, D> {
+    /// The lift of the challenge `T`, tagged as `T`: the value the nested
+    /// side uses in the challenge's place.
+    pub fn lift<T: Lifted>(&self) -> Tagged<Element<'dr, D>, T> {
+        let pair = if T::INDEX == BETA_INDEX {
+            &self.beta
+        } else {
+            &self.pairs[T::INDEX]
+        };
+        Tagged::new(pair.lift.clone())
+    }
 }
 
 /// One lift and its trailing zero.

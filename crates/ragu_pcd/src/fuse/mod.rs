@@ -49,8 +49,8 @@ use crate::{
     internal::{
         nested,
         transcript::{
-            Challenge, ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
-            ChallengeW, ChallengeX, ChallengeY, ChallengeZ, Transcript,
+            ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
+            ChallengeW, ChallengeX, ChallengeY, ChallengeZ, Tagged, Transcript,
         },
     },
     profile::{
@@ -517,17 +517,16 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
 
         self.commit_native_online_eval(u.take(), rng, &mut builder)?;
         self.commit_nested_online_eval(u.take(), rng, &mut builder)?;
-        // In challenge-stage order (see `nested::stages::challenges`).
-        let bound_challenges = [
-            *w.take(),
-            *y.take(),
-            *z.take(),
-            *mu.take(),
-            *mu_prime.take(),
-            *x.take(),
-            *alpha.take(),
-            *u.take(),
-        ];
+        let bound_challenges = nested::BoundChallenges {
+            w: w.take(),
+            y: y.take(),
+            z: z.take(),
+            mu: mu.take(),
+            mu_prime: mu_prime.take(),
+            x: x.take(),
+            alpha: alpha.take(),
+            u: u.take(),
+        };
         let (eval_witness, nested_eval, nested_challenges_witness) = self.compute_eval(
             &bound_challenges,
             &left,
@@ -614,7 +613,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         builder.set_x(x.take());
         builder.set_alpha(alpha.take());
         builder.set_u(u.take());
-        builder.set_pre_beta(Challenge::new(pre_beta));
+        builder.set_pre_beta(Tagged::new(pre_beta));
 
         self.compute_native_internal_circuits(
             rng,

@@ -24,7 +24,7 @@ use crate::{
             stages::points::{self as native_points, Inputs},
         },
         nested::{self, NumPoints},
-        transcript::Challenge,
+        transcript::Tagged,
     },
     profile::{Profile, ProfiledCycle},
     proof::ProofBuilder,
@@ -84,15 +84,15 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         // its c unconstrained.
         let one = C::CircuitField::ONE;
         let challenges = nested::Challenges {
-            w: Challenge::new(one),
-            y: Challenge::new(one),
-            z: Challenge::new(one),
-            mu: Challenge::new(one),
-            mu_prime: Challenge::new(one),
-            x: Challenge::new(one),
-            alpha: Challenge::new(one),
-            u: Challenge::new(one),
-            pre_beta: Challenge::new(one),
+            w: Tagged::new(one),
+            y: Tagged::new(one),
+            z: Tagged::new(one),
+            mu: Tagged::new(one),
+            mu_prime: Tagged::new(one),
+            x: Tagged::new(one),
+            alpha: Tagged::new(one),
+            u: Tagged::new(one),
+            pre_beta: Tagged::new(one),
         };
         let lifts = challenges
             .lifts::<C>()

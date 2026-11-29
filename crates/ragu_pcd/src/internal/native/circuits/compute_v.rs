@@ -73,8 +73,8 @@ use ragu_core::{
     maybe::Maybe,
 };
 use ragu_primitives::{
-    Element, Endoscalar, EndoscalarChallenge, GadgetExt, WithSuffix, allocator::Standard,
-    io::Write, vec::FixedVec,
+    Element, Endoscalar, EndoscalarChallenge, GadgetExt, Invertible, WithSuffix,
+    allocator::Standard, io::Write, vec::FixedVec,
 };
 
 use super::super::{
@@ -92,6 +92,10 @@ use crate::{
         inverter::Inverter,
         native::{RevdotParameters, online},
         revdot::{EvaluationFolder, Parameters, Source},
+        transcript::{
+            ChallengeMu, ChallengeMuPrime, ChallengeU, ChallengeW, ChallengeX, ChallengeY,
+            ChallengeZ, Tagged,
+        },
     },
     profile::{
         Profile, ProfiledCycle,
@@ -257,7 +261,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> MultiStageCircuit<C::C
         // Extract the endoscalar. The extraction routine decomposes with its
         // own allocator, so it adds no spare wires to the pool.
         let pre_beta = unified_output.pre_beta.read(dr, allocator)?;
-        let pre_beta = EndoscalarChallenge::from_element(dr, pre_beta)?;
+        let pre_beta = EndoscalarChallenge::from_element(dr, pre_beta.into_inner())?;
         let beta_endo = Endoscalar::extract(pre_beta);
 
         // Retrieve Fiat-Shamir challenges from the unified instance.
@@ -267,9 +271,12 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> MultiStageCircuit<C::C
         let x = unified_output.x.read(dr, allocator)?;
 
         // Compute t(xz), the vanishing polynomial evaluated at xz.
-        let x = x.enforce_invertible(dr)?;
-        let z = z.enforce_invertible(dr)?;
-        let txz = dr.routine(Evaluate::<R>::new(), (x.clone(), z.clone()))?;
+        let x = x.try_map(|x| x.enforce_invertible(dr))?;
+        let z = z.try_map(|z| z.enforce_invertible(dr))?;
+        let txz = dr.routine(
+            Evaluate::<R>::new(),
+            (x.clone().into_inner(), z.clone().into_inner()),
+        )?;
 
         // Verify v: compute the expected value and constrain it to match the
         // unified instance. This binds the prover's polynomial commitments to
@@ -282,12 +289,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> MultiStageCircuit<C::C
                 let mu_prime = unified_output.mu_prime.read(dr, allocator)?;
 
                 compute_axbx::<_, C::Profile, RevdotParameters<C::Profile>>(
-                    dr,
-                    &query,
-                    z.element(),
-                    &txz,
-                    &mu,
-                    &mu_prime,
+                    dr, &query, &z, &txz, &mu, &mu_prime,
                 )?
             };
 
@@ -297,8 +299,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> MultiStageCircuit<C::C
             let fu = {
                 let alpha = unified_output.alpha.read(dr, allocator)?;
                 let u = unified_output.u.read(dr, allocator)?;
-                let denominators =
-                    Denominators::new(dr, &u, &w, x.element(), &y, z.element(), &preamble)?;
+                let denominators = Denominators::new(dr, &u, &w, &x, &y, &z, &preamble)?;
                 let mut horner = Horner::new(&alpha);
                 crate::profile::online::circuit::append_quotients(
                     dr,
@@ -416,16 +417,17 @@ struct Denominators<'dr, D: Driver<'dr>, P: Profile> {
 impl<'dr, D: Driver<'dr>, P: Profile> Denominators<'dr, D, P> {
     fn new<C: Cycle<CircuitField = D::F> + ProfiledCycle<Profile = P>, const HEADER_SIZE: usize>(
         dr: &mut D,
-        u: &Element<'dr, D>,
-        w: &Element<'dr, D>,
-        x: &Element<'dr, D>,
-        y: &Element<'dr, D>,
-        z: &Element<'dr, D>,
+        u: &Tagged<Element<'dr, D>, ChallengeU>,
+        w: &Tagged<Element<'dr, D>, ChallengeW>,
+        x: &Tagged<Invertible<'dr, D>, ChallengeX>,
+        y: &Tagged<Element<'dr, D>, ChallengeY>,
+        z: &Tagged<Invertible<'dr, D>, ChallengeZ>,
         preamble: &native_preamble::Output<'dr, D, C, HEADER_SIZE>,
     ) -> Result<Self> {
-        let xz = x.mul(dr, z)?;
+        let x = x.element();
+        let xz = x.mul(dr, z.element())?;
 
-        let mut inverter = Inverter::with_base(u.clone());
+        let mut inverter = Inverter::with_base(u.clone().into_inner());
 
         let left_u = inverter.add(dr, &preamble.left.unified.u)?;
         let left_y = inverter.add(dr, &preamble.left.unified.y)?;
@@ -650,10 +652,10 @@ impl<'a, 'dr, D: Driver<'dr>, P: Profile> Processor<P, &'a Element<'dr, D>, &'a 
 fn compute_axbx<'dr, D: Driver<'dr>, Pf: Profile, P: Parameters>(
     dr: &mut D,
     query: &native_query::Output<'dr, D, Pf>,
-    z: &Element<'dr, D>,
+    z: &Tagged<Invertible<'dr, D>, ChallengeZ>,
     txz: &Element<'dr, D>,
-    mu: &Element<'dr, D>,
-    mu_prime: &Element<'dr, D>,
+    mu: &Tagged<Element<'dr, D>, ChallengeMu>,
+    mu_prime: &Tagged<Element<'dr, D>, ChallengeMuPrime>,
 ) -> Result<(Element<'dr, D>, Element<'dr, D>)> {
     // Build ax/bx evaluation vectors using the unified claim building abstraction.
     // This ensures the ordering matches claims::build() exactly.
@@ -665,7 +667,7 @@ fn compute_axbx<'dr, D: Driver<'dr>, Pf: Profile, P: Parameters>(
             [&query.application_at_xz, &query.application_stage_at_xz],
         ),
     };
-    let mut processor = EvaluationProcessor::new(dr, z, txz, &query.fixed_registry);
+    let mut processor = EvaluationProcessor::new(dr, z.element(), txz, &query.fixed_registry);
     claims::build::<Pf, _, _>(&source, &mut processor)?;
 
     let (ax_sources, bx_sources) = processor.build();

@@ -55,7 +55,9 @@ use ragu_core::{
     gadgets::{Bound, Gadget, Kind},
     maybe::Maybe,
 };
-use ragu_primitives::{Element, GadgetExt, allocator::Standard, io::Write, vec::FixedVec};
+use ragu_primitives::{
+    Element, GadgetExt, Invertible, allocator::Standard, io::Write, vec::FixedVec,
+};
 use udon::{curve::EndomorphismAffine as Affine, field::Field};
 
 use super::common;
@@ -66,10 +68,14 @@ use crate::{
             InternalCircuitIndex, RevdotParameters, RxComponent, RxIndex,
             claims::{self, Processor},
             pcs::{InternalLen, STATIC_F_QUERIES, StaticFQuery},
-            stages::{self, challenges, eval as nested_eval, preamble as nested_preamble, query},
+            stages::{self, eval as nested_eval, preamble as nested_preamble, query},
             unified,
         },
         revdot::{EvaluationFolder, Source},
+        transcript::{
+            ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
+            ChallengeW, ChallengeX, ChallengeY, ChallengeZ, Tagged,
+        },
     },
     profile::{
         Profile,
@@ -156,20 +162,28 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
             Element::alloc(dr, allocator, witness.as_ref().map(|w| w.online_fold[i]))
         })?;
         let mut unified = unified::OutputBuilder::new(witness.map(|w| w.instance));
-        let lift = |i: usize| &stages.challenges.pairs[i].lift;
+        let lifts = &stages.challenges;
+        let alpha = lifts.lift::<ChallengeAlpha>();
         let query = &stages.query.nested;
         let eval = &stages.eval.nested;
 
         // t(x_n z_n), the vanishing polynomial at x_n z_n.
-        let x = lift(challenges::X).enforce_invertible(dr)?;
-        let z = lift(challenges::Z).enforce_invertible(dr)?;
-        let txz = dr.routine(Evaluate::<R>::new(), (x.clone(), z.clone()))?;
+        let x = lifts
+            .lift::<ChallengeX>()
+            .try_map(|x| x.enforce_invertible(dr))?;
+        let z = lifts
+            .lift::<ChallengeZ>()
+            .try_map(|z| z.enforce_invertible(dr))?;
+        let txz = dr.routine(
+            Evaluate::<R>::new(),
+            (x.clone().into_inner(), z.clone().into_inner()),
+        )?;
 
         // a_n(x_n z_n) and b_n(x_n), by the two-layer fold of the claims'
         // evaluations.
         let (computed_ax, computed_bx) = {
-            let mu = lift(challenges::MU);
-            let mu_prime = lift(challenges::MU_PRIME);
+            let mu = lifts.lift::<ChallengeMu>();
+            let mu_prime = lifts.lift::<ChallengeMuPrime>();
 
             let source = EvaluationSource {
                 left: &query.left,
@@ -181,7 +195,7 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
             let (ax, bx) = processor.build();
             // The fold randomizer's claims join the grid as the prover laid
             // them out.
-            let folder = EvaluationFolder::<_, RevdotParameters<P>>::new(dr, mu, mu_prime)?;
+            let folder = EvaluationFolder::<_, RevdotParameters<P>>::new(dr, &mu, &mu_prime)?;
             (
                 folder.fold_a(dr, &ax, &query.randomizer_a_at_xz)?,
                 folder.fold_b(dr, &bx, &query.randomizer_b_at_x)?,
@@ -190,17 +204,16 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
 
         // f_n(u_n), from the quotients of every opening.
         let fu = {
-            let u = lift(challenges::U);
             let denominators = Denominators::new(
                 dr,
-                u,
-                lift(challenges::W),
-                x.element(),
-                lift(challenges::Y),
-                z.element(),
+                &lifts.lift::<ChallengeU>(),
+                &lifts.lift::<ChallengeW>(),
+                &x,
+                &lifts.lift::<ChallengeY>(),
+                &z,
                 &stages.preamble,
             )?;
-            let mut horner = Horner::new(lift(challenges::ALPHA));
+            let mut horner = Horner::new(&alpha);
             crate::profile::online::circuit::append_quotients(
                 dr,
                 &mut horner,
@@ -222,7 +235,7 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
             crate::profile::online::circuit::mul_pow(
                 dr,
                 &fu,
-                lift(challenges::ALPHA),
+                &alpha,
                 P::NESTED_ONLINE.openings.len(),
             )?
             .add(dr, &online_fold[0])
@@ -231,12 +244,12 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
         // The endoscalar the endoscaling steps walked P with lifts to the
         // challenge stage's beta wire, which the parent's `bind_beta` ties
         // to pre_beta.
-        let beta = &stages.challenges.beta.lift;
-        stages.endoscalar.lift(dr)?.enforce_equal(dr, beta)?;
+        let beta = lifts.lift::<ChallengePreBeta>();
+        stages.endoscalar.lift(dr)?.enforce_equal(dr, &beta)?;
 
         // v_n = beta_n-weighted sum of f_n(u_n) and the evaluations at u_n.
         let computed_v = {
-            let mut horner = Horner::new(beta);
+            let mut horner = Horner::new(&beta);
             fu.write(dr, &mut horner)?;
             eval.write(dr, &mut horner)?;
             horner.finish(dr)
@@ -247,7 +260,7 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
             crate::profile::online::circuit::mul_pow(
                 dr,
                 &computed_v,
-                beta,
+                &beta,
                 P::NESTED_ONLINE.polynomials.len(),
             )?
             .add(dr, &online_fold[1])
@@ -256,9 +269,9 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
 
         let (output, instance) = unified.finish(dr, allocator)?;
         let online_values = FixedVec::from_fn(|i| match i {
-            0 => lift(challenges::W).clone(),
-            1 => lift(challenges::ALPHA).clone(),
-            2 => beta.clone(),
+            0 => lifts.lift::<ChallengeW>().into_inner(),
+            1 => alpha.clone().into_inner(),
+            2 => beta.clone().into_inner(),
             _ => online_fold[i - 3].clone(),
         });
         Ok(WithAux::new(
@@ -324,19 +337,20 @@ struct Denominators<'dr, D: Driver<'dr>, P: Profile> {
 impl<'dr, D: Driver<'dr>, P: Profile> Denominators<'dr, D, P> {
     fn new<C: Affine<Base = D::F>>(
         dr: &mut D,
-        u: &Element<'dr, D>,
-        w: &Element<'dr, D>,
-        x: &Element<'dr, D>,
-        y: &Element<'dr, D>,
-        z: &Element<'dr, D>,
+        u: &Tagged<Element<'dr, D>, ChallengeU>,
+        w: &Tagged<Element<'dr, D>, ChallengeW>,
+        x: &Tagged<Invertible<'dr, D>, ChallengeX>,
+        y: &Tagged<Element<'dr, D>, ChallengeY>,
+        z: &Tagged<Invertible<'dr, D>, ChallengeZ>,
         preamble: &nested_preamble::Output<'dr, D, C, P>,
     ) -> Result<Self>
     where
         D::F: Field,
     {
-        let xz = x.mul(dr, z)?;
+        let x = x.element();
+        let xz = x.mul(dr, z.element())?;
 
-        let mut inverter = Inverter::with_base(u.clone());
+        let mut inverter = Inverter::with_base(u.clone().into_inner());
         let child = |inverter: &mut Inverter<'dr, D>,
                      dr: &mut D,
                      child: &nested_preamble::ChildOutput<'dr, D, C, P>| {

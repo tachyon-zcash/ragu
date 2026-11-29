@@ -40,7 +40,7 @@ use crate::{
     internal::{
         ky,
         native::online,
-        transcript::{Challenge, ChallengeW},
+        transcript::{ChallengeW, Tagged},
     },
     profile::ProfiledCycle,
     proof::ProofBuilder,
@@ -165,7 +165,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         witness: S::Witness<'source>,
         left: (&Proof<C, R>, <S::Left as Header<C::CircuitField>>::Data),
         right: (&Proof<C, R>, <S::Right as Header<C::CircuitField>>::Data),
-        zeta: Challenge<C::CircuitField, ChallengeW>,
+        zeta: Tagged<C::CircuitField, ChallengeW>,
         prepared: Prepared<C::CircuitField, S::Output>,
         stage: NativeApplicationStage<C, R>,
         builder: &mut ProofBuilder<'_, C, R, B>,

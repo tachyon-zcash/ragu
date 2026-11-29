@@ -34,6 +34,7 @@ use crate::{
             unified as native_unified,
         },
         nested::{self, unified as nested_unified},
+        transcript::{ChallengeY, Tagged},
     },
     profile::{Binding, Profile, ProfiledCycle},
 };
@@ -259,6 +260,16 @@ pub fn finish_extension_ky<'dr, D: Driver<'dr>>(
     ky.finish_ky(dr)
 }
 
+/// Allocates `y`, the point a native evaluation checks the claims at, in the
+/// role of the fuse's $y$: a verifier checks the claims at a point of its
+/// own, where the recursion checks them at the transcript's.
+fn alloc_y<'dr, D: Driver<'dr>>(
+    dr: &mut D,
+    y: DriverValue<D, D::F>,
+) -> Result<Tagged<Element<'dr, D>, ChallengeY>> {
+    Element::alloc(dr, &mut (), y).map(Tagged::new)
+}
+
 /// A binding circuit's $k(y)$ in circuit: the $k(y)$ of its public output,
 /// the points it exposes, and the zero its slot appends, which the
 /// verifier computes over `points`, the commitments the circuit must have
@@ -266,7 +277,7 @@ pub fn finish_extension_ky<'dr, D: Driver<'dr>>(
 /// for no points, which a profile without a binding has.
 pub fn binding_ky<'dr, D: Driver<'dr>, P: Affine<Base = D::F>>(
     dr: &mut D,
-    y: &Element<'dr, D>,
+    y: &Tagged<Element<'dr, D>, ChallengeY>,
     points: &[Point<'dr, D, P>],
 ) -> Result<Option<Element<'dr, D>>> {
     if points.is_empty() {
@@ -282,7 +293,7 @@ pub fn binding_ky<'dr, D: Driver<'dr>, P: Affine<Base = D::F>>(
 /// [`binding_ky`] over points allocated from `points`, `count` of them.
 pub fn binding_ky_alloc<'dr, D: Driver<'dr>, P: Affine<Base = D::F>>(
     dr: &mut D,
-    y: &Element<'dr, D>,
+    y: &Tagged<Element<'dr, D>, ChallengeY>,
     count: usize,
     points: DriverValue<D, &[P]>,
 ) -> Result<Option<Element<'dr, D>>> {
@@ -296,7 +307,7 @@ pub fn binding_ky_alloc<'dr, D: Driver<'dr>, P: Affine<Base = D::F>>(
 pub fn binding_ky_of<F: Field, P: Affine<Base = F>>(points: &[P], y: F) -> Result<Option<F>> {
     Emulator::emulate_wireless((points, y), |dr, witness| {
         let (points, y) = witness.cast();
-        let y = Element::alloc(dr, &mut (), y)?;
+        let y = alloc_y(dr, y)?;
         let count = points.as_ref().map(|p| p.len()).take();
         Ok(binding_ky_alloc(dr, &y, count, points)?.map(|ky| *ky.value().take()))
     })
@@ -332,7 +343,7 @@ pub fn native_ky_from_header<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize
 ) -> Result<NativeKy<C::CircuitField>> {
     Emulator::emulate_wireless((proof, output_header, y), |dr, witness| {
         let (proof, output_header, y) = witness.cast();
-        let y = Element::alloc(dr, &mut (), y)?;
+        let y = alloc_y(dr, y)?;
         let bound = proof.as_ref().map(|proof| {
             native_bound::<C::Profile, _>(
                 |index| proof.nested_rx_commitment(index),
@@ -382,7 +393,7 @@ pub fn nested_ky<C: Cycle, R: Rank>(
 ) -> Result<C::ScalarField> {
     Emulator::emulate_wireless((proof.nested_instance()?, y), |dr, witness| {
         let (instance, y) = witness.cast();
-        let y = Element::alloc(dr, &mut (), y)?;
+        let y = alloc_y(dr, y)?;
         let output =
             nested_unified::Output::<_, C::HostCurve>::alloc(dr, &mut (), instance.as_ref())?;
         Ok(*output.ky(dr, &y)?.value().take())
@@ -436,7 +447,7 @@ pub fn native_ky_of<C: ProfiledCycle, const HEADER_SIZE: usize>(
 ) -> Result<NativeKy<C::CircuitField>> {
     Emulator::emulate_wireless((parts, y), |dr, witness| {
         let (parts, y) = witness.cast();
-        let y = Element::alloc(dr, &mut (), y)?;
+        let y = alloc_y(dr, y)?;
         let proof_inputs = ProofInputs::<_, C, HEADER_SIZE>::alloc_from_parts(
             dr,
             parts.as_ref().map(|p| p.output_header),
@@ -481,7 +492,7 @@ pub fn nested_ky_of<C: Cycle>(
 ) -> Result<C::ScalarField> {
     Emulator::emulate_wireless((instance, y), |dr, witness| {
         let (instance, y) = witness.cast();
-        let y = Element::alloc(dr, &mut (), y)?;
+        let y = alloc_y(dr, y)?;
         let output = nested_unified::Output::<_, C::HostCurve>::alloc(dr, &mut (), instance)?;
         Ok(*output.ky(dr, &y)?.value().take())
     })
@@ -519,7 +530,7 @@ pub fn nested_online_values<C: ProfiledCycle>(
 #[allow(clippy::too_many_arguments)]
 pub fn nested_online_ky<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile>(
     dr: &mut D,
-    y: &Element<'dr, D>,
+    y: &Tagged<Element<'dr, D>, ChallengeY>,
     unified: &nested_unified::Output<'dr, D, C>,
     unified_ky: &Element<'dr, D>,
     online_values: &[Element<'dr, D>],
@@ -600,7 +611,7 @@ pub fn nested_online_ky_of<C: ProfiledCycle>(
         |dr, witness| {
             let (instance, online_values, online_stages, online_points, mesh_values, y) =
                 witness.cast();
-            let y = Element::alloc(dr, &mut (), y)?;
+            let y = alloc_y(dr, y)?;
             let output = nested_unified::Output::<_, C::HostCurve>::alloc(dr, &mut (), instance)?;
             let online_values = (0..if C::Profile::NESTED_ONLINE.is_empty() {
                 0

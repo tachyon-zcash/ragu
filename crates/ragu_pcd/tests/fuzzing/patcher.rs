@@ -98,8 +98,8 @@ use crate::{
         native::{self, online, stages::points as native_points, total_circuit_counts},
         nested::{self, EndoscalingStep, EndoscalingStepWitness, NumSteps, PointsStage},
         transcript::{
-            Challenge, ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
-            ChallengeW, ChallengeX, ChallengeY, ChallengeZ, Transcript,
+            ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
+            ChallengeW, ChallengeX, ChallengeY, ChallengeZ, Tagged, Transcript,
         },
     },
     profile::ProfiledCycle,
@@ -639,16 +639,16 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
 
         self.commit_native_online_eval(u.take(), rng, &mut builder)?;
         self.commit_nested_online_eval(u.take(), rng, &mut builder)?;
-        let bound_challenges = [
-            *w.take(),
-            *y.take(),
-            *z.take(),
-            *mu.take(),
-            *mu_prime.take(),
-            *x.take(),
-            *alpha.take(),
-            *u.take(),
-        ];
+        let bound_challenges = nested::BoundChallenges {
+            w: w.take(),
+            y: y.take(),
+            z: z.take(),
+            mu: mu.take(),
+            mu_prime: mu_prime.take(),
+            x: x.take(),
+            alpha: alpha.take(),
+            u: u.take(),
+        };
         let (eval_witness, nested_eval, nested_challenges_witness) = self.compute_eval(
             &bound_challenges,
             &left,
@@ -719,7 +719,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         builder.set_x(x.take());
         builder.set_alpha(alpha.take());
         builder.set_u(u.take());
-        builder.set_pre_beta(Challenge::new(pre_beta));
+        builder.set_pre_beta(Tagged::new(pre_beta));
 
         // Compute-v consumes the same helper sums as the real prover. Keep
         // the committed stages in state for capture; no extension rx needs
