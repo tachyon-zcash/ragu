@@ -131,7 +131,8 @@ but a rough guide:
 ### Allocators and Routines {#routines}
 
 An allocator does not cross a [routine](../routines.md) boundary. The
-constraints of a routine depend only on its type and the type of its input
+constraints of a routine depend only on the routine, including any
+[state](../routines.md#param) it carries, and on the type of its input
 gadget. A caller's allocator would make them depend on the allocator's pool
 too, and tokens donated inside the routine would let the caller assign wires
 of the routine's gates. A routine therefore creates its own allocator, and
