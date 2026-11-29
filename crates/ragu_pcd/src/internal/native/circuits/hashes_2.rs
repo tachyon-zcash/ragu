@@ -179,7 +179,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
             outer_error.sponge_state,
             C::circuit_poseidon(self.params),
         );
-        let mu = resumed.challenge::<ChallengeMu>(dr)?;
+        let mu: ChallengeMu<_> = resumed.challenge(dr)?;
         unified_output.mu.provide(mu);
 
         // Transition back to absorb mode for the rest of the transcript
@@ -190,43 +190,43 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
             .bridge_outer_error_commitment
             .receive(dr, allocator)?;
         bridge_outer_error_commitment.write(dr, &mut transcript)?;
-        let mu_prime = transcript.challenge::<ChallengeMuPrime>(dr)?;
+        let mu_prime: ChallengeMuPrime<_> = transcript.challenge(dr)?;
         unified_output.mu_prime.provide(mu_prime);
 
         // Derive x by absorbing bridge_ab_commitment and squeezing
-        let x = {
+        let x: ChallengeX<_> = {
             let bridge_ab_commitment =
                 unified_output.bridge_ab_commitment.receive(dr, allocator)?;
             bridge_ab_commitment.write(dr, &mut transcript)?;
-            transcript.challenge::<ChallengeX>(dr)?
+            transcript.challenge(dr)?
         };
         unified_output.x.provide(x);
 
         // Derive alpha by absorbing bridge_query_commitment and squeezing
-        let alpha = {
+        let alpha: ChallengeAlpha<_> = {
             let bridge_query_commitment = unified_output
                 .bridge_query_commitment
                 .receive(dr, allocator)?;
             bridge_query_commitment.write(dr, &mut transcript)?;
-            transcript.challenge::<ChallengeAlpha>(dr)?
+            transcript.challenge(dr)?
         };
         unified_output.alpha.provide(alpha.clone());
 
         // Derive u by absorbing bridge_f_commitment and squeezing
-        let u = {
+        let u: ChallengeU<_> = {
             let bridge_f_commitment = unified_output.bridge_f_commitment.receive(dr, allocator)?;
             bridge_f_commitment.write(dr, &mut transcript)?;
-            transcript.challenge::<ChallengeU>(dr)?
+            transcript.challenge(dr)?
         };
         unified_output.u.provide(u);
 
         // Derive pre_beta by absorbing bridge_eval_commitment and squeezing
-        let pre_beta = {
+        let pre_beta: ChallengePreBeta<_> = {
             let bridge_eval_commitment = unified_output
                 .bridge_eval_commitment
                 .receive(dr, allocator)?;
             bridge_eval_commitment.write(dr, &mut transcript)?;
-            transcript.challenge::<ChallengePreBeta>(dr)?
+            transcript.challenge(dr)?
         };
         unified_output.pre_beta.provide(pre_beta);
 

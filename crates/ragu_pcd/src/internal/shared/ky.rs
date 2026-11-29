@@ -34,7 +34,7 @@ use crate::{
             unified as native_unified,
         },
         nested::{self, unified as nested_unified},
-        transcript::{ChallengeY, Tagged},
+        transcript::ChallengeY,
     },
     profile::{Binding, Profile, ProfiledCycle},
 };
@@ -266,8 +266,8 @@ pub fn finish_extension_ky<'dr, D: Driver<'dr>>(
 fn alloc_y<'dr, D: Driver<'dr>>(
     dr: &mut D,
     y: DriverValue<D, D::F>,
-) -> Result<Tagged<Element<'dr, D>, ChallengeY>> {
-    Element::alloc(dr, &mut (), y).map(Tagged::new)
+) -> Result<ChallengeY<Element<'dr, D>>> {
+    Element::alloc(dr, &mut (), y).map(ChallengeY::new)
 }
 
 /// A binding circuit's $k(y)$ in circuit: the $k(y)$ of its public output,
@@ -277,7 +277,7 @@ fn alloc_y<'dr, D: Driver<'dr>>(
 /// for no points, which a profile without a binding has.
 pub fn binding_ky<'dr, D: Driver<'dr>, P: Affine<Base = D::F>>(
     dr: &mut D,
-    y: &Tagged<Element<'dr, D>, ChallengeY>,
+    y: &ChallengeY<Element<'dr, D>>,
     points: &[Point<'dr, D, P>],
 ) -> Result<Option<Element<'dr, D>>> {
     if points.is_empty() {
@@ -293,7 +293,7 @@ pub fn binding_ky<'dr, D: Driver<'dr>, P: Affine<Base = D::F>>(
 /// [`binding_ky`] over points allocated from `points`, `count` of them.
 pub fn binding_ky_alloc<'dr, D: Driver<'dr>, P: Affine<Base = D::F>>(
     dr: &mut D,
-    y: &Tagged<Element<'dr, D>, ChallengeY>,
+    y: &ChallengeY<Element<'dr, D>>,
     count: usize,
     points: DriverValue<D, &[P]>,
 ) -> Result<Option<Element<'dr, D>>> {
@@ -530,7 +530,7 @@ pub fn nested_online_values<C: ProfiledCycle>(
 #[allow(clippy::too_many_arguments)]
 pub fn nested_online_ky<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile>(
     dr: &mut D,
-    y: &Tagged<Element<'dr, D>, ChallengeY>,
+    y: &ChallengeY<Element<'dr, D>>,
     unified: &nested_unified::Output<'dr, D, C>,
     unified_ky: &Element<'dr, D>,
     online_values: &[Element<'dr, D>],

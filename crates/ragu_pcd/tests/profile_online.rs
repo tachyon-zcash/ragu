@@ -443,10 +443,7 @@ fn nested_online_targets_bind_the_actual_helper_output_and_claim_order() -> Resu
     use ragu_primitives::{Element, GadgetExt, vec::Len};
     use udon::curve::Affine;
 
-    use crate::internal::{
-        ky, nested,
-        transcript::{ChallengeY, Tagged},
-    };
+    use crate::internal::{ky, nested, transcript::ChallengeY};
 
     type C = <Pasta as Cycle>::HostCurve;
     type S = stages::Nested;
@@ -475,7 +472,7 @@ fn nested_online_targets_bind_the_actual_helper_output_and_claim_order() -> Resu
     };
     Emulator::emulate_wireless((unified, helper, online_values), |dr, witness| {
         let (unified, helper, online_values) = witness.cast();
-        let y = Tagged::<_, ChallengeY>::new(Element::constant(dr, Fq::from(31)));
+        let y = ChallengeY::new(Element::constant(dr, Fq::from(31)));
         let unified = nested::unified::Output::<_, C>::alloc(dr, &mut (), unified.as_ref())?;
         let online_values = FixedVec::<_, stages::Present<NestedOnly, S, 5>>::try_from_fn(|i| {
             Element::alloc(dr, &mut (), online_values.as_ref().map(|p| p[i]))
@@ -656,10 +653,7 @@ fn native_online_targets_share_sums_and_actual_foreign_points() -> Result<()> {
     use udon::curve::Affine;
 
     use crate::{
-        internal::{
-            ky, native,
-            transcript::{ChallengeY, Tagged},
-        },
+        internal::{ky, native, transcript::ChallengeY},
         profile::Profiled,
     };
     type C = Profiled<Pasta, Batched>;
@@ -718,7 +712,7 @@ fn native_online_targets_share_sums_and_actual_foreign_points() -> Result<()> {
         ),
         |dr, witness| {
             let (unified, helper, header, points, sums, stages) = witness.cast();
-            let y = Tagged::<_, ChallengeY>::new(Element::constant(dr, Fp::from(107)));
+            let y = ChallengeY::new(Element::constant(dr, Fp::from(107)));
             let mut inputs = native::stages::preamble::ProofInputs::<_, C, 2>::alloc_from_parts(
                 dr,
                 header.as_ref().map(|h| h.as_slice()),
@@ -847,11 +841,7 @@ fn native_online_stage_targets_use_actual_extension_commitments() -> Result<()> 
     use ragu_primitives::{Element, GadgetExt, Point as CurvePoint};
     use udon::curve::Affine;
 
-    use crate::internal::{
-        ky, native, nested,
-        tests::assert_stage_values,
-        transcript::{ChallengeY, Tagged},
-    };
+    use crate::internal::{ky, native, nested, tests::assert_stage_values, transcript::ChallengeY};
     type P = NativeOnly;
     type C = EqAffine;
     assert_stage_values::<Fq, WalletRank, _>(
@@ -881,7 +871,7 @@ fn native_online_stage_targets_use_actual_extension_commitments() -> Result<()> 
     };
     Emulator::emulate_wireless((unified, [C::generator(); 3]), |dr, witness| {
         let (unified, points) = witness.cast();
-        let y = Tagged::<_, ChallengeY>::new(Element::constant(dr, Fq::from(31)));
+        let y = ChallengeY::new(Element::constant(dr, Fq::from(31)));
         let unified = nested::unified::Output::<_, C>::alloc(dr, &mut (), unified.as_ref())?;
         let stages = FixedVec::<_, stages::Present<P, stages::Native, 3>>::try_from_fn(|i| {
             CurvePoint::alloc(dr, points.as_ref().map(|p| p[i]))
@@ -939,10 +929,7 @@ fn nested_online_targets_share_the_actual_foreign_commitments() -> Result<()> {
     use ragu_primitives::{Element, GadgetExt, Point as CurvePoint};
     use udon::curve::Affine;
 
-    use crate::internal::{
-        ky, nested,
-        transcript::{ChallengeY, Tagged},
-    };
+    use crate::internal::{ky, nested, transcript::ChallengeY};
     type C = EqAffine;
     type P = Batched;
     type S = stages::Nested;
@@ -982,7 +969,7 @@ fn nested_online_targets_share_the_actual_foreign_commitments() -> Result<()> {
         ),
         |dr, witness| {
             let (unified, helper, online_values, generator, negated) = witness.cast();
-            let y = Tagged::<_, ChallengeY>::new(Element::constant(dr, Fq::from(31)));
+            let y = ChallengeY::new(Element::constant(dr, Fq::from(31)));
             let unified = nested::unified::Output::<_, C>::alloc(dr, &mut (), unified.as_ref())?;
             let online_values = FixedVec::<_, stages::Present<P, S, 5>>::try_from_fn(|i| {
                 Element::alloc(dr, &mut (), online_values.as_ref().map(|p| p[i]))

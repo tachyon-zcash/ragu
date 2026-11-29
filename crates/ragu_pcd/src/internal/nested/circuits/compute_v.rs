@@ -74,7 +74,7 @@ use crate::{
         revdot::{EvaluationFolder, Source},
         transcript::{
             ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
-            ChallengeW, ChallengeX, ChallengeY, ChallengeZ, Tagged,
+            ChallengeW, ChallengeX, ChallengeY, ChallengeZ,
         },
     },
     profile::{
@@ -163,17 +163,16 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
         })?;
         let mut unified = unified::OutputBuilder::new(witness.map(|w| w.instance));
         let lifts = &stages.challenges;
-        let alpha = lifts.lift::<ChallengeAlpha>();
+        let w: ChallengeW<_> = lifts.lift();
+        let alpha: ChallengeAlpha<_> = lifts.lift();
         let query = &stages.query.nested;
         let eval = &stages.eval.nested;
 
         // t(x_n z_n), the vanishing polynomial at x_n z_n.
-        let x = lifts
-            .lift::<ChallengeX>()
-            .try_map(|x| x.enforce_invertible(dr))?;
-        let z = lifts
-            .lift::<ChallengeZ>()
-            .try_map(|z| z.enforce_invertible(dr))?;
+        let x: ChallengeX<_> = lifts.lift();
+        let z: ChallengeZ<_> = lifts.lift();
+        let x = x.try_map(|x| x.enforce_invertible(dr))?;
+        let z = z.try_map(|z| z.enforce_invertible(dr))?;
         let txz = dr.routine(
             Evaluate::<R>::new(),
             (x.clone().into_inner(), z.clone().into_inner()),
@@ -182,8 +181,8 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
         // a_n(x_n z_n) and b_n(x_n), by the two-layer fold of the claims'
         // evaluations.
         let (computed_ax, computed_bx) = {
-            let mu = lifts.lift::<ChallengeMu>();
-            let mu_prime = lifts.lift::<ChallengeMuPrime>();
+            let mu: ChallengeMu<_> = lifts.lift();
+            let mu_prime: ChallengeMuPrime<_> = lifts.lift();
 
             let source = EvaluationSource {
                 left: &query.left,
@@ -204,15 +203,9 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
 
         // f_n(u_n), from the quotients of every opening.
         let fu = {
-            let denominators = Denominators::new(
-                dr,
-                &lifts.lift::<ChallengeU>(),
-                &lifts.lift::<ChallengeW>(),
-                &x,
-                &lifts.lift::<ChallengeY>(),
-                &z,
-                &stages.preamble,
-            )?;
+            let u: ChallengeU<_> = lifts.lift();
+            let y: ChallengeY<_> = lifts.lift();
+            let denominators = Denominators::new(dr, &u, &w, &x, &y, &z, &stages.preamble)?;
             let mut horner = Horner::new(&alpha);
             crate::profile::online::circuit::append_quotients(
                 dr,
@@ -244,7 +237,7 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
         // The endoscalar the endoscaling steps walked P with lifts to the
         // challenge stage's beta wire, which the parent's `bind_beta` ties
         // to pre_beta.
-        let beta = lifts.lift::<ChallengePreBeta>();
+        let beta: ChallengePreBeta<_> = lifts.lift();
         stages.endoscalar.lift(dr)?.enforce_equal(dr, &beta)?;
 
         // v_n = beta_n-weighted sum of f_n(u_n) and the evaluations at u_n.
@@ -269,7 +262,7 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
 
         let (output, instance) = unified.finish(dr, allocator)?;
         let online_values = FixedVec::from_fn(|i| match i {
-            0 => lifts.lift::<ChallengeW>().into_inner(),
+            0 => w.clone().into_inner(),
             1 => alpha.clone().into_inner(),
             2 => beta.clone().into_inner(),
             _ => online_fold[i - 3].clone(),
@@ -337,11 +330,11 @@ struct Denominators<'dr, D: Driver<'dr>, P: Profile> {
 impl<'dr, D: Driver<'dr>, P: Profile> Denominators<'dr, D, P> {
     fn new<C: Affine<Base = D::F>>(
         dr: &mut D,
-        u: &Tagged<Element<'dr, D>, ChallengeU>,
-        w: &Tagged<Element<'dr, D>, ChallengeW>,
-        x: &Tagged<Invertible<'dr, D>, ChallengeX>,
-        y: &Tagged<Element<'dr, D>, ChallengeY>,
-        z: &Tagged<Invertible<'dr, D>, ChallengeZ>,
+        u: &ChallengeU<Element<'dr, D>>,
+        w: &ChallengeW<Element<'dr, D>>,
+        x: &ChallengeX<Invertible<'dr, D>>,
+        y: &ChallengeY<Element<'dr, D>>,
+        z: &ChallengeZ<Invertible<'dr, D>>,
         preamble: &nested_preamble::Output<'dr, D, C, P>,
     ) -> Result<Self>
     where

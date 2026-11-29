@@ -114,7 +114,7 @@ use ragu_primitives::{
 };
 use udon::field::Field;
 
-use crate::internal::transcript::{ChallengeMu, ChallengeMuPrime, Tagged};
+use crate::internal::transcript::{self, ChallengeMu, ChallengeMuPrime, ChallengeScalar};
 
 /// Sum an iterator of polynomials, borrowing if only one element.
 ///
@@ -930,7 +930,7 @@ pub struct ClaimFolder<'dr, D: Driver<'dr>, T> {
 }
 impl<'dr, D: Driver<'dr>, T> ClaimFolder<'dr, D, T> {
     /// Binds the fold to its layer's interpolation challenge.
-    pub fn new(challenge: &Tagged<Element<'dr, D>, T>) -> Self {
+    pub fn new(challenge: &ChallengeScalar<Element<'dr, D>, T>) -> Self {
         Self {
             challenge: (**challenge).clone(),
             contexts: RefCell::new(Vec::new()),
@@ -957,7 +957,7 @@ impl<'dr, D: Driver<'dr>, T> ClaimFolder<'dr, D, T> {
             .corrected(dr, &self.challenge, targets, quotient)
     }
 }
-impl<'dr, D: Driver<'dr>> ClaimFolder<'dr, D, ChallengeMu> {
+impl<'dr, D: Driver<'dr>> ClaimFolder<'dr, D, transcript::Mu> {
     /// Evaluates a first-layer corrected scalar claim.
     pub fn fold_inner<P: Parameters>(
         &self,
@@ -968,7 +968,7 @@ impl<'dr, D: Driver<'dr>> ClaimFolder<'dr, D, ChallengeMu> {
         self.reduce::<P::GroupSize>(dr, quotient, targets)
     }
 }
-impl<'dr, D: Driver<'dr>> ClaimFolder<'dr, D, ChallengeMuPrime> {
+impl<'dr, D: Driver<'dr>> ClaimFolder<'dr, D, transcript::MuPrime> {
     /// Evaluates the second-layer corrected scalar claim.
     pub fn fold_outer<P: Parameters>(
         &self,
@@ -991,8 +991,8 @@ impl<'dr, D: Driver<'dr>, P: Parameters> EvaluationFolder<'dr, D, P> {
     /// Builds both layers' bases at the layer challenges, $\mu$ and $\mu'$.
     pub fn new(
         dr: &mut D,
-        mu: &Tagged<Element<'dr, D>, ChallengeMu>,
-        mu_prime: &Tagged<Element<'dr, D>, ChallengeMuPrime>,
+        mu: &ChallengeMu<Element<'dr, D>>,
+        mu_prime: &ChallengeMuPrime<Element<'dr, D>>,
     ) -> Result<Self> {
         Ok(Self {
             inner: Basis::new(dr, mu, P::GroupSize::len())?,
@@ -1372,7 +1372,7 @@ mod tests {
             let aa = fold_inner::<_, _, P>(&a, r);
             let bb = fold_inner::<_, _, P>(&b, r);
             let dr = &mut Emulator::execute();
-            let challenge = Tagged::<_, ChallengeMu>::new(Element::constant(dr, r));
+            let challenge = ChallengeMu::new(Element::constant(dr, r));
             let folder = ClaimFolder::new(&challenge);
             let targets: Vec<_> = a.iter().zip(&b).map(|(a, b)| a.revdot(b)).collect();
             let cs = FixedVec::<Fp, ConstLen<3>>::from_fn(|g| {
@@ -1387,7 +1387,7 @@ mod tests {
             let outer =
                 outer_error_terms_with_backend::<ReferenceBackend, _, TestRank, P>(&aa, &bb);
             let sigma = Fp::from(31);
-            let challenge = Tagged::<_, ChallengeMuPrime>::new(Element::constant(dr, sigma));
+            let challenge = ChallengeMuPrime::new(Element::constant(dr, sigma));
             let folder = ClaimFolder::new(&challenge);
             let qq = FixedVec::from_fn(|i| Element::constant(dr, outer[i]));
             let ky = FixedVec::from_fn(|i| Element::constant(dr, cs[i]));
@@ -1398,7 +1398,7 @@ mod tests {
             );
         }
         let dr = &mut Emulator::execute();
-        let challenge = Tagged::<_, ChallengeMu>::new(Element::constant(dr, Fp::from(17)));
+        let challenge = ChallengeMu::new(Element::constant(dr, Fp::from(17)));
         let folder = ClaimFolder::new(&challenge);
         let qq = FixedVec::from_fn(|k| Element::constant(dr, q[0][k]));
         let ky = FixedVec::from_fn(|i| {

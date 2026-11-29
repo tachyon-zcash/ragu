@@ -69,10 +69,7 @@ use ragu_primitives::{
 use udon::{curve::EndomorphismAffine as Affine, field::Field};
 
 use crate::{
-    internal::transcript::{
-        ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU, ChallengeW,
-        ChallengeX, ChallengeY, ChallengeZ, Tagged,
-    },
+    internal::transcript::{self, ChallengeScalar},
     profile::Profile,
 };
 
@@ -128,31 +125,31 @@ pub trait Lifted {
     const INDEX: usize;
 }
 
-impl Lifted for ChallengeW {
+impl Lifted for transcript::W {
     const INDEX: usize = W;
 }
-impl Lifted for ChallengeY {
+impl Lifted for transcript::Y {
     const INDEX: usize = Y;
 }
-impl Lifted for ChallengeZ {
+impl Lifted for transcript::Z {
     const INDEX: usize = Z;
 }
-impl Lifted for ChallengeMu {
+impl Lifted for transcript::Mu {
     const INDEX: usize = MU;
 }
-impl Lifted for ChallengeMuPrime {
+impl Lifted for transcript::MuPrime {
     const INDEX: usize = MU_PRIME;
 }
-impl Lifted for ChallengeX {
+impl Lifted for transcript::X {
     const INDEX: usize = X;
 }
-impl Lifted for ChallengeAlpha {
+impl Lifted for transcript::Alpha {
     const INDEX: usize = ALPHA;
 }
-impl Lifted for ChallengeU {
+impl Lifted for transcript::U {
     const INDEX: usize = U;
 }
-impl Lifted for ChallengePreBeta {
+impl Lifted for transcript::PreBeta {
     const INDEX: usize = BETA_INDEX;
 }
 
@@ -229,13 +226,13 @@ pub struct Output<'dr, D: Driver<'dr>> {
 impl<'dr, D: Driver<'dr>> Output<'dr, D> {
     /// The lift of the challenge `T`, tagged as `T`: the value the nested
     /// side uses in the challenge's place.
-    pub fn lift<T: Lifted>(&self) -> Tagged<Element<'dr, D>, T> {
+    pub fn lift<T: Lifted>(&self) -> ChallengeScalar<Element<'dr, D>, T> {
         let pair = if T::INDEX == BETA_INDEX {
             &self.beta
         } else {
             &self.pairs[T::INDEX]
         };
-        Tagged::new(pair.lift.clone())
+        ChallengeScalar::new(pair.lift.clone())
     }
 }
 

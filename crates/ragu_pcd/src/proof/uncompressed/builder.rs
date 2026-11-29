@@ -28,7 +28,7 @@ use crate::{
         nested,
         transcript::{
             ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
-            ChallengeW, ChallengeX, ChallengeY, ChallengeZ, Tagged,
+            ChallengeW, ChallengeX, ChallengeY, ChallengeZ,
         },
     },
     profile::{
@@ -51,12 +51,13 @@ macro_rules! setter {
     };
 }
 
-/// Produces `pub(crate) fn $name(&mut self, v: Tagged<C::CircuitField, $tag>)`
-/// that sets a challenge's `Option` field, panicking on double-set. The tag
-/// fixes which challenge each setter accepts; the field keeps the value.
+/// Produces `pub(crate) fn $name(&mut self, v: $challenge<C::CircuitField>)`
+/// that sets a challenge's `Option` field, panicking on double-set. The
+/// challenge's alias fixes which challenge each setter accepts; the field
+/// keeps the value.
 macro_rules! challenge_setter {
-    ($name:ident, $field:ident, $tag:ty) => {
-        pub(crate) fn $name(&mut self, v: Tagged<C::CircuitField, $tag>) {
+    ($name:ident, $field:ident, $challenge:ident) => {
+        pub(crate) fn $name(&mut self, v: $challenge<C::CircuitField>) {
             assert!(
                 self.$field.is_none(),
                 concat!("double-set: ", stringify!($field))

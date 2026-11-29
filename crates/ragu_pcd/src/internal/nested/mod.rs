@@ -43,8 +43,8 @@ use crate::{
         endoscalar,
         revdot::Parameters,
         transcript::{
-            ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
-            ChallengeW, ChallengeX, ChallengeY, ChallengeZ, Tagged,
+            ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeScalar,
+            ChallengeU, ChallengeW, ChallengeX, ChallengeY, ChallengeZ,
         },
     },
     profile::{CircuitSlot, MaskSlot, Profile, ProfiledCycle, Shape},
@@ -270,21 +270,21 @@ pub fn challenge<C: Cycle>(native: C::CircuitField) -> Result<C::ScalarField> {
 }
 
 /// The native challenges the nested side consumes. Each is tagged with its
-/// role (see [`Tagged`]), which names the position the challenge stage holds
-/// its lift at (see [`Lifted`]).
+/// role (see [`ChallengeScalar`]), which names the position the challenge
+/// stage holds its lift at (see [`Lifted`]).
 ///
 /// [`Lifted`]: stages::challenges::Lifted
 #[derive(Clone, Copy)]
 pub struct Challenges<F> {
-    pub w: Tagged<F, ChallengeW>,
-    pub y: Tagged<F, ChallengeY>,
-    pub z: Tagged<F, ChallengeZ>,
-    pub mu: Tagged<F, ChallengeMu>,
-    pub mu_prime: Tagged<F, ChallengeMuPrime>,
-    pub x: Tagged<F, ChallengeX>,
-    pub alpha: Tagged<F, ChallengeAlpha>,
-    pub u: Tagged<F, ChallengeU>,
-    pub pre_beta: Tagged<F, ChallengePreBeta>,
+    pub w: ChallengeW<F>,
+    pub y: ChallengeY<F>,
+    pub z: ChallengeZ<F>,
+    pub mu: ChallengeMu<F>,
+    pub mu_prime: ChallengeMuPrime<F>,
+    pub x: ChallengeX<F>,
+    pub alpha: ChallengeAlpha<F>,
+    pub u: ChallengeU<F>,
+    pub pre_beta: ChallengePreBeta<F>,
 }
 
 impl<F: Copy> Challenges<F> {
@@ -316,21 +316,24 @@ impl<F: Copy> Challenges<F> {
 /// their lifts before `pre_beta` is squeezed.
 #[derive(Clone, Copy)]
 pub struct BoundChallenges<F> {
-    pub w: Tagged<F, ChallengeW>,
-    pub y: Tagged<F, ChallengeY>,
-    pub z: Tagged<F, ChallengeZ>,
-    pub mu: Tagged<F, ChallengeMu>,
-    pub mu_prime: Tagged<F, ChallengeMuPrime>,
-    pub x: Tagged<F, ChallengeX>,
-    pub alpha: Tagged<F, ChallengeAlpha>,
-    pub u: Tagged<F, ChallengeU>,
+    pub w: ChallengeW<F>,
+    pub y: ChallengeY<F>,
+    pub z: ChallengeZ<F>,
+    pub mu: ChallengeMu<F>,
+    pub mu_prime: ChallengeMuPrime<F>,
+    pub x: ChallengeX<F>,
+    pub alpha: ChallengeAlpha<F>,
+    pub u: ChallengeU<F>,
 }
 
 impl<F: Copy> BoundChallenges<F> {
     /// The challenges' values in stage order, each at the position its tag
     /// names.
     pub fn in_order(&self) -> [F; stages::challenges::NUM] {
-        fn place<F: Copy, T: stages::challenges::Lifted>(out: &mut [F], challenge: Tagged<F, T>) {
+        fn place<F: Copy, T: stages::challenges::Lifted>(
+            out: &mut [F],
+            challenge: ChallengeScalar<F, T>,
+        ) {
             out[T::INDEX] = *challenge;
         }
         let mut out = [*self.w; stages::challenges::NUM];

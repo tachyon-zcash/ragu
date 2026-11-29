@@ -99,7 +99,7 @@ use crate::{
         nested::{self, EndoscalingStep, EndoscalingStepWitness, NumSteps, PointsStage},
         transcript::{
             ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
-            ChallengeW, ChallengeX, ChallengeY, ChallengeZ, Tagged, Transcript,
+            ChallengeW, ChallengeX, ChallengeY, ChallengeZ, Transcript,
         },
     },
     profile::ProfiledCycle,
@@ -462,7 +462,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         let bridge_preamble_commitment =
             Point::constant(&mut dr, builder.bridge_preamble_commitment())?;
         bridge_preamble_commitment.write(&mut dr, &mut transcript)?;
-        let w = transcript.challenge::<ChallengeW>(&mut dr)?;
+        let w: ChallengeW<_> = transcript.challenge(&mut dr)?;
         let (_application_data, _application_aux, application) = self.compute_application_proof(
             rng,
             step,
@@ -501,8 +501,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         let bridge_s_prime_commitment =
             Point::constant(&mut dr, builder.bridge_s_prime_commitment())?;
         bridge_s_prime_commitment.write(&mut dr, &mut transcript)?;
-        let y = transcript.challenge::<ChallengeY>(&mut dr)?;
-        let z = transcript.challenge::<ChallengeZ>(&mut dr)?;
+        let y: ChallengeY<_> = transcript.challenge(&mut dr)?;
+        let z: ChallengeZ<_> = transcript.challenge(&mut dr)?;
 
         let native_source = NativeFuseProofSource {
             left: &left,
@@ -546,7 +546,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             .map(|e| *e.value().take())
             .collect_fixed()?;
 
-        let mu = transcript.challenge::<ChallengeMu>(&mut dr)?;
+        let mu: ChallengeMu<_> = transcript.challenge(&mut dr)?;
 
         let (
             native_outer_error_witness,
@@ -573,7 +573,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         let bridge_outer_error_commitment =
             Point::constant(&mut dr, builder.bridge_outer_error_commitment())?;
         bridge_outer_error_commitment.write(&mut dr, &mut transcript)?;
-        let mu_prime = transcript.challenge::<ChallengeMuPrime>(&mut dr)?;
+        let mu_prime: ChallengeMuPrime<_> = transcript.challenge(&mut dr)?;
 
         preparation.y = Some(*y.value().take());
         self.prepare_native_online(Phase::BeforeX, preparation, None, &mut builder)?;
@@ -591,7 +591,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         )?;
         let bridge_ab_commitment = Point::constant(&mut dr, builder.bridge_ab_commitment()?)?;
         bridge_ab_commitment.write(&mut dr, &mut transcript)?;
-        let x = transcript.challenge::<ChallengeX>(&mut dr)?;
+        let x: ChallengeX<_> = transcript.challenge(&mut dr)?;
 
         preparation.x = Some(*x.value().take());
         self.prepare_native_online(Phase::BeforeAlpha, preparation, None, &mut builder)?;
@@ -614,7 +614,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         )?;
         let bridge_query_commitment = Point::constant(&mut dr, builder.bridge_query_commitment())?;
         bridge_query_commitment.write(&mut dr, &mut transcript)?;
-        let alpha = transcript.challenge::<ChallengeAlpha>(&mut dr)?;
+        let alpha: ChallengeAlpha<_> = transcript.challenge(&mut dr)?;
 
         let (native_f, nested_f) = self.compute_f(
             rng,
@@ -635,7 +635,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         )?;
         let bridge_f_commitment = Point::constant(&mut dr, builder.bridge_f_commitment())?;
         bridge_f_commitment.write(&mut dr, &mut transcript)?;
-        let u = transcript.challenge::<ChallengeU>(&mut dr)?;
+        let u: ChallengeU<_> = transcript.challenge(&mut dr)?;
 
         self.commit_native_online_eval(u.take(), rng, &mut builder)?;
         self.commit_nested_online_eval(u.take(), rng, &mut builder)?;
@@ -682,7 +682,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 let bridge_eval_commitment_point =
                     Point::constant(&mut dr, bridge_eval_commitment)?;
                 bridge_eval_commitment_point.write(&mut dr, &mut transcript)?;
-                let pre_beta = transcript.challenge::<ChallengePreBeta>(&mut dr)?;
+                let pre_beta: ChallengePreBeta<_> = transcript.challenge(&mut dr)?;
 
                 Ok((
                     pre_beta.take().into_inner(),
@@ -719,7 +719,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         builder.set_x(x.take());
         builder.set_alpha(alpha.take());
         builder.set_u(u.take());
-        builder.set_pre_beta(Tagged::new(pre_beta));
+        builder.set_pre_beta(ChallengePreBeta::new(pre_beta));
 
         // Compute-v consumes the same helper sums as the real prover. Keep
         // the committed stages in state for capture; no extension rx needs

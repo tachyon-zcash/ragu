@@ -39,7 +39,10 @@ use crate::{
         nested::{
             self, challenge as nested_challenge, stages as nested_stages, unified as nested_unified,
         },
-        transcript::Tagged,
+        transcript::{
+            ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
+            ChallengeW, ChallengeX, ChallengeY, ChallengeZ,
+        },
     },
     ipa::{CycleTranscript, IpaTranscript},
     profile::ProfiledCycle,
@@ -397,15 +400,15 @@ impl<C: ProfiledCycle> Instance<C> {
             return Ok(None);
         }
         Ok(Some(nested::Challenges {
-            w: Tagged::new(w),
-            y: Tagged::new(y),
-            z: Tagged::new(z),
-            mu: Tagged::new(mu),
-            mu_prime: Tagged::new(mu_prime),
-            x: Tagged::new(x),
-            alpha: Tagged::new(alpha),
-            u: Tagged::new(u),
-            pre_beta: Tagged::new(pre_beta),
+            w: ChallengeW::new(w),
+            y: ChallengeY::new(y),
+            z: ChallengeZ::new(z),
+            mu: ChallengeMu::new(mu),
+            mu_prime: ChallengeMuPrime::new(mu_prime),
+            x: ChallengeX::new(x),
+            alpha: ChallengeAlpha::new(alpha),
+            u: ChallengeU::new(u),
+            pre_beta: ChallengePreBeta::new(pre_beta),
         }))
     }
 

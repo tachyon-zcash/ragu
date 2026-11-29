@@ -31,7 +31,7 @@ use ragu_primitives::{
 use crate::{
     internal::transcript::{
         ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU, ChallengeW,
-        ChallengeX, ChallengeY, ChallengeZ, Tagged,
+        ChallengeX, ChallengeY, ChallengeZ,
     },
     proof::Proof,
 };
@@ -48,38 +48,42 @@ pub type InternalOutputKind<C: Cycle> = Kind![C::CircuitField; WithSuffix<'_, _,
 /// Used for allocation sizing and verified by tests.
 pub const NUM_WIRES: usize = 39;
 
-/// Maps a field type to its `Output` gadget type. A challenge is an element
-/// there: its tag does not reach the instance's wires.
+/// Maps a field type to its `Output` gadget type: a challenge, named by its
+/// alias, is an element there, since its tag does not reach the instance's
+/// wires.
 macro_rules! unified_output_type {
+    (Point, $dr:lifetime, $D:ty, $C:ty) => {
+        Point<$dr, $D, <$C as Cycle>::NestedCurve>
+    };
+    ($element_or_challenge:ident, $dr:lifetime, $D:ty, $C:ty) => {
+        Element<$dr, $D>
+    };
+}
+
+/// Maps a field type to the value its `OutputBuilder` slot holds: a
+/// challenge's slot holds it under its alias.
+macro_rules! unified_slot_type {
     (Point, $dr:lifetime, $D:ty, $C:ty) => {
         Point<$dr, $D, <$C as Cycle>::NestedCurve>
     };
     (Element, $dr:lifetime, $D:ty, $C:ty) => {
         Element<$dr, $D>
     };
-    (Challenge<$tag:ty>, $dr:lifetime, $D:ty, $C:ty) => {
-        Element<$dr, $D>
-    };
-}
-
-/// Maps a field type to the value its `OutputBuilder` slot holds: a
-/// challenge's slot holds it [`Tagged`].
-macro_rules! unified_slot_type {
-    (Challenge<$tag:ty>, $dr:lifetime, $D:ty, $C:ty) => {
-        Tagged<Element<$dr, $D>, $tag>
-    };
-    ($field_type:ident, $dr:lifetime, $D:ty, $C:ty) => {
-        unified_output_type!($field_type, $dr, $D, $C)
+    ($challenge:ident, $dr:lifetime, $D:ty, $C:ty) => {
+        $challenge<Element<$dr, $D>>
     };
 }
 
 /// Converts a slot's value to its `Output` field, dropping a challenge's tag.
 macro_rules! unified_output_value {
-    (Challenge<$tag:ty>, $value:expr) => {
-        $value.into_inner()
-    };
-    ($field_type:ident, $value:expr) => {
+    (Point, $value:expr) => {
         $value
+    };
+    (Element, $value:expr) => {
+        $value
+    };
+    ($challenge:ident, $value:expr) => {
+        $value.into_inner()
     };
 }
 
@@ -88,10 +92,7 @@ macro_rules! unified_instance_type {
     (Point, $C:ty) => {
         <$C as Cycle>::NestedCurve
     };
-    (Element, $C:ty) => {
-        <$C as Cycle>::CircuitField
-    };
-    (Challenge<$tag:ty>, $C:ty) => {
+    ($element_or_challenge:ident, $C:ty) => {
         <$C as Cycle>::CircuitField
     };
 }
@@ -101,10 +102,7 @@ macro_rules! unified_wires {
     (Point) => {
         2
     };
-    (Element) => {
-        1
-    };
-    (Challenge<$tag:ty>) => {
+    ($element_or_challenge:ident) => {
         1
     };
 }
@@ -122,9 +120,9 @@ macro_rules! unified_slot_new {
             Element::alloc(dr, allocator, w)
         })
     };
-    (Challenge<$tag:ty>, $field:ident, $instance:expr) => {
+    ($challenge:ident, $field:ident, $instance:expr) => {
         Slot::new($instance.as_ref().map(|i| i.$field), |dr, allocator, w| {
-            Element::alloc(dr, allocator, w).map(Tagged::new)
+            Element::alloc(dr, allocator, w).map($challenge::new)
         })
     };
 }
@@ -133,13 +131,13 @@ macro_rules! unified_slot_new {
 ///
 /// This macro reduces boilerplate by generating all related types from a single
 /// field definition. Each field is specified with its type: `Point`,
-/// `Element`, or `Challenge<T>` for the Fiat–Shamir challenge the marker `T`
-/// names, an element whose builder slot holds it [`Tagged`].
+/// `Element`, or the alias of the Fiat–Shamir challenge it holds, such as
+/// `ChallengeW`, for an element whose builder slot holds it tagged.
 macro_rules! define_unified_instance {
     (
         $(
             $(#[$field_meta:meta])*
-            $field:ident : $field_type:ident $(<$tag:ty>)?
+            $field:ident : $field_type:ident
         ),+ $(,)?
     ) => {
         /// Shared public instance for internal verification circuits.
@@ -169,7 +167,7 @@ macro_rules! define_unified_instance {
             $(
                 $(#[$field_meta])*
                 #[ragu(gadget)]
-                pub $field: unified_output_type!($field_type $(<$tag>)?, 'dr, D, C),
+                pub $field: unified_output_type!($field_type, 'dr, D, C),
             )+
         }
 
@@ -185,7 +183,7 @@ macro_rules! define_unified_instance {
         /// See [`Output`] for field descriptions.
         pub struct Instance<C: Cycle> {
             $(
-                pub $field: unified_instance_type!($field_type $(<$tag>)?, C),
+                pub $field: unified_instance_type!($field_type, C),
             )+
             /// Accumulated coverage from prior circuits.
             pub coverage: Coverage,
@@ -237,7 +235,7 @@ macro_rules! define_unified_instance {
         /// Any slots not explicitly filled will be allocated during finalization.
         pub struct OutputBuilder<'dr, D: Driver<'dr>, A, C: Cycle<CircuitField = D::F>> {
             $(
-                pub $field: Slot<'dr, D, A, unified_slot_type!($field_type $(<$tag>)?, 'dr, D, C), unified_instance_type!($field_type $(<$tag>)?, C)>,
+                pub $field: Slot<'dr, D, A, unified_slot_type!($field_type, 'dr, D, C), unified_instance_type!($field_type, C)>,
             )+
             instance: DriverValue<D, Instance<C>>,
         }
@@ -255,7 +253,7 @@ macro_rules! define_unified_instance {
             pub fn new(instance: DriverValue<D, Instance<C>>) -> Self {
                 OutputBuilder {
                     $(
-                        $field: unified_slot_new!($field_type $(<$tag>)?, $field, instance),
+                        $field: unified_slot_new!($field_type, $field, instance),
                     )+
                     instance,
                 }
@@ -275,7 +273,7 @@ macro_rules! define_unified_instance {
             ) -> Result<(Output<'dr, D, C>, DriverValue<D, Instance<C>>)> {
                 $( let $field = self.$field.take(dr, allocator)?; )+
                 let output = Output {
-                    $( $field: unified_output_value!($field_type $(<$tag>)?, $field.0), )+
+                    $( $field: unified_output_value!($field_type, $field.0), )+
                 };
                 let instance = self.instance.map(move |mut inst| {
                     $(
@@ -323,7 +321,7 @@ macro_rules! define_unified_instance {
             /// harness (see `fuse::patcher`) walks it to read a circuit's
             /// output declaration off its coverage.
             pub fn for_each_slot(&self, mut f: impl FnMut(&'static str, bool, usize)) {
-                $( f(stringify!($field), self.$field, unified_wires!($field_type $(<$tag>)?)); )+
+                $( f(stringify!($field), self.$field, unified_wires!($field_type)); )+
             }
         }
     };
@@ -338,39 +336,39 @@ define_unified_instance! {
     /// absorbed and need not be canonical or fixed before $w$.
     bridge_hash_commitment: Point,
     /// Fiat-Shamir challenge $w$.
-    w: Challenge<ChallengeW>,
+    w: ChallengeW,
     /// Bridge commitment from the s_prime proof component.
     bridge_s_prime_commitment: Point,
     /// Fiat-Shamir challenge $y$.
-    y: Challenge<ChallengeY>,
+    y: ChallengeY,
     /// Fiat-Shamir challenge $z$.
-    z: Challenge<ChallengeZ>,
+    z: ChallengeZ,
     /// Bridge commitment from the inner error proof component.
     bridge_inner_error_commitment: Point,
     /// First folding layer challenge $\mu$.
-    mu: Challenge<ChallengeMu>,
+    mu: ChallengeMu,
     /// Bridge commitment from the outer error proof component.
     bridge_outer_error_commitment: Point,
     /// Second folding layer challenge $\mu'$.
-    mu_prime: Challenge<ChallengeMuPrime>,
+    mu_prime: ChallengeMuPrime,
     /// Final revdot claim value from the ab proof component.
     c: Element,
     /// Bridge commitment from the ab proof component.
     bridge_ab_commitment: Point,
     /// Polynomial commitment challenge $x$.
-    x: Challenge<ChallengeX>,
+    x: ChallengeX,
     /// Bridge commitment from the query proof component.
     bridge_query_commitment: Point,
     /// Query polynomial challenge $\alpha$.
-    alpha: Challenge<ChallengeAlpha>,
+    alpha: ChallengeAlpha,
     /// Bridge commitment from the f proof component.
     bridge_f_commitment: Point,
     /// Final polynomial challenge $u$.
-    u: Challenge<ChallengeU>,
+    u: ChallengeU,
     /// Bridge commitment from the eval proof component.
     bridge_eval_commitment: Point,
     /// Pre-endoscalar beta challenge. Effective beta is derived in compute_v.
-    pre_beta: Challenge<ChallengePreBeta>,
+    pre_beta: ChallengePreBeta,
     /// Expected evaluation at the challenge point for consistency verification.
     v: Element,
     /// The nested challenge stage's commitment without its $\beta$ term:
@@ -405,8 +403,8 @@ define_unified_instance! {
 /// same value is computed by multiple code paths.
 ///
 /// `W` is the native (non-circuit) value type for the field; `T` is the
-/// corresponding circuit gadget type, or for a challenge the element
-/// [`Tagged`] with its marker.
+/// corresponding circuit gadget type, or for a challenge the element under
+/// the challenge's alias, such as `ChallengeW<Element>`.
 ///
 /// Each slot holds a pre-extracted `W` witness input value and an allocation
 /// function `W → T`. A circuit fills the slot using one of three methods,

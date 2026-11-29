@@ -384,9 +384,10 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
                 };
             }
             macro_rules! squeeze {
-                ($tag:ty) => {
-                    *transcript.challenge::<$tag>(&mut dr)?.value().take()
-                };
+                ($challenge:ident) => {{
+                    let challenge: $challenge<_> = transcript.challenge(&mut dr)?;
+                    *challenge.value().take()
+                }};
             }
             absorb!(proof.bridge_preamble_commitment());
             let w = squeeze!(ChallengeW);

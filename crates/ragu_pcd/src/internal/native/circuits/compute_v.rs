@@ -94,7 +94,7 @@ use crate::{
         revdot::{EvaluationFolder, Parameters, Source},
         transcript::{
             ChallengeMu, ChallengeMuPrime, ChallengeU, ChallengeW, ChallengeX, ChallengeY,
-            ChallengeZ, Tagged,
+            ChallengeZ,
         },
     },
     profile::{
@@ -417,11 +417,11 @@ struct Denominators<'dr, D: Driver<'dr>, P: Profile> {
 impl<'dr, D: Driver<'dr>, P: Profile> Denominators<'dr, D, P> {
     fn new<C: Cycle<CircuitField = D::F> + ProfiledCycle<Profile = P>, const HEADER_SIZE: usize>(
         dr: &mut D,
-        u: &Tagged<Element<'dr, D>, ChallengeU>,
-        w: &Tagged<Element<'dr, D>, ChallengeW>,
-        x: &Tagged<Invertible<'dr, D>, ChallengeX>,
-        y: &Tagged<Element<'dr, D>, ChallengeY>,
-        z: &Tagged<Invertible<'dr, D>, ChallengeZ>,
+        u: &ChallengeU<Element<'dr, D>>,
+        w: &ChallengeW<Element<'dr, D>>,
+        x: &ChallengeX<Invertible<'dr, D>>,
+        y: &ChallengeY<Element<'dr, D>>,
+        z: &ChallengeZ<Invertible<'dr, D>>,
         preamble: &native_preamble::Output<'dr, D, C, HEADER_SIZE>,
     ) -> Result<Self> {
         let x = x.element();
@@ -652,10 +652,10 @@ impl<'a, 'dr, D: Driver<'dr>, P: Profile> Processor<P, &'a Element<'dr, D>, &'a 
 fn compute_axbx<'dr, D: Driver<'dr>, Pf: Profile, P: Parameters>(
     dr: &mut D,
     query: &native_query::Output<'dr, D, Pf>,
-    z: &Tagged<Invertible<'dr, D>, ChallengeZ>,
+    z: &ChallengeZ<Invertible<'dr, D>>,
     txz: &Element<'dr, D>,
-    mu: &Tagged<Element<'dr, D>, ChallengeMu>,
-    mu_prime: &Tagged<Element<'dr, D>, ChallengeMuPrime>,
+    mu: &ChallengeMu<Element<'dr, D>>,
+    mu_prime: &ChallengeMuPrime<Element<'dr, D>>,
 ) -> Result<(Element<'dr, D>, Element<'dr, D>)> {
     // Build ax/bx evaluation vectors using the unified claim building abstraction.
     // This ensures the ordering matches claims::build() exactly.

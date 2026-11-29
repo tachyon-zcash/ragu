@@ -37,11 +37,7 @@ use udon::{curve::Affine as _, field::Field};
 
 use crate::{
     Application, Header, Proof,
-    internal::{
-        ky,
-        native::online,
-        transcript::{ChallengeW, Tagged},
-    },
+    internal::{ky, native::online, transcript::ChallengeW},
     profile::ProfiledCycle,
     proof::ProofBuilder,
     step::{HeaderInput, Prepared, Step, internal::adapter::Adapter, oracles::OnlineWitness},
@@ -165,7 +161,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         witness: S::Witness<'source>,
         left: (&Proof<C, R>, <S::Left as Header<C::CircuitField>>::Data),
         right: (&Proof<C, R>, <S::Right as Header<C::CircuitField>>::Data),
-        zeta: Tagged<C::CircuitField, ChallengeW>,
+        zeta: ChallengeW<C::CircuitField>,
         prepared: Prepared<C::CircuitField, S::Output>,
         stage: NativeApplicationStage<C, R>,
         builder: &mut ProofBuilder<'_, C, R, B>,

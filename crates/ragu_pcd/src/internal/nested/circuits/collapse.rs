@@ -246,18 +246,12 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
 
         // The lifted challenges a parent opens this step at.
         let lifts = &stages.challenges;
-        unified
-            .x
-            .receive(dr, allocator)?
-            .enforce_equal(dr, &lifts.lift::<ChallengeX>())?;
-        unified
-            .y
-            .receive(dr, allocator)?
-            .enforce_equal(dr, &lifts.lift::<ChallengeY>())?;
-        unified
-            .u
-            .receive(dr, allocator)?
-            .enforce_equal(dr, &lifts.lift::<ChallengeU>())?;
+        let x: ChallengeX<_> = lifts.lift();
+        let y: ChallengeY<_> = lifts.lift();
+        let u: ChallengeU<_> = lifts.lift();
+        unified.x.receive(dr, allocator)?.enforce_equal(dr, &x)?;
+        unified.y.receive(dr, allocator)?.enforce_equal(dr, &y)?;
+        unified.u.receive(dr, allocator)?.enforce_equal(dr, &u)?;
 
         // The commitments a parent endoscales, in `unified` order.
         let last_interstitial = stages
@@ -297,7 +291,7 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
 
         // Evaluate the children's instance copies at this step's challenge
         // stage y_n, which is also bound to the public copy above.
-        let y = &lifts.lift::<ChallengeY>();
+        let y = &y;
         let left_unified = stages.preamble.left.nested_instance().ky(dr, y)?;
         let right_unified = stages.preamble.right.nested_instance().ky(dr, y)?;
         // The binding circuit's k(y): the k(y) of the children's native
@@ -353,7 +347,8 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
         );
 
         // Layer 1: each group's fold must be the collapsed value witnessed.
-        let fold = revdot::ClaimFolder::new(&lifts.lift::<ChallengeMu>());
+        let mu: ChallengeMu<_> = lifts.lift();
+        let fold = revdot::ClaimFolder::new(&mu);
         for (error_terms, collapsed) in stages
             .inner_error
             .error_terms
@@ -367,7 +362,8 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
 
         // Layer 2: the fold of the collapsed values is c_n, outside the base
         // case.
-        let fold = revdot::ClaimFolder::new(&lifts.lift::<ChallengeMuPrime>());
+        let mu_prime: ChallengeMuPrime<_> = lifts.lift();
+        let fold = revdot::ClaimFolder::new(&mu_prime);
         let computed_c = fold.fold_outer::<RevdotParameters<P>>(
             dr,
             &stages.outer_error.error_terms,

@@ -47,7 +47,7 @@ use udon::curve::EndomorphismAffine as Affine;
 
 use crate::internal::{
     native::{online::NUM_ONLINE_FP_POLYS, unified::Slot},
-    transcript::{ChallengeU, ChallengeX, ChallengeY, Tagged},
+    transcript::{ChallengeScalar, ChallengeU, ChallengeX, ChallengeY},
 };
 
 /// The host-curve commitments the instance exports, in [`Write`] order:
@@ -178,11 +178,7 @@ impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>> Output<'dr, D, C> {
     /// Evaluates this instance's $k(Y)$ at `y`, the lift of a step's $y$:
     /// the Horner evaluation of its wires in [`Write`] order with the
     /// trailing constant $1$.
-    pub fn ky(
-        &self,
-        dr: &mut D,
-        y: &Tagged<Element<'dr, D>, ChallengeY>,
-    ) -> Result<Element<'dr, D>> {
+    pub fn ky(&self, dr: &mut D, y: &ChallengeY<Element<'dr, D>>) -> Result<Element<'dr, D>> {
         let mut horner = Horner::new(y);
         self.write(dr, &mut horner)?;
         horner.finish_ky(dr)
@@ -203,13 +199,13 @@ fn alloc_exported<'dr, D: Driver<'dr>, C: Affine<Base = D::F>>(
 /// for it, receive and constrain, or compute and provide; whatever is left
 /// is allocated by [`finish`](Self::finish), which also folds the circuit's
 /// coverage into the [`Instance`] it returns. The slots of the lifted
-/// challenges hold them [`Tagged`] with the challenge each lifts.
+/// challenges hold each under the alias of the challenge it lifts.
 pub struct OutputBuilder<'dr, D: Driver<'dr>, A, C: Affine<Base = D::F>> {
     pub c: Slot<'dr, D, A, Element<'dr, D>, C::Base>,
     pub v: Slot<'dr, D, A, Element<'dr, D>, C::Base>,
-    pub x: Slot<'dr, D, A, Tagged<Element<'dr, D>, ChallengeX>, C::Base>,
-    pub y: Slot<'dr, D, A, Tagged<Element<'dr, D>, ChallengeY>, C::Base>,
-    pub u: Slot<'dr, D, A, Tagged<Element<'dr, D>, ChallengeU>, C::Base>,
+    pub x: Slot<'dr, D, A, ChallengeX<Element<'dr, D>>, C::Base>,
+    pub y: Slot<'dr, D, A, ChallengeY<Element<'dr, D>>, C::Base>,
+    pub u: Slot<'dr, D, A, ChallengeU<Element<'dr, D>>, C::Base>,
     pub exported: Slot<'dr, D, A, FixedVec<Point<'dr, D, C>, ExportedLen>, [C; NUM_EXPORTED]>,
     instance: DriverValue<D, Instance<C>>,
 }
@@ -231,8 +227,8 @@ impl<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, C: Affine<Base = D::F>>
             dr: &mut D,
             allocator: &mut A,
             value: DriverValue<D, D::F>,
-        ) -> Result<Tagged<Element<'dr, D>, T>> {
-            Element::alloc(dr, allocator, value).map(Tagged::new)
+        ) -> Result<ChallengeScalar<Element<'dr, D>, T>> {
+            Element::alloc(dr, allocator, value).map(ChallengeScalar::new)
         }
         fn exported<'dr, D: Driver<'dr>, A, C: Affine<Base = D::F>>(
             dr: &mut D,
