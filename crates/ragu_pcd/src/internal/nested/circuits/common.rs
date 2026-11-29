@@ -94,7 +94,9 @@ where
     let dr = dr.finish();
 
     let loaded = Loaded {
-        endoscalar: endoscalar.unenforced(dr, witness.as_ref().map(|w| w.endoscalar))?,
+        endoscalar: endoscalar
+            .unenforced(dr, witness.as_ref().map(|w| w.endoscalar))?
+            .unpack(dr)?,
         bridge_hash: bridge_hash.unenforced(dr, witness.as_ref().map(|w| w.bridge_hash))?,
         points: points.unenforced(dr, witness.as_ref().map(|w| w.points))?,
         preamble: preamble.unenforced(dr, witness.as_ref().map(|w| w.preamble))?,

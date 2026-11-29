@@ -618,17 +618,17 @@ fn standard_is_the_crate_layout() {
     assert_eq!(
         shape,
         Shape {
-            native_rx: 23,
-            nested_points: 72,
-            nested_steps: 9,
-            nested_rx: 22,
+            native_rx: 22,
+            nested_points: 70,
+            nested_steps: 8,
+            nested_rx: 21,
             nested_online: 0,
-            native_points: 62,
-            native_steps: 8,
+            native_points: 60,
+            native_steps: 7,
             source_polynomials: 0,
         }
     );
-    assert_eq!(shape.polynomials(), 55);
+    assert_eq!(shape.polynomials(), 53);
 }
 
 #[test]
@@ -727,7 +727,7 @@ fn aggregator_declares_the_decompression() {
         };
     assert_eq!(
         shape,
-        expected(native::num_fixed_rx::<Aggregator<4>>(), 59, 37, pages)
+        expected(native::num_fixed_rx::<Aggregator<4>>(), 58, 36, pages)
     );
     assert_eq!(shape, Shape::of::<Aggregator<19>>());
     assert_eq!((shape.native_steps, shape.nested_steps), (35, 36));
@@ -753,7 +753,7 @@ fn aggregator_declares_the_decompression() {
         .into_iter()
         .filter(|id| !id.is_mask())
         .count();
-    assert_eq!((native_circuits, nested_circuits), (100, 76));
+    assert_eq!((native_circuits, nested_circuits), (99, 75));
     assert!(shape.polynomials() > Shape::of::<Standard>().polynomials());
     std::println!(
         "aggregator at header size 4: {shape:?}, {} polynomials",

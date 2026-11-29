@@ -174,8 +174,8 @@ depends on $x$ and $y$, so it is committed after $w$, the point at which this
 fuse opens it. The next fuse opens it at its own $w$, as openings $2$ and $3$
 do here for the children.
 
-The new restriction is then read at the domain points: opening $73 + j$ gives
-$s_j(x, y)$ for each of the $31$ fixed indices, and opening $12$ gives
+The new restriction is then read at the domain points: opening $67 + j$ gives
+$s_j(x, y)$ for each of the $28$ fixed indices, and opening $12$ gives
 $s_{\text{id}}(x, y)$ for the fuse's own step circuit. The nested chain is the
 same, with the nested registry.
 
@@ -240,17 +240,17 @@ nested claims, with $x_q$, $z_q$, $\mu_q$ and $\mu'_q$.
 
 ## Native Openings {#native-openings}
 
-The $104$ native openings fall into five groups, by what they establish.
+The $101$ native openings fall into five groups, by what they establish.
 
 - Openings $0$ and $1$ are the children's own batched openings.
 - Openings $2$ to $12$ are the [registry chain](#registry-chain) and the value
   of the registry at the fuse's own step circuit.
-- Openings $13$ to $72$ concern $A$, $B$, the children's $A^{(i)}$ and
+- Openings $13$ to $66$ concern $A$, $B$, the children's $A^{(i)}$ and
   $B^{(i)}$, the two polynomials of the step circuit's trace, the two fold
   randomizers and every rx polynomial of the children, at $xz$ or $x$. The
   circuit [recomputes](#ax-bx) the values of $A$ and $B$ from the others.
-- Openings $73$ to $103$ read the registry at the fixed domain points.
-- Openings $104$ to $109$ are the online openings of the step.
+- Openings $67$ to $94$ read the registry at the fixed domain points.
+- Openings $95$ to $100$ are the online openings of the step.
 
 The claimed values in the last column are fields of the
 [`query` stage](stage_contents.md#native-query) unless stated otherwise.
@@ -270,27 +270,27 @@ The claimed values in the last column are fields of the
 | 17, 18 | $A$, $B$ | $xz$, $x$ | $\text{ax}$, $\text{bx}$, [computed in circuit](#ax-bx) |
 | 19, 20 | $r[\texttt{Application}]$, $r[\texttt{ApplicationStage}]$ | $xz$ | `application_at_xz`, `application_stage_at_xz` |
 | 21, 22 | $a_\star$, $b_\star$ | $xz$, $x$ | `randomizer_a_at_xz`, `randomizer_b_at_x` |
-| $23 + t$, $t < 23$ | $r^{(0)}[\cdot]$ in [rx order](setup.md#rx-order) | $xz$ | `left.rx` |
-| $46 + t$, $t < 23$ | $r^{(1)}[\cdot]$ in rx order | $xz$ | `right.rx` |
-| $69 + j$, $j < 29$ | $m(W, x, y)$ | $\omega_j$ | `fixed_registry` |
-| $98 + s$, $s < 6$ | the online slot polynomial $s$ | $\xi_s$ | $\eta_s$ from `preamble` |
+| $23 + t$, $t < 22$ | $r^{(0)}[\cdot]$ in [rx order](setup.md#rx-order) | $xz$ | `left.rx` |
+| $45 + t$, $t < 22$ | $r^{(1)}[\cdot]$ in rx order | $xz$ | `right.rx` |
+| $67 + j$, $j < 28$ | $m(W, x, y)$ | $\omega_j$ | `fixed_registry` |
+| $95 + s$, $s < 6$ | the online slot polynomial $s$ | $\xi_s$ | $\eta_s$ from `preamble` |
 
 ### Native Batched Polynomials {#native-p}
 
 | $j$ | Batched Polynomial $\psi_j$ |
 |---|---|
-| $27i + t$, $t < 23$ | $r^{(i)}[\cdot]$ in rx order |
-| $27i + 23$, $27i + 24$ | $A^{(i)}$, $B^{(i)}$ |
-| $27i + 25$ | $m(W, x^{(i)}, y^{(i)})$ |
-| $27i + 26$ | $p^{(i)}$ |
-| 54, 55 | $m(w, x^{(0)}, Y)$, $m(w, x^{(1)}, Y)$ |
-| 56, 57 | $r[\texttt{Application}]$, $r[\texttt{ApplicationStage}]$ |
-| 58 | $m(w, X, y)$ |
-| 59, 60 | $A$, $B$ |
-| 61 | $m(W, x, y)$ |
-| 62, 63 | $a_\star$, $b_\star$ |
-| 64 | $p_\star$ |
-| 65 to 70 | $o^{(0)}_0, o^{(0)}_1, o^{(1)}_0, o^{(1)}_1, o_0, o_1$ |
+| $26i + t$, $t < 22$ | $r^{(i)}[\cdot]$ in rx order |
+| $26i + 22$, $26i + 23$ | $A^{(i)}$, $B^{(i)}$ |
+| $26i + 24$ | $m(W, x^{(i)}, y^{(i)})$ |
+| $26i + 25$ | $p^{(i)}$ |
+| 52, 53 | $m(w, x^{(0)}, Y)$, $m(w, x^{(1)}, Y)$ |
+| 54, 55 | $r[\texttt{Application}]$, $r[\texttt{ApplicationStage}]$ |
+| 56 | $m(w, X, y)$ |
+| 57, 58 | $A$, $B$ |
+| 59 | $m(W, x, y)$ |
+| 60, 61 | $a_\star$, $b_\star$ |
+| 62 | $p_\star$ |
+| 63 to 68 | $o^{(0)}_0, o^{(0)}_1, o^{(1)}_0, o^{(1)}_1, o_0, o_1$ |
 
 ## Nested Openings {#nested-openings}
 
@@ -310,9 +310,9 @@ The claimed values are fields of the
 | 14, 15 | $A_q^{(1)}$, $B_q^{(1)}$ | $x_q z_q$, $x_q$ | `right.a_poly_at_xz`, `right.b_poly_at_x` |
 | 16, 17 | $A_q$, $B_q$ | $x_q z_q$, $x_q$ | $\text{ax}_q$, $\text{bx}_q$, [computed in circuit](#ax-bx) |
 | 18, 19 | $a_{q,\star}$, $b_{q,\star}$ | $x_q z_q$, $x_q$ | `randomizer_a_at_xz`, `randomizer_b_at_x` |
-| $20 + t$, $t < 22$ | $r_q^{(0)}[\cdot]$ in rx order | $x_q z_q$ | `left.rx` |
-| $42 + t$, $t < 22$ | $r_q^{(1)}[\cdot]$ in rx order | $x_q z_q$ | `right.rx` |
-| $64 + j$, $j < 24$ | $m_q(W, x_q, y_q)$ | $\omega_{q,j}$ | `fixed_registry` |
+| $20 + t$, $t < 21$ | $r_q^{(0)}[\cdot]$ in rx order | $x_q z_q$ | `left.rx` |
+| $41 + t$, $t < 21$ | $r_q^{(1)}[\cdot]$ in rx order | $x_q z_q$ | `right.rx` |
+| $62 + j$, $j < 23$ | $m_q(W, x_q, y_q)$ | $\omega_{q,j}$ | `fixed_registry` |
 
 The nested list has no opening at the index of a step circuit, because every
 nested circuit has a fixed registry index. It also has no online openings.
@@ -321,13 +321,13 @@ nested circuit has a fixed registry index. It also has no online openings.
 
 | $j$ | Batched Polynomial $\psi_{q,j}$ |
 |---|---|
-| $26i + t$, $t < 22$ | $r_q^{(i)}[\cdot]$ in rx order |
-| $26i + 22$, $26i + 23$ | $A_q^{(i)}$, $B_q^{(i)}$ |
-| $26i + 24$ | $m_q(W, x_q^{(i)}, y_q^{(i)})$ |
-| $26i + 25$ | $p_q^{(i)}$ |
-| 52, 53 | $m_q(w_q, x_q^{(0)}, Y)$, $m_q(w_q, x_q^{(1)}, Y)$ |
-| 54 | $m_q(w_q, X, y_q)$ |
-| 55, 56 | $A_q$, $B_q$ |
-| 57 | $m_q(W, x_q, y_q)$ |
-| 58, 59 | $a_{q,\star}$, $b_{q,\star}$ |
-| 60 | $p_{q,\star}$ |
+| $25i + t$, $t < 21$ | $r_q^{(i)}[\cdot]$ in rx order |
+| $25i + 21$, $25i + 22$ | $A_q^{(i)}$, $B_q^{(i)}$ |
+| $25i + 23$ | $m_q(W, x_q^{(i)}, y_q^{(i)})$ |
+| $25i + 24$ | $p_q^{(i)}$ |
+| 50, 51 | $m_q(w_q, x_q^{(0)}, Y)$, $m_q(w_q, x_q^{(1)}, Y)$ |
+| 52 | $m_q(w_q, X, y_q)$ |
+| 53, 54 | $A_q$, $B_q$ |
+| 55 | $m_q(W, x_q, y_q)$ |
+| 56, 57 | $a_{q,\star}$, $b_{q,\star}$ |
+| 58 | $p_{q,\star}$ |

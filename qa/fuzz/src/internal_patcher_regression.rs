@@ -29,8 +29,8 @@
 //!   conclusive one) on a spread of single-wire cheats, none of which is a
 //!   signal; their timings are printed for the record.
 //! * a full single-wire sweep — every cheatable wire of every circuit is
-//!   nudged through the prepared probe: no violation, and enough probes
-//!   accepted that the sweep is not vacuous.
+//!   nudged through the prepared probe, with the honest assignment accepted
+//!   and no violation.
 //!
 //! The circuits are captured at three points of a small tree: the bootstrap
 //! base case (over two synthesized dummy children, where `collapse`
@@ -76,7 +76,7 @@ use crate::internal_patcher::{
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Census {
     name: String,
-    /// Reserved stage wires (two per reserved gate).
+    /// Reserved stage wires (four per reserved gate).
     stage_wires: usize,
     wires: usize,
     instance: usize,
@@ -103,7 +103,7 @@ fn capture_check<'w, F: Field, Cir: Circuit<F>>(
     point: &str,
     spec: &CircuitSpec,
     circuit: &Cir,
-    stage_values: &[F],
+    stage_values: &[[F; 4]],
     make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
 ) -> Result<Check> {
     let name = spec.name.as_str();
@@ -125,7 +125,7 @@ fn capture_check<'w, F: Field, Cir: Circuit<F>>(
             .outputs
             .iter()
             .filter_map(|output| match (name, *output) {
-                ("collapse", OutputRef::Stage(i)) if i < 56 => Some(cap.stage_wires[i]),
+                ("collapse", OutputRef::Stage(i)) if i < 4 * 28 => Some(cap.stage_wires[i]),
                 ("bind_endoscalar", OutputRef::Instance(i)) => Some(cap.instance[i]),
                 ("nested_collapse", OutputRef::Instance(i)) if i >= 5 => Some(cap.instance[i]),
                 _ => None,
@@ -265,9 +265,13 @@ fn check<F: Field>(
             .collect::<Vec<_>>(),
     );
     assert!(
-        report.pinned > 0,
-        "{name}@{point}: a sweep with no accepted probe is vacuous ({} rejected)",
-        report.rejected,
+        matches!(prepared.probe(&[]), ProbeOutcome::OutputsPinned),
+        "{name}@{point}: the prepared probe must accept the honest assignment",
+    );
+    assert_eq!(
+        report.pinned + report.rejected,
+        cheatable.len(),
+        "{name}@{point}: every cheatable wire must be swept",
     );
 
     if !sample.is_empty() {
@@ -322,7 +326,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for CaptureChecker {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[C::CircuitField],
+        stage_values: &[[C::CircuitField; 4]],
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         self.checks.push(capture_check(
@@ -339,7 +343,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for CaptureChecker {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[C::ScalarField],
+        stage_values: &[[C::ScalarField; 4]],
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         self.checks.push(capture_check(
@@ -362,51 +366,34 @@ impl<C: Cycle> InternalCircuitVisitor<C> for CaptureChecker {
 /// which change with any registered circuit.
 
 fn expected(name: &str, point: &str) -> Census {
-    let (stage_wires, wires, instance, outputs, demoted, strongly_forced, cheatable) =
-        match (name, point) {
-            ("hashes", _) => (200, 12984, 45, 13, 0, 13, 105),
-            ("collapse", "bootstrap") => (306, 9012, 40, 82, 0, 82, 703),
-            ("collapse", "leaves" | "nodes") => (306, 9012, 40, 74, 0, 74, 702),
-            ("compute_v", _) => (328, 11371, 40, 3, 0, 3, 1178),
-            ("bind_challenges_0", "bootstrap") => (328, 11366, 40, 2, 0, 2, 1432),
-            ("bind_challenges_0", "leaves" | "nodes") => (328, 11366, 40, 2, 0, 2, 1430),
-            ("bind_endoscalar", "bootstrap") => (378, 14015, 40, 247, 0, 247, 442),
-            ("bind_endoscalar", "leaves") => (378, 14015, 40, 247, 0, 247, 440),
-            ("bind_endoscalar", "nodes") => (378, 14015, 40, 247, 0, 247, 441),
-            ("native_endoscaling_step_0", _) => (378, 20082, 1, 2, 0, 2, 189),
-            (step, _) if step.starts_with("native_endoscaling_step_") => {
-                (378, 20073, 1, 2, 0, 2, 188)
-            }
-            ("endoscaling_step_8", _) => (402, 17643, 0, 2, 0, 2, 200),
-            ("nested_collapse", "bootstrap") => (860, 7467, 37, 48, 0, 48, 370),
-            ("nested_collapse", "leaves") => (860, 7467, 37, 49, 0, 49, 366),
-            ("nested_collapse", "nodes") => (860, 7467, 37, 49, 0, 49, 367),
-            (step, _) if step.starts_with("endoscaling_step_") => (402, 20048, 0, 2, 0, 2, 200),
-            other => panic!("no census pinned for {other:?}"),
-        };
-    let (pinned, rejected) = match (name, point) {
-        ("hashes", _) => (9, 96),
-        ("collapse", "bootstrap") => (22, 681),
-        ("collapse", "leaves" | "nodes") => (20, 682),
-        ("compute_v", _) => (10, 1168),
-        ("bind_challenges_0", "bootstrap") => (12, 1420),
-        ("bind_challenges_0", "leaves" | "nodes") => (10, 1420),
-        ("bind_endoscalar", "bootstrap") => (110, 332),
-        ("bind_endoscalar", "leaves") => (105, 335),
-        ("bind_endoscalar", "nodes") => (103, 338),
-        ("native_endoscaling_step_0", "bootstrap") => (109, 80),
-        ("native_endoscaling_step_0", "leaves") => (104, 85),
-        ("native_endoscaling_step_0", "nodes") => (102, 87),
-        (step, "bootstrap") if step.starts_with("native_endoscaling_step_") => (109, 79),
-        (step, "leaves") if step.starts_with("native_endoscaling_step_") => (104, 84),
-        (step, "nodes") if step.starts_with("native_endoscaling_step_") => (102, 86),
-        ("nested_collapse", "bootstrap") => (127, 243),
-        ("nested_collapse", "leaves") => (121, 245),
-        ("nested_collapse", "nodes") => (119, 248),
-        (step, "bootstrap") if step.starts_with("endoscaling_step_") => (108, 92),
-        (step, "leaves") if step.starts_with("endoscaling_step_") => (103, 97),
-        (step, "nodes") if step.starts_with("endoscaling_step_") => (101, 99),
-        other => panic!("no sweep tallies pinned for {other:?}"),
+    let (
+        stage_wires,
+        wires,
+        instance,
+        outputs,
+        demoted,
+        strongly_forced,
+        cheatable,
+        pinned,
+        rejected,
+    ) = match (name, point) {
+        ("hashes", _) => (400, 12984, 45, 13, 0, 13, 5, 0, 5),
+        ("collapse", "bootstrap") => (612, 9012, 40, 82, 0, 82, 578, 2, 576),
+        ("collapse", "leaves" | "nodes") => (612, 9012, 40, 74, 0, 74, 576, 0, 576),
+        ("compute_v", _) => (644, 11274, 40, 3, 0, 3, 1014, 1, 1013),
+        ("bind_challenges_0", "bootstrap") => (644, 11354, 40, 2, 0, 2, 1268, 3, 1265),
+        ("bind_challenges_0", "leaves" | "nodes") => (644, 11354, 40, 2, 0, 2, 1266, 1, 1265),
+        ("bind_endoscalar", "bootstrap") => (556, 14357, 40, 247, 0, 247, 264, 1, 263),
+        ("bind_endoscalar", "leaves") => (556, 14357, 40, 247, 0, 247, 274, 1, 273),
+        ("bind_endoscalar", "nodes") => (556, 14357, 40, 247, 0, 247, 277, 1, 276),
+        (step, _) if step.starts_with("native_endoscaling_step_") => {
+            (556, 22253, 1, 2, 0, 2, 0, 0, 0)
+        }
+        ("endoscaling_step_7", _) => (604, 15085, 0, 2, 0, 2, 0, 0, 0),
+        ("nested_collapse", "bootstrap") => (1500, 7194, 37, 48, 0, 48, 13, 1, 12),
+        ("nested_collapse", "leaves" | "nodes") => (1500, 7194, 37, 49, 0, 49, 11, 0, 11),
+        (step, _) if step.starts_with("endoscaling_step_") => (604, 22300, 0, 2, 0, 2, 0, 0, 0),
+        other => panic!("no census pinned for {other:?}"),
     };
     Census {
         name: name.to_owned(),
@@ -626,7 +613,7 @@ impl GeneratedChecker<'_> {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[F],
+        stage_values: &[[F; 4]],
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         let (cap, resolution) =
@@ -674,7 +661,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for GeneratedChecker<'_> {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[C::CircuitField],
+        stage_values: &[[C::CircuitField; 4]],
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         if spec.name == self.native {
@@ -687,7 +674,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for GeneratedChecker<'_> {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[C::ScalarField],
+        stage_values: &[[C::ScalarField; 4]],
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         if spec.name == self.nested {

@@ -43,9 +43,9 @@ following hold.
 
    $$\sum_{i=0}^{28} \tau_r^{28-i} \cdot \Phi_i = \Big[ \sum_{i=0}^{28} \tau_r^{28-i} \, \phi_i \Big].$$
 
-   The polynomials are the $23$ rx polynomials, $A$, $B$, $m(W, x, y)$, $p$,
+   The polynomials are the $22$ rx polynomials, $A$, $B$, $m(W, x, y)$, $p$,
    $o_0$ and $o_1$.
-9. The same holds with $\tau_{q,r}$ for the $26$ nested pairs: the $22$ rx
+9. The same holds with $\tau_{q,r}$ for the $25$ nested pairs: the $21$ rx
    polynomials, $A_q$, $B_q$, $m_q(W, x_q, y_q)$ and $p_q$.
 10. The values `a` and `b` read from $r[\texttt{PointsAb}]$ and `registry_xy`
     read from $r[\texttt{PointsF}]$ are the coordinates of $[A_q]$, $[B_q]$ and
@@ -119,7 +119,7 @@ Check 2 keeps the index that the decider reads, here and in the
 [stage values](#stage-values), inside the domain in which the root's `hashes`
 placed its own copy.
 
-The nested list has $25$ claims, covering the raw claim, the $9$ endoscaling steps,
+The nested list has $24$ claims, covering the raw claim, the $8$ endoscaling steps,
 `Collapse` and the $14$ masks. The raw claim is included and
 holds by construction. The target of `Collapse` is
 $k_q(\tau_{q,y})$ over the proof's own

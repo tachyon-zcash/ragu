@@ -11,11 +11,11 @@
 //! committed it, and enforces the result equal to its own interstitial. The
 //! last interstitial is $P_n$.
 //!
-//! Each step enforces curve membership of the inputs it consumes. The
-//! first step also checks the initial point. The interstitials are equal
-//! to points computed from these inputs, and
-//! [`bind_endoscalar`](super::bind_endoscalar) checks the final step and
-//! binds the shared walk bits to `pre_beta`.
+//! In Standard, [`bind_endoscalar`](super::bind_endoscalar) checks curve
+//! membership for the initial point and every input. Other profiles can
+//! have each step check its own inputs, with step zero checking the initial
+//! point. The binder checks the final step and binds the shared walk bits
+//! to `pre_beta`.
 //!
 //! A step exposes no values, but its public output is still the zero suffix
 //! every internal circuit carries (see [`unified`]), so its instance
@@ -42,7 +42,8 @@ use ragu_core::{
     maybe::Maybe,
 };
 use ragu_primitives::{
-    Element, GadgetExt, NonzeroBank, WithSuffix, consistent::Consistent, vec::Len,
+    Element, GadgetExt, HoistedEndoscalar, NonzeroBank, WithSuffix, consistent::Consistent,
+    vec::Len,
 };
 use udon::curve::EndomorphismAffine;
 
@@ -138,7 +139,8 @@ impl<C: ProfiledCycle, R: Rank> MultiStageCircuit<C::CircuitField, R> for Circui
             f: &f,
         };
 
-        enforce_step(dr, self.step, &walk, &walked)?;
+        let endoscalar = walked.endoscalar.unpack(dr)?;
+        enforce_step(dr, self.step, &walk, &walked, &endoscalar)?;
 
         Ok(WithAux::new(
             WithSuffix::new((), Element::zero(dr)),
@@ -153,6 +155,7 @@ pub(super) fn enforce_step<'dr, D, C, P>(
     step: usize,
     inputs: &WalkInputs<'_, 'dr, D, C, P>,
     walk: &Walk<'dr, D, C, P>,
+    endoscalar: &HoistedEndoscalar<'dr, D>,
 ) -> Result<()>
 where
     D: Driver<'dr>,
@@ -163,7 +166,9 @@ where
         &walk.interstitials[previous]
     } else {
         let point = inputs.initial();
-        point.enforce_consistent(dr)?;
+        if !P::NATIVE_WALK_CHECKS_IN_BINDER {
+            point.enforce_consistent(dr)?;
+        }
         point
     };
     let range = input_range(P::NATIVE_ENDOSCALINGS_PER_STEP, step, NumInputs::<P>::len());
@@ -173,8 +178,10 @@ where
         let mut acc = initial.clone();
         for idx in range {
             let point = inputs.input(idx);
-            point.enforce_consistent(dr)?;
-            let scaled = walk.endoscalar.group_scale(dr, &acc)?;
+            if !P::NATIVE_WALK_CHECKS_IN_BINDER {
+                point.enforce_consistent(dr)?;
+            }
+            let scaled = endoscalar.group_scale(dr, &acc)?;
             acc = scaled.add_incomplete(dr, point, bank)?;
         }
         Ok(acc)

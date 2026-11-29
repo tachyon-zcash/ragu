@@ -107,8 +107,7 @@ use crate::{
 pub enum OutputRef {
     /// The `n`-th wire of the circuit's public instance, in $k(Y)$ order.
     Instance(usize),
-    /// The `n`-th reserved stage wire, in reservation order across the whole
-    /// stage chain — the numbering `StageGuard` injects.
+    /// The `n`-th physical stage wire in `(a, b, c, d)` order across the chain.
     Stage(usize),
 }
 
@@ -225,8 +224,8 @@ impl CircuitSpec {
 pub trait InternalCircuitVisitor<C: Cycle> {
     /// Visit the native (circuit-field) `circuit`, described by `spec`,
     /// whose honest witness is `make_witness()` and whose reserved stage
-    /// wires honestly hold `stage_values` (two per reserved gate, in
-    /// reservation order — see `capture_with_stage_values` in
+    /// wires honestly hold `stage_values` (four per reserved gate, in
+    /// reservation order — see `capture_with_stage_rows` in
     /// `ragu_testing::patcher`).
     ///
     /// # Errors
@@ -236,7 +235,7 @@ pub trait InternalCircuitVisitor<C: Cycle> {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[C::CircuitField],
+        stage_values: &[[C::CircuitField; 4]],
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()>;
 
@@ -252,7 +251,7 @@ pub trait InternalCircuitVisitor<C: Cycle> {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[C::ScalarField],
+        stage_values: &[[C::ScalarField; 4]],
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         let _ = (spec, circuit, stage_values, make_witness);
@@ -260,18 +259,11 @@ pub trait InternalCircuitVisitor<C: Cycle> {
     }
 }
 
-/// The honest values of stage `S`'s reserved wires, in injection order and
-/// padded with zeros to the two wires per gate the stage reserves: what its
-/// stage polynomial commits to, alpha aside. Runs the stage on the extractor
-/// emulator, as `StageExt::rx` does.
+/// The honest gate assignments of a stage, in trace order.
 fn stage_values<'source, F: Field, R: Rank, S: Stage<F, R> + Default>(
     witness: S::Witness<'source>,
-) -> Result<Vec<F>> {
-    let mut dr = Emulator::extractor();
-    let output = S::default().witness(&mut dr, Always::maybe_just(|| witness))?;
-    let mut values = dr.wires(&output)?;
-    values.resize(2 * <S as StageExt<F, R>>::num_gates(), F::ZERO);
-    Ok(values)
+) -> Result<Vec<[F; 4]>> {
+    S::default().stage_rows(witness)
 }
 
 /// The unified slots a circuit covers, as instance positions, read off the
@@ -797,7 +789,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             stage_values::<_, R, native::stages::query::Stage<C, R, HEADER_SIZE>>(&query_witness)?;
         let eval_values =
             stage_values::<_, R, native::stages::eval::Stage<C, R, HEADER_SIZE>>(&eval_witness)?;
-        let chain = |stages: &[&[C::CircuitField]]| -> Vec<C::CircuitField> { stages.concat() };
+        let chain = |stages: &[&[[C::CircuitField; 4]]]| stages.concat();
         let preamble_outer_error = chain(&[&preamble_values, &outer_error_values]);
 
         // Replay the transcript and check the child instance evaluations.
@@ -1028,7 +1020,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         // stage, then the walk stage.
         let beta_endo = extract_endoscalar(builder.pre_beta())?;
         type Nested<C> = <C as Cycle>::NestedCurve;
-        let native_walk_values: Vec<C::CircuitField> = [
+        let native_walk_values: Vec<[C::CircuitField; 4]> = [
             binding_values.clone(),
             stage_values::<_, R, native_points::PreambleStage<Nested<C>, C::Profile>>(
                 &native_points.preamble,
@@ -1106,7 +1098,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         // every other point are inputs. The points are the prover's own
         // witness, from `compute_p`.
         let own_o1 = builder.online_commitments()[crate::header::NUM_ONLINE_FP_POLYS - 1];
-        let endoscaling_values: Vec<C::ScalarField> = [
+        let endoscaling_values: Vec<[C::ScalarField; 4]> = [
             stage_values::<C::ScalarField, R, EndoscalarStage>(beta_endo)?,
             stage_values::<_, R, nested::stages::bridge_hash::Stage<C::HostCurve>>(own_o1)?,
             stage_values::<_, R, PointsStage<C::HostCurve, C::Profile>>(&points_witness)?,
@@ -1176,7 +1168,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             native_eval: builder.native_eval_commitment(),
             nested: nested_eval,
         };
-        let nested_values: Vec<C::ScalarField> = [
+        let nested_values: Vec<[C::ScalarField; 4]> = [
             endoscaling_values,
             stage_values::<_, R, nested::stages::preamble::Stage<C::HostCurve, R, C::Profile>>(
                 &nested_preamble,

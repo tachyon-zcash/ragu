@@ -917,6 +917,103 @@ impl<'dr, D: Driver<'dr>> Consistent<'dr, D> for HoistedEndoscalar<'dr, D> {
     }
 }
 
+/// A staged endoscalar with each digit's products packed into a gate.
+///
+/// Its output wires are the 47 rows `(p, s, q, !e1)`, where
+/// `p = e1 * e2` and `q = p * s`, followed by the `e2` bits and the two
+/// initial bits. Each row satisfies `p * s = q` and `q * !e1 = 0`.
+#[derive(Gadget)]
+pub struct PackedEndoscalar<'dr, D: Driver<'dr>> {
+    #[ragu(gadget)]
+    rows: FixedVec<PackedDigit<'dr, D>, ConstLen<ENDOSCALAR_DIGITS>>,
+    #[ragu(gadget)]
+    e2: FixedVec<Boolean<'dr, D>, ConstLen<ENDOSCALAR_DIGITS>>,
+    #[ragu(gadget)]
+    initial: FixedVec<Boolean<'dr, D>, ConstLen<2>>,
+    #[ragu(value)]
+    value: DriverValue<D, Uendo>,
+}
+
+#[derive(Gadget)]
+struct PackedDigit<'dr, D: Driver<'dr>> {
+    #[ragu(gadget)]
+    p: Boolean<'dr, D>,
+    #[ragu(gadget)]
+    sign: Boolean<'dr, D>,
+    #[ragu(gadget)]
+    q: Boolean<'dr, D>,
+    #[ragu(gadget)]
+    not_e1: Boolean<'dr, D>,
+}
+
+impl<'dr, D: Driver<'dr>> PackedEndoscalar<'dr, D> {
+    /// Builds the gadget emitted by an endoscalar stage's witness method.
+    ///
+    /// # Errors
+    /// Propagates any wire allocation error.
+    pub fn alloc(dr: &mut D, value: DriverValue<D, Uendo>) -> Result<Self> {
+        let rows = FixedVec::try_from_fn(|i| {
+            let base = 2 + 3 * i;
+            let input = value.as_ref();
+            Ok(PackedDigit {
+                p: Boolean::alloc(
+                    dr,
+                    &mut (),
+                    input.map(|v| v.bit(base + 1) && v.bit(base + 2)),
+                )?,
+                sign: Boolean::alloc(dr, &mut (), value.as_ref().map(|v| v.bit(base)))?,
+                q: Boolean::alloc(
+                    dr,
+                    &mut (),
+                    value
+                        .as_ref()
+                        .map(|v| v.bit(base) && v.bit(base + 1) && v.bit(base + 2)),
+                )?,
+                not_e1: Boolean::alloc(dr, &mut (), value.as_ref().map(|v| !v.bit(base + 1)))?,
+            })
+        })?;
+        let e2 = FixedVec::try_from_fn(|i| {
+            Boolean::alloc(dr, &mut (), value.as_ref().map(|v| v.bit(4 + 3 * i)))
+        })?;
+        let initial = FixedVec::try_from_fn(|i| {
+            Boolean::alloc(dr, &mut (), value.as_ref().map(|v| v.bit(i)))
+        })?;
+        Ok(Self {
+            rows,
+            e2,
+            initial,
+            value,
+        })
+    }
+
+    /// Reconstructs the walk gadget. The circuit owning its wire contracts
+    /// must enforce consistency on the result.
+    ///
+    /// # Errors
+    /// Propagates errors from remapping the wires.
+    pub fn unpack(&self, dr: &mut D) -> Result<HoistedEndoscalar<'dr, D>> {
+        let mut bits = Vec::with_capacity(ENDOSCALAR_BITS);
+        let mut products = Vec::with_capacity(ENDOSCALAR_PRODUCTS);
+        for initial in self.initial.iter() {
+            bits.push(Demoted::new(initial)?);
+        }
+        for (row, e2) in self.rows.iter().zip(self.e2.iter()) {
+            bits.push(Demoted::new(&row.sign)?);
+            bits.push(Demoted::new(&row.not_e1.not(dr))?);
+            bits.push(Demoted::new(e2)?);
+            products.push(Demoted::new(&row.p)?);
+            products.push(Demoted::new(&row.q)?);
+        }
+        Ok(HoistedEndoscalar {
+            endoscalar: Endoscalar {
+                bits: bits.into_iter().collect_fixed()?,
+                value: self.value.clone(),
+            },
+            products: products.into_iter().collect_fixed()?,
+        })
+    }
+}
+
 /// The radix-3 walk shared by [`Endoscalar::group_scale`] and
 /// [`HoistedEndoscalar::group_scale`]: normalizes `p` to $(r, r)$, forms the
 /// initial point from the two initial bits, then for each digit adds the

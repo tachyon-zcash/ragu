@@ -61,7 +61,7 @@ mod discover;
 mod oracle;
 mod recorder;
 
-pub use circuit::{Capture, capture, capture_with_stage_values, playback};
+pub use circuit::{Capture, capture, capture_with_stage_rows, capture_with_stage_values, playback};
 pub use discover::{allocation_waste, discover_free_advice, forced_by};
 pub use oracle::{
     Prepared, ProbeOutcome, SweepReport, Violation, determinism_probe, determinism_sweep,

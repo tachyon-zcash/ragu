@@ -85,7 +85,7 @@ const NESTED_CARRY: usize = 192;
 /// fuse's hashing circuits absorb, one more evaluation its compute-v
 /// circuit takes, two more claims its collapse circuits fold and a longer
 /// walk whose every step loads the longer points stage. At narrow header
-/// widths the walk steps keep the Standard profile's eight endoscalings
+/// widths the walk steps use eight endoscalings
 /// ([`ENDOSCALINGS_PER_STEP`](Self::ENDOSCALINGS_PER_STEP)) and fit whole.
 /// The nested collapse circuit uses two pages. The hooks
 /// refuse any other rank.
@@ -172,7 +172,7 @@ impl<const HEADER_SIZE: usize> Aggregator<HEADER_SIZE> {
     /// (`decompression_census`, with the crate's `test-utils` feature).
     pub const NATIVE_PAGES: PageCount =
         PageCount::new(if Self::HEADER_SIZE <= PACKED_HEADER_SIZE {
-            59
+            58
         } else {
             68
         })
@@ -182,7 +182,7 @@ impl<const HEADER_SIZE: usize> Aggregator<HEADER_SIZE> {
     /// [`NATIVE_PAGES`](Self::NATIVE_PAGES) for the native side.
     pub const NESTED_PAGES: PageCount =
         PageCount::new(if Self::HEADER_SIZE <= PACKED_HEADER_SIZE {
-            37
+            36
         } else {
             42
         })

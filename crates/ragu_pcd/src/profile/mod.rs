@@ -331,9 +331,12 @@ pub trait Profile: Copy + Default + Eq + fmt::Debug + Send + Sync + 'static {
     /// meet this. A product only just past that bound converges slowly:
     /// the shape's solver gives up after 256 passes and panics
     /// ([`Shape::solve`]).
-    const NATIVE_ENDOSCALINGS_PER_STEP: usize = native::ENDOSCALINGS_PER_STEP;
+    const NATIVE_ENDOSCALINGS_PER_STEP: usize = 8;
     /// The endoscalings a nested endoscaling step performs, likewise.
-    const NESTED_ENDOSCALINGS_PER_STEP: usize = nested::ENDOSCALINGS_PER_STEP;
+    const NESTED_ENDOSCALINGS_PER_STEP: usize = 8;
+    /// Whether `bind_endoscalar` checks every native walk input's curve
+    /// membership. Otherwise each walk circuit checks the inputs it uses.
+    const NATIVE_WALK_CHECKS_IN_BINDER: bool = false;
 
     /// The pages the profile cuts each of the fuse's internal circuits
     /// into (see [`PageCounts`]). The default leaves every circuit whole.
@@ -1703,6 +1706,9 @@ pub struct Standard;
 impl Profile for Standard {
     const NAME: &'static str = "standard";
     const NATIVE_COMPUTE_V_CHALLENGES: usize = 3;
+    const NATIVE_ENDOSCALINGS_PER_STEP: usize = native::ENDOSCALINGS_PER_STEP;
+    const NESTED_ENDOSCALINGS_PER_STEP: usize = nested::ENDOSCALINGS_PER_STEP;
+    const NATIVE_WALK_CHECKS_IN_BINDER: bool = true;
     const BUILT_IN: Option<BuiltIn> = Some(BuiltIn(TypeId::of::<Self>));
     const NATIVE_EXTENSION: usize = 0;
     const NESTED_EXTENSION: usize = 0;

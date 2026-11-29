@@ -20,7 +20,7 @@ use ragu_backend::Backend;
 use ragu_circuits::{
     polynomials::{Rank, sparse},
     registry::{CircuitIndex, Registry},
-    staging::{StageExt, StageReader, stage_wire_indices, wire_degree, wires_of},
+    staging::{StageExt, StageReader, stage_wire_degree, stage_wire_indices, wires_of},
 };
 use ragu_core::{Cycle, Error, Result};
 use ragu_primitives::extract_endoscalar;
@@ -151,7 +151,7 @@ pub(crate) fn degrees<F: Field, R: Rank, S: ragu_circuits::staging::Stage<F, R> 
 ) -> Result<Vec<usize>> {
     Ok(stage_wire_indices::<F, R, S>(select)?
         .into_iter()
-        .map(wire_degree::<R>)
+        .map(stage_wire_degree::<R>)
         .collect())
 }
 

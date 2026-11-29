@@ -40,7 +40,8 @@ pub use boolean::{Boolean, decompose, decompose_n, enforce_le_bits, multipack};
 pub use element::{Element, multiadd};
 pub use endoscalar::{
     ENDOSCALAR_BITS, ENDOSCALAR_DIGITS, ENDOSCALAR_PRODUCTS, Endoscalar, EndoscalarChallenge,
-    EndoscalarRangeError, HoistedEndoscalar, Uendo, extract_endoscalar, lift_endoscalar,
+    EndoscalarRangeError, HoistedEndoscalar, PackedEndoscalar, Uendo, extract_endoscalar,
+    lift_endoscalar,
 };
 pub use fixed_base::FixedBase;
 pub use invertible::{Invertible, Nonzero, NonzeroBank};

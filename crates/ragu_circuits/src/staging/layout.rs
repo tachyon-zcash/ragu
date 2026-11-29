@@ -1,13 +1,8 @@
 //! Stage wire indices and their locations in rx polynomials.
 //!
-//! A stage's rx polynomial carries its values as plain coefficients:
-//! [`StageExt::rx`](super::StageExt::rx) puts the `alpha` value at the
-//! SYSTEM gate alone and the values, two per gate, at the $a$ and $d$
-//! wires of the stage's reserved gates in allocation order. A value can be
-//! named by its reservation index (the order the stage's output gadget
-//! traverses its wires) and read straight off the polynomial at the degree
-//! that index maps to. These helpers let consumers identify stage fields and
-//! read their values using the same layout as stage construction and loading.
+//! [`StageExt::rx`](super::StageExt::rx) writes packed multiplication rows
+//! followed by the linear allocations. These helpers identify the physical
+//! wire of each stage field and read its value from the polynomial.
 
 use alloc::vec::Vec;
 use core::marker::PhantomData;
@@ -24,7 +19,7 @@ use ragu_core::{
 };
 use udon::field::Field;
 
-use super::Stage;
+use super::{Stage, StageExt};
 use crate::polynomials::{Rank, sparse};
 
 /// A driver that is never driven: its `usize` wires let a stage gadget be
@@ -69,7 +64,7 @@ impl<'dr, F: Field> Driver<'dr> for Indexed<F> {
 /// Hands out successive reservation indices, the way `StageWireInjector`
 /// hands out successive reserved wires.
 struct Indexer<F> {
-    next: usize,
+    indices: alloc::vec::IntoIter<usize>,
     _marker: PhantomData<F>,
 }
 
@@ -78,9 +73,9 @@ impl<F: Field> WireMap<F> for Indexer<F> {
     type Dst = Indexed<F>;
 
     fn convert_wire(&mut self, _: &()) -> Result<usize> {
-        let index = self.next;
-        self.next += 1;
-        Ok(index)
+        self.indices.next().ok_or_else(|| {
+            ragu_core::Error::InvalidWitness("stage output exceeds its wire layout".into())
+        })
     }
 }
 
@@ -113,20 +108,22 @@ pub fn wires_of<'dr, F: Field, G: Gadget<'dr, Indexed<F>>>(gadget: &G) -> Result
 }
 
 /// The reservation indices of the wires `select` picks from stage `S`'s
-/// output gadget.
-///
-/// Runs the stage on the counter emulator, as `configure_stage` does to lay
-/// the stage out, then rebinds the gadget onto indices starting at the
-/// stage's first reserved wire — `2 · (skip_gates − 1)` wires precede it,
-/// two per gate of every ancestor stage, the SYSTEM gate aside.
+/// output gadget. An index counts all four wires of each reserved gate in
+/// `(a, b, c, d)` order, starting immediately after SYSTEM.
 pub fn stage_wire_indices<F: Field, R: Rank, S: Stage<F, R> + Default>(
     select: impl for<'dst> FnOnce(Bound<'dst, Indexed<F>, S::OutputKind>) -> Result<Vec<usize>>,
 ) -> Result<Vec<usize>> {
     let mut counter = Emulator::counter();
     let stage = S::default();
     let gadget = stage.witness(&mut counter, Empty)?;
+    let start = S::skip_gates() - 1;
+    let packed_end = start + S::packed_gates();
+    let mut indices: Vec<_> = (4 * start..4 * packed_end).collect();
+    for gate in packed_end..start + S::num_gates() {
+        indices.extend([4 * gate, 4 * gate + 3]);
+    }
     let mut indexer = Indexer::<F> {
-        next: 2 * (S::skip_gates() - 1),
+        indices: indices.into_iter(),
         _marker: PhantomData,
     };
     let rebound = gadget.map(&mut indexer)?;
@@ -148,6 +145,17 @@ pub fn wire_degree<R: Rank>(index: usize) -> usize {
     }
 }
 
+/// The degree of a physical wire index from [`stage_wire_indices`].
+pub fn stage_wire_degree<R: Rank>(index: usize) -> usize {
+    let gate = 1 + index / 4;
+    match index % 4 {
+        0 => 2 * R::n() - 1 - gate,
+        1 => 2 * R::n() + gate,
+        2 => gate,
+        _ => 4 * R::n() - 1 - gate,
+    }
+}
+
 /// Reads a stage's values off its rx polynomial by reservation index.
 pub struct StageReader<F, R> {
     coeffs: Vec<F>,
@@ -163,10 +171,10 @@ impl<F: Field, R: Rank> StageReader<F, R> {
         }
     }
 
-    /// The value at reservation index `index`.
+    /// The value at physical index `index` from [`stage_wire_indices`].
     ///
     /// `index` must name a reserved stage wire within the rank's gate capacity.
     pub fn read(&self, index: usize) -> F {
-        self.coeffs[wire_degree::<R>(index)]
+        self.coeffs[stage_wire_degree::<R>(index)]
     }
 }

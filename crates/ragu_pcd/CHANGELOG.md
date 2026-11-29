@@ -126,6 +126,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- For headers up to 19 fields, cut Aggregator decompression into 58 native
+  and 36 nested pages using the existing carry capacities and stages.
+
+- Pack the native walk's `WalkStage` and check the Standard walk's input
+  points in `bind_endoscalar`. Standard fits nine native endoscalings per
+  step and uses one fewer circuit. Both proof schemas move to version 10.
+
+- Pack the nested endoscalar stage into 72 gates. At the wallet rank,
+  Standard fits nine endoscalings per nested walk step and uses one
+  fewer circuit. The new layout moves the bridge-hash generator positions
+  and changes both proof schemas to version 9.
+
 - For headers up to 19 fields, Aggregator uses 59 native and 37 nested
   decompression pages. Its native batch evaluation binds the first nested
   challenge, leaving one binder for the other seven. Both proof schemas

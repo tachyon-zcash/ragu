@@ -29,8 +29,8 @@ the circuit unsatisfiable.
 | `collapse` | 1 | `inner_error` | `outer_error`, `inner_error` | `points::BindingStage`, `preamble` |
 | `compute_v` | 2 | `eval` | `preamble` | `query`, `eval` |
 | `bind_challenges[k]` | $3 + k$ | `eval` | | `preamble`, `query`, `eval` |
-| `bind_endoscalar` | 5 | `points::WalkStage` | | all six points stages |
-| `endoscaling_step[s]` | $6 + s$ | `points::WalkStage` | | all six points stages |
+| `bind_endoscalar` | 4 | `points::WalkStage` | | all six points stages |
+| `endoscaling_step[s]` | $5 + s$ | `points::WalkStage` | | all six points stages |
 
 A circuit reserves the gates of every stage on the path from the root to its
 last stage, whether or not it loads them. Its own polynomial is confined by the
@@ -157,12 +157,12 @@ the folded polynomials and computes $v$. Public output:
    the inverses of $x$ and $z$, so the circuit requires $x \ne 0$ and $z \ne 0$.
 4. $\text{ax}$ and $\text{bx}$ are computed as on the
    [batch page](batch.md#ax-bx).
-5. For each of the $46$ opening points $\rho$ an inverse $d_\rho$ is allocated
+5. For each of the $45$ opening points $\rho$ an inverse $d_\rho$ is allocated
    with $d_\rho \cdot (u - \rho) = 1$. The points are $u^{(i)}$, $y^{(i)}$ and
-   $x^{(i)}$ for each child, $w$, $x$, $y$, $xz$, $\omega_{\text{id}}$, the $29$
+   $x^{(i)}$ for each child, $w$, $x$, $y$, $xz$, $\omega_{\text{id}}$, the $28$
    constants $\omega_j$, and the six $\xi_s$.
 6. $v$ is computed by the [batch formula](batch.md#batch-structure) over the
-   $104$ native openings and the $71$ evaluations of the `eval` stage, with
+   $101$ native openings and the $69$ evaluations of the `eval` stage, with
    $\beta = \text{lift}_p(e)$ computed in circuit.
 
 Item 5 makes the circuit unsatisfiable when $u$ equals an opening point.
@@ -185,12 +185,12 @@ The circuit ties the native walk to the unified instance: the walk's endoscalar
 to $\text{pre\_beta}$, and its output and three of its inputs to their slots.
 Public output: $k_{\text{uni}}$.
 
-1. Perform the final update of the [native walk](walks.md#native-walk),
-   checking curve membership of its inputs. Check the nested online input-stage
-   commitment when the profile has one.
+1. Check curve membership of the initial point and every input of the
+   [native walk](walks.md#native-walk), and perform its final update. Check the
+   nested online input-stage commitment when the profile has one.
 2. $\text{pre\_beta}$ is decomposed, its endoscalar is hoisted, and the result
    equals the `endoscalar` of the `WalkStage`, wire by wire.
-3. $I_{q,7}$ equals `nested_p_commitment`. The points `a` and `b` of
+3. $I_{q,6}$ equals `nested_p_commitment`. The points `a` and `b` of
    `points::AbStage` equal `nested_a_commitment` and `nested_b_commitment`. The
    point `registry_xy` of `points::FStage` equals
    `nested_registry_xy_commitment`.
@@ -200,9 +200,9 @@ Public output: $k_{\text{uni}}$.
 The circuit checks one line of the native walk's recurrence. Public output: a
 single zero, so $k(Y) = 1$.
 
-1. Start from $I_{q,s-1}$, or check $[f_q]$ and start from it when $s = 0$.
-2. For $t = 0, \dots, 7$, endoscale the running point by the `WalkStage`
-   endoscalar, check curve membership of $C_{q,8s+t+1}$ and add it.
+1. Start from $I_{q,s-1}$, or from $[f_q]$ when $s = 0$.
+2. For $t = 0, \dots, 8$, endoscale the running point by the `WalkStage`
+   endoscalar and add $C_{q,9s+t+1}$.
 3. The result equals $I_{q,s}$.
 
 These circuits use the bits bound by `bind_endoscalar`, which also checks
@@ -213,14 +213,12 @@ the final step.
 | Circuit | Index | Last Stage | Loaded |
 |---|---|---|---|
 | `EndoscalingStep(s)` | $s$ | `PointsStage` | `EndoscalarStage`, `PointsStage` |
-| `Collapse` | 10 | `ChallengeStage` | all twelve stages |
-| `ComputeV` | 11 | `ChallengeStage` | all twelve stages |
+| `Collapse` | 8 | `ChallengeStage` | all twelve stages |
 
 Every nested stage is loaded unenforced. `Collapse` re-emits the two contracts
 that the nested walk depends on, in its items 1 and 2, and binds the walk's
-inputs to the bridge stages in its item 3. `Collapse` and `ComputeV` both load
-every stage, so either could state a relation between two stages. Such a
-relation belongs in `Collapse`, beside the contracts of the stages.
+inputs to the bridge stages in its item 3. `Collapse` also computes the nested
+fold's $v$.
 
 ### `EndoscalingStep(s)` {#nested-endoscaling-step}
 
@@ -228,9 +226,9 @@ The circuit checks one line of the nested walk's recurrence. Public output:
 empty, so $k(Y) = 1$.
 
 1. Start from $I_{s-1}$, or from $C_0$ when $s = 0$.
-2. For $t = 0, \dots, 7$, endoscale the running point by the `EndoscalarStage`
-   endoscalar and add $C_{8s+t+1}$. The last circuit, $s = 9$, stops after
-   $t = 2$.
+2. For $t = 0, \dots, 8$, endoscale the running point by the `EndoscalarStage`
+   endoscalar and add $C_{9s+t+1}$. The last circuit, $s = 7$, stops after
+   $t = 5$.
 3. The result equals $I_s$.
 
 ### `Collapse` {#nested-collapse}
@@ -243,10 +241,10 @@ $\text{tgt}_{q,0}, \dots, \text{tgt}_{q,87}$ be the
 [nested targets](claims.md#nested-claims) in claim order, computed in circuit
 from the `BridgePreamble` stage at the $y_q$ of the challenge stage.
 
-1. All $81$ points of the `PointsStage` are curve points.
+1. All $78$ points of the `PointsStage` are curve points.
 2. The `EndoscalarStage` holds $143$ bits and the $94$ products of those bits.
 3. The initial point $C_0$ of the `PointsStage` equals `BridgeF.native_f`, and
-   each of its $71$ inputs $C_1, \dots, C_{71}$ equals the bridge-stage field
+   each of its $69$ inputs $C_1, \dots, C_{69}$ equals the bridge-stage field
    listed for it in the table of the [nested walk](walks.md#nested-walk).
 4. The slots `x`, `y` and `u` equal the challenge stage's $x_q$, $y_q$ and
    $u_q$.
@@ -269,7 +267,7 @@ from the `BridgePreamble` stage at the $y_q$ of the challenge stage.
 
    and enforce $(1 - \text{base}_q) \cdot (c_q - c_q^\ast) = 0$.
 
-Item 3 is $144$ linear constraints, one for each coordinate of the $72$
+Item 3 is $140$ linear constraints, one for each coordinate of the $70$
 points, and adds no gate.
 
 No nested circuit constrains $\sigma$. It is fixed from the native side through
@@ -291,7 +289,7 @@ The same circuit checks the nested batched opening and provides the slot
 4. The lift of the `EndoscalarStage` endoscalar, computed in circuit, equals the
    challenge stage's $\beta_q$.
 5. $v_q$ is computed by the [batch formula](batch.md#batch-structure) over the
-   $88$ nested openings and the $61$ evaluations of the `BridgeEval` stage.
+   $85$ nested openings and the $59$ evaluations of the `BridgeEval` stage.
 
 Item 4 binds the endoscalar that the nested walk used to $\text{pre\_beta}$: a
 parent's native `collapse` binds the challenge stage's $\beta_q$, and a lift

@@ -38,7 +38,8 @@ use ragu_core::{
     maybe::Maybe,
 };
 use ragu_primitives::{
-    ENDOSCALAR_BITS, ENDOSCALAR_PRODUCTS, GadgetExt, HoistedEndoscalar, NonzeroBank, Point, Uendo,
+    ENDOSCALAR_BITS, ENDOSCALAR_DIGITS, ENDOSCALAR_PRODUCTS, GadgetExt, NonzeroBank,
+    PackedEndoscalar, Point, Uendo,
     consistent::Consistent,
     vec::{FixedVec, Len},
 };
@@ -103,8 +104,12 @@ impl<F: Field, R: Rank> Stage<F, R> for EndoscalarStage {
         ENDOSCALAR_BITS + ENDOSCALAR_PRODUCTS
     }
 
+    fn packed_gates() -> usize {
+        ENDOSCALAR_DIGITS
+    }
+
     type Witness<'source> = Uendo;
-    type OutputKind = Kind![F; HoistedEndoscalar<'_, _>];
+    type OutputKind = Kind![F; PackedEndoscalar<'_, _>];
 
     fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = F>>(
         &self,
@@ -114,7 +119,7 @@ impl<F: Field, R: Rank> Stage<F, R> for EndoscalarStage {
     where
         Self: 'dr,
     {
-        HoistedEndoscalar::alloc(dr, witness)
+        PackedEndoscalar::alloc(dr, witness)
     }
 }
 
@@ -356,7 +361,9 @@ where
         // curve membership and the hoisted endoscalar's, boolean bits with
         // product wires the products of those bits. This only constrains the
         // Horner accumulation relationship between inputs and interstitials.
-        let endoscalar = endoscalar_guard.unenforced(dr, witness.as_ref().map(|w| w.endoscalar))?;
+        let endoscalar = endoscalar_guard
+            .unenforced(dr, witness.as_ref().map(|w| w.endoscalar))?
+            .unpack(dr)?;
         let points = points_guard.unenforced(dr, witness.as_ref().map(|w| w.points))?;
 
         // acc = initial or previous interstitial, depending on step index

@@ -214,13 +214,11 @@ fn test_internal_circuit_constraint_counts() {
 
     check_constraints!(HashesCircuit,             mul = 3220, lin = 5893);
     check_constraints!(CollapseCircuit,           mul = 3075, lin = 5574);
-    check_constraints!(ComputeVCircuit,           mul = 3020, lin = 5199);
-    check_constraints!(BindChallengesCircuit(0),  mul = 2974, lin = 5080);
-    check_constraints!(BindEndoscalarCircuit,     mul = 2782, lin = 5462);
-    check_constraints!(EndoscalingStep(0),        mul = 3714, lin = 7061);
-    // The first standalone step also checks the initial point.
-    for step in 1..native::NUM_ENDOSCALING_STEP_CIRCUITS as u32 {
-        check_constraints!(EndoscalingStep(step),   mul = 3711, lin = 7054);
+    check_constraints!(ComputeVCircuit,           mul = 3002, lin = 5169);
+    check_constraints!(BindChallengesCircuit(0),   mul = 2971, lin = 5080);
+    check_constraints!(BindEndoscalarCircuit,      mul = 2897, lin = 5847);
+    for step in 0..native::NUM_ENDOSCALING_STEP_CIRCUITS as u32 {
+        check_constraints!(EndoscalingStep(step),  mul = 4074, lin = 7872);
     }
 }
 
@@ -238,13 +236,13 @@ fn test_internal_stage_parameters() {
     check_stage!(Preamble, skip = 29, num = 339);
     check_stage!(OuterError, skip = 368, num = 18);
     check_stage!(InnerError, skip = 386, num = 53);
-    check_stage!(Query, skip = 368, num = 45);
-    check_stage!(Eval, skip = 413, num = 37);
-    check_stage!(PointsPreamble, skip = 29, num = 24);
-    check_stage!(PointsRegistryWx, skip = 53, num = 4);
-    check_stage!(PointsAb, skip = 57, num = 3);
-    check_stage!(PointsF, skip = 60, num = 3);
-    check_stage!(PointsWalk, skip = 63, num = 127);
+    check_stage!(Query, skip = 368, num = 43);
+    check_stage!(Eval, skip = 411, num = 36);
+    check_stage!(PointsPreamble, skip = 29, num = 22);
+    check_stage!(PointsRegistryWx, skip = 51, num = 4);
+    check_stage!(PointsAb, skip = 55, num = 3);
+    check_stage!(PointsF, skip = 58, num = 3);
+    check_stage!(PointsWalk, skip = 61, num = 79);
 }
 
 /// Every native internal circuit's claim in [`native::claims`] composes its
@@ -648,18 +646,18 @@ fn nested_circuits() -> impl Iterator<Item = nested::InternalCircuitIndex> {
 #[rustfmt::skip]
 #[test]
 fn test_nested_circuit_constraint_counts() {
-    // The regular steps walk eight inputs each. The final step walks
-    // the remaining seven of the 71 inputs.
+    // The regular steps walk nine inputs each. The final step walks
+    // the remaining six of the 69 inputs.
     let steps = crate::internal::endoscalar::num_steps(
         nested::ENDOSCALINGS_PER_STEP,
         nested::NUM_ENDOSCALING_POINTS,
     );
     let mut expected = alloc::vec::Vec::new();
     for step in 0..steps - 1 {
-        expected.push((nested::InternalCircuitIndex::EndoscalingStep(step as u32), (3699, 6997)));
+        expected.push((nested::InternalCircuitIndex::EndoscalingStep(step as u32), (4086, 7871)));
     }
-    expected.push((nested::InternalCircuitIndex::EndoscalingStep(steps as u32 - 1), (3262, 6123)));
-    expected.push((nested::InternalCircuitIndex::Collapse, (1900, 3469)));
+    expected.push((nested::InternalCircuitIndex::EndoscalingStep(steps as u32 - 1), (2775, 5249)));
+    expected.push((nested::InternalCircuitIndex::Collapse, (1821, 3414)));
 
     let actual: alloc::vec::Vec<_> = nested_circuits()
         .map(|variant| (variant, nested_circuit_counts(variant)))
@@ -680,18 +678,18 @@ fn test_nested_stage_parameters() {
         }};
     }
 
-    check_stage!(endoscalar::EndoscalarStage, skip = 1, num = 119);
-    check_stage!(stages::bridge_hash::Stage<EqAffine>, skip = 120, num = 1);
-    check_stage!(nested::PointsStage<EqAffine, crate::profile::Standard>, skip = 121, num = 81);
-    check_stage!(stages::preamble::Stage<EqAffine, R, crate::profile::Standard>, skip = 202, num = 68);
-    check_stage!(stages::s_prime::Stage<EqAffine, R, crate::profile::Standard>, skip = 270, num = 7);
-    check_stage!(stages::inner_error::Stage<EqAffine, R, crate::profile::Standard>, skip = 277, num = 51);
-    check_stage!(stages::outer_error::Stage<EqAffine, R, crate::profile::Standard>, skip = 328, num = 13);
-    check_stage!(stages::ab::Stage<EqAffine, R, crate::profile::Standard>, skip = 341, num = 3);
-    check_stage!(stages::query::Stage<EqAffine, R, crate::profile::Standard>, skip = 344, num = 42);
-    check_stage!(stages::f::Stage<EqAffine, R, crate::profile::Standard>, skip = 386, num = 3);
-    check_stage!(stages::eval::Stage<EqAffine, R, crate::profile::Standard>, skip = 389, num = 32);
-    check_stage!(stages::challenges::Stage<EqAffine, R, crate::profile::Standard>, skip = 421, num = 10);
+    check_stage!(endoscalar::EndoscalarStage, skip = 1, num = 72);
+    check_stage!(stages::bridge_hash::Stage<EqAffine>, skip = 73, num = 1);
+    check_stage!(nested::PointsStage<EqAffine, crate::profile::Standard>, skip = 74, num = 78);
+    check_stage!(stages::preamble::Stage<EqAffine, R, crate::profile::Standard>, skip = 152, num = 66);
+    check_stage!(stages::s_prime::Stage<EqAffine, R, crate::profile::Standard>, skip = 218, num = 7);
+    check_stage!(stages::inner_error::Stage<EqAffine, R, crate::profile::Standard>, skip = 225, num = 51);
+    check_stage!(stages::outer_error::Stage<EqAffine, R, crate::profile::Standard>, skip = 276, num = 13);
+    check_stage!(stages::ab::Stage<EqAffine, R, crate::profile::Standard>, skip = 289, num = 3);
+    check_stage!(stages::query::Stage<EqAffine, R, crate::profile::Standard>, skip = 292, num = 40);
+    check_stage!(stages::f::Stage<EqAffine, R, crate::profile::Standard>, skip = 332, num = 3);
+    check_stage!(stages::eval::Stage<EqAffine, R, crate::profile::Standard>, skip = 335, num = 31);
+    check_stage!(stages::challenges::Stage<EqAffine, R, crate::profile::Standard>, skip = 366, num = 10);
 }
 
 /// Helper test to print the nested circuits' current counts and the nested
@@ -859,7 +857,7 @@ fn test_native_registry_tag() {
         .unwrap();
 
     let expected = Fp::new(udon::fp_hex!(
-        "0x3a1cd0273497a0a38419f01f4b62a31897170144586363f8f53b1b03713c10b1"
+        "0x3b1248aa8227c37e09d12308d71347a99a6ca9217fb991ef248ae80e787c9241"
     ));
 
     assert_eq!(
@@ -881,7 +879,7 @@ fn test_nested_registry_tag() {
         .unwrap();
 
     let expected = Fq::new(udon::fq_hex!(
-        "0x018a9b8846cc83a1767fc0973dc14c6b91b3c23b0badf0aec2337a48519d0299"
+        "0x24cfb67d6b9056ff1d76407320297fc076dc2f1f9baa7230bf46be288e01351b"
     ));
 
     assert_eq!(
@@ -1495,8 +1493,8 @@ fn test_fold_groups_follow_the_profile() {
         profile::{Standard, testing::Wider},
     };
 
-    assert_eq!(native::num_claims::<Standard>(), 44);
-    assert_eq!(nested::num_claims::<Standard>(), 36);
+    assert_eq!(native::num_claims::<Standard>(), 42);
+    assert_eq!(nested::num_claims::<Standard>(), 34);
     assert_eq!(
         native::NumFoldGroups::<Standard>::len(),
         native::NUM_FOLD_GROUPS

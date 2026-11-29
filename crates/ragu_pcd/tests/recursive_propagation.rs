@@ -19,7 +19,7 @@ pub(crate) mod support {
     use ragu_backend::{Backend, ReferenceBackend};
     use ragu_circuits::{
         polynomials::{Rank, WalletRank, sparse},
-        staging::{StageReader, stage_wire_indices, wire_degree, wires_of},
+        staging::{StageReader, stage_wire_degree, stage_wire_indices, wires_of},
     };
     use ragu_core::{
         Cycle, Result,
@@ -650,9 +650,24 @@ pub(crate) mod support {
         assert_eq!(wires.len(), values.len());
         edit(poly, |coefficients| {
             for (&wire, &value) in wires.iter().zip(values) {
-                coefficients[wire_degree::<R>(wire)] = value;
+                coefficients[stage_wire_degree::<R>(wire)] = value;
             }
         });
+    }
+
+    /// Returns the packed stage's wires in the logical endoscalar order.
+    /// Each `e1` entry still holds its complement.
+    pub(crate) fn packed_endoscalar_wires(wires: &[usize]) -> Vec<usize> {
+        let digits = ragu_primitives::ENDOSCALAR_DIGITS;
+        assert_eq!(wires.len(), 5 * digits + 2);
+        let mut ordered = wires[5 * digits..].to_vec();
+        for i in 0..digits {
+            ordered.extend([wires[4 * i + 1], wires[4 * i + 3], wires[4 * digits + i]]);
+        }
+        for i in 0..digits {
+            ordered.extend([wires[4 * i], wires[4 * i + 2]]);
+        }
+        ordered
     }
 
     pub(crate) fn coordinates<P: Affine>(point: P) -> [P::Base; 2] {

@@ -75,8 +75,8 @@ impl PayloadKind {
         }
     }
 }
-const PROOF_SCHEMA_VERSION: u16 = 8;
-const COMPRESSED_SCHEMA_VERSION: u16 = 8;
+const PROOF_SCHEMA_VERSION: u16 = 10;
+const COMPRESSED_SCHEMA_VERSION: u16 = 10;
 // Matches the verification semantics identified by RAGU_TAG and IPA_TAG.
 // Held at 1 until the first release: nothing is deployed, so a change to
 // the semantics before then, such as the lifted challenges and the run
@@ -343,22 +343,22 @@ mod tests {
 
     // Pin the standard proof layout under the current schema.
     #[test]
-    fn schema_v8_pins_protocol_and_shape() {
-        assert_eq!(PROOF_SCHEMA_VERSION, 8);
-        assert_eq!(COMPRESSED_SCHEMA_VERSION, 8);
+    fn schema_v10_pins_protocol_and_shape() {
+        assert_eq!(PROOF_SCHEMA_VERSION, 10);
+        assert_eq!(COMPRESSED_SCHEMA_VERSION, 10);
         assert_eq!(crate::RAGU_TAG, b"ragu-pcd-v1");
         assert_eq!(crate::ipa::IPA_TAG, b"ragu-ipa-v1");
         assert_eq!(ragu_primitives::ENDOSCALAR_BITS, 143);
         assert_eq!(
             Shape::of::<Standard>(),
             Shape {
-                native_rx: 23,
-                nested_points: 72,
-                nested_steps: 9,
-                nested_rx: 22,
+                native_rx: 22,
+                nested_points: 70,
+                nested_steps: 8,
+                nested_rx: 21,
                 nested_online: 0,
-                native_points: 62,
-                native_steps: 8,
+                native_points: 60,
+                native_steps: 7,
                 source_polynomials: 0,
             }
         );
@@ -386,11 +386,11 @@ mod tests {
             Proof::<Pasta, WalletRank>::encoded_len(),
             28 + payload::<WalletRank>()
         );
-        // 56 instance points; 17 instance scalars; per side 6+2R points,
+        // 54 instance points; 17 instance scalars; per side 6+2R points,
         // 21 scalars; plus the circuit index and common envelope.
         assert_eq!(
             CompressedProof::<Pasta>::encoded_len::<WalletRank>(),
-            28 + 4 + (56 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
+            28 + 4 + (54 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
         );
     }
 
@@ -421,7 +421,7 @@ mod tests {
                 ));
             }
             bytes[8..10].copy_from_slice(&ENVELOPE_VERSION.to_le_bytes());
-            for version in [4u16, 5, 6, 7, 9] {
+            for version in [4u16, 5, 6, 7, 8, 9, 11] {
                 bytes[12..14].copy_from_slice(&version.to_le_bytes());
                 assert!(matches!(
                     open(&bytes, kind, Some(TestRank::RANK)),

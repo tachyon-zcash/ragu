@@ -57,15 +57,15 @@ use super::{
     super::{
         NumStepCircuits,
         stages::points::{
-            AbStage, BindingStage, FStage, Inputs, PreambleStage, RegistryWxStage, WalkInputs,
-            WalkStage, WalkWitness,
+            AbStage, BindingStage, FStage, Inputs, NumInputs, PreambleStage, RegistryWxStage,
+            WalkInputs, WalkStage, WalkWitness,
         },
         unified::{self, OutputBuilder},
     },
     endoscaling_step::enforce_step,
 };
 use crate::profile::{
-    ProfiledCycle,
+    Profile, ProfiledCycle,
     online::stages::{Nested, PolynomialsLen},
 };
 
@@ -146,19 +146,30 @@ impl<C: ProfiledCycle, R: Rank> MultiStageCircuit<C::CircuitField, R> for Circui
         let ab = ab.unenforced(dr, inputs.as_ref().map(|i| &i.ab))?;
         let f = f.unenforced(dr, inputs.as_ref().map(|i| &i.f))?;
         let walk = walk.unenforced(dr, witness.as_ref().map(|w| w.walk))?;
+        let endoscalar = walk.endoscalar.unpack(dr)?;
 
         binding.online_input.enforce_consistent(dr)?;
+        let inputs = WalkInputs {
+            binding: &binding,
+            preamble: &preamble,
+            registry_wx: &registry_wx,
+            ab: &ab,
+            f: &f,
+        };
+        // Every step reads these committed coordinates. Standard checks their
+        // curve membership here for the whole walk.
+        if C::Profile::NATIVE_WALK_CHECKS_IN_BINDER {
+            inputs.initial().enforce_consistent(dr)?;
+            for i in 0..NumInputs::<C::Profile>::len() {
+                inputs.input(i).enforce_consistent(dr)?;
+            }
+        }
         enforce_step(
             dr,
             NumStepCircuits::<C::Profile>::len(),
-            &WalkInputs {
-                binding: &binding,
-                preamble: &preamble,
-                registry_wx: &registry_wx,
-                ab: &ab,
-                f: &f,
-            },
+            &inputs,
             &walk,
+            &endoscalar,
         )?;
 
         let allocator = &mut Standard::new();
@@ -171,7 +182,7 @@ impl<C: ProfiledCycle, R: Rank> MultiStageCircuit<C::CircuitField, R> for Circui
         let pre_beta = unified_output.pre_beta.read(dr, allocator)?;
         let pre_beta = EndoscalarChallenge::from_element(dr, allocator, pre_beta)?;
         let extracted = HoistedEndoscalar::hoist(dr, Endoscalar::extract(pre_beta))?;
-        extracted.enforce_conservative_equal(dr, &walk.endoscalar)?;
+        extracted.enforce_conservative_equal(dr, &endoscalar)?;
 
         // The walk's last interstitial is P_n: pin it to the instance, where
         // a parent reads it.

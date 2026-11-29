@@ -31,12 +31,17 @@ the `SYSTEM` gate, with $(g, m) = (1, 0)$. The parent of a stage is a matter of
 gate layout. It is unrelated to the parent of a proof, and it does not say
 which of two stages is committed first.
 
-A gate holds two values of a stage. Value $k$ is in gate
+By default a gate holds two values of a stage. Value $k$ is in gate
 $g + \lfloor k / 2 \rfloor$, on the wire $\v{a}$ if $k$ is even and on the wire
 $\v{d}$ if $k$ is odd. With $\v{b}_i = \v{c}_i = 0$, the gate equations hold for
 any $\v{a}_i$ and $\v{d}_i$, so these two wires are free to carry values. The
 values are the wires of the stage's output gadget in field declaration order,
 and a curve point contributes its $x$ coordinate and then its $y$ coordinate.
+
+A stage can also use a prefix of packed gates. Each packed gate holds four
+consecutive values in $(\v{a}, \v{b}, \v{c}, \v{d})$ order. These values
+satisfy $\v{a}_i\v{b}_i = \v{c}_i$ and $\v{c}_i\v{d}_i = 0$. Any
+remaining values use the two-wire layout after the packed prefix.
 
 ### Stage Polynomials {#stage-polynomial}
 

@@ -1485,8 +1485,8 @@ mod aggregator {
     fn stage_pins_follow_the_header_size() {
         type Narrow = Aggregator<19>;
         type Wide = Aggregator<20>;
-        assert_eq!(Narrow::NATIVE_PAGES.num_pages(), 59);
-        assert_eq!(Narrow::NESTED_PAGES.num_pages(), 37);
+        assert_eq!(Narrow::NATIVE_PAGES.num_pages(), 58);
+        assert_eq!(Narrow::NESTED_PAGES.num_pages(), 36);
         assert_eq!(Wide::NATIVE_PAGES.num_pages(), 68);
         assert_eq!(Wide::NESTED_PAGES.num_pages(), 42);
         assert_eq!(Narrow::NATIVE_PAGES.carry(), Wide::NATIVE_PAGES.carry());

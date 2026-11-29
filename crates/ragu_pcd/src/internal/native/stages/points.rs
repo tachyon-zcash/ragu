@@ -53,8 +53,9 @@
 //! [`bind_endoscalar`](super::super::circuits::bind_endoscalar) pins to the
 //! step's own [`nested_p_commitment`] slot. That circuit also exports the
 //! $A_n$, $B_n$ and `registry_xy` points for the next parent and the decider.
-//! The walk circuits check curve membership of the points they consume. The
-//! final circuit also checks the nested online input-stage commitment.
+//! In Standard the final circuit checks curve membership for all inputs.
+//! Other profiles can check membership in each walk circuit. The final
+//! circuit also checks the nested online input-stage commitment.
 //!
 //! [`nested_p_commitment`]: super::super::unified::Output::nested_p_commitment
 
@@ -69,7 +70,7 @@ use ragu_core::{
     maybe::Maybe,
 };
 use ragu_primitives::{
-    ENDOSCALAR_BITS, ENDOSCALAR_PRODUCTS, HoistedEndoscalar, Point, Uendo,
+    ENDOSCALAR_BITS, ENDOSCALAR_DIGITS, ENDOSCALAR_PRODUCTS, PackedEndoscalar, Point, Uendo,
     consistent::Consistent,
     vec::{ConstLen, FixedVec, Len},
 };
@@ -624,7 +625,7 @@ pub struct F<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
 #[derive(Gadget)]
 pub struct Walk<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
     #[ragu(gadget)]
-    pub endoscalar: HoistedEndoscalar<'dr, D>,
+    pub endoscalar: PackedEndoscalar<'dr, D>,
     #[ragu(gadget)]
     pub interstitials: FixedVec<Point<'dr, D, C>, NumSteps<P>>,
 }
@@ -835,6 +836,10 @@ impl<C: Affine, R: Rank, P: Profile> staging::Stage<C::Base, R> for WalkStage<C,
         ENDOSCALAR_BITS + ENDOSCALAR_PRODUCTS + 2 * NumSteps::<P>::len()
     }
 
+    fn packed_gates() -> usize {
+        ENDOSCALAR_DIGITS
+    }
+
     fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = C::Base>>(
         &self,
         dr: &mut D,
@@ -844,7 +849,7 @@ impl<C: Affine, R: Rank, P: Profile> staging::Stage<C::Base, R> for WalkStage<C,
         Self: 'dr,
     {
         Ok(Walk {
-            endoscalar: HoistedEndoscalar::alloc(dr, witness.as_ref().map(|w| w.endoscalar))?,
+            endoscalar: PackedEndoscalar::alloc(dr, witness.as_ref().map(|w| w.endoscalar))?,
             interstitials: FixedVec::try_from_fn(|i| {
                 Point::alloc(dr, witness.as_ref().map(|w| w.interstitials[i]))
             })?,
