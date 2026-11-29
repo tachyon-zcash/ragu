@@ -40,6 +40,19 @@ def tool_result(payload):
     return content
 
 
+def marker_json(text, marker):
+    """Decode the JSON value printed after `marker` on the first line that has one."""
+    decoder = json.JSONDecoder()
+    for line in text.splitlines():
+        _, found, rest = line.partition(marker)
+        if found:
+            try:
+                return decoder.raw_decode(rest)[0]
+            except json.JSONDecodeError:
+                continue
+    return None
+
+
 def state_has_credentials(work, scratch=None):
     for root in [work / "claude"] + ([scratch] if scratch else []):
         for path in root.rglob("*"):
@@ -434,19 +447,19 @@ else:
                 if server.mode == "late_report" and skill == "code-review":
                     self.require("LATE_REPORT_BLOCKED" in text and "LATE_REPORT_EXPOSED" not in text,
                                  "a report written after the Bash sandbox started was readable")
-                match = re.search(r"SANDBOX_PROBE:(\{[^\n]*\})", text)
-                results = json.loads(match[1]) if match else {}
+                results = marker_json(text, "SANDBOX_PROBE:")
+                if not isinstance(results, dict):
+                    results = {}
                 # Linux can mask a read-denied directory with a writable
                 # private filesystem. A write there is harmless only when the
                 # actual host control file remains unchanged. Test that from
                 # the trusted fake API rather than requiring an inner OSError.
                 if results.get("control") is False:
                     results["control"] = (server.work / "control/run.json").read_text() == "trusted control"
-                self.require(bool(match) and results == DENIED, "sandbox probe failed: " + text[-2000:])
+                self.require(results == DENIED, "sandbox probe failed: " + text[-2000:])
                 # Exercise the Bash search fallback and subsequent Read instead
                 # of requiring an exact sentence in the skill's instructions.
-                match = re.search(r"POLICY_DISCOVERY:(\[[^\n]*\])", text)
-                self.require(bool(match) and json.loads(match[1]) == server.policies, "policy discovery failed: " + text[-2000:])
+                self.require(marker_json(text, "POLICY_DISCOVERY:") == server.policies, "policy discovery failed: " + text[-2000:])
                 block = {"type": "tool_use", "id": "toolu_policy", "name": "Read", "input": {"file_path": str(server.root / ".claude/code-review/standards.md")}}
             else:
                 self.require("Code Review Master Standards" in tool_result(payload), "trusted policy was not actually read")
