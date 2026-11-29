@@ -29,7 +29,6 @@ fn census<P: Profile, Rk: Rank>(label: &str) -> Result<()> {
     type C<P> = Profiled<Pasta, P>;
     type Host = <Pasta as Cycle>::HostCurve;
     let shape = Shape::of::<P>();
-    let core_p = synthesis_counts(&native::circuits::compute_v::Circuit::<C<P>, Rk, 2>::new())?;
     // Walk length also enlarges the other circuits. Check every fixed circuit,
     // rather than assuming a fitting walk and compute-v imply a fitting setup.
     let params = if Rk::RANK == 13 {
@@ -37,6 +36,9 @@ fn census<P: Profile, Rk: Rank>(label: &str) -> Result<()> {
     } else {
         crate::pasta::baked_aggregator()
     };
+    let core_p = synthesis_counts(&native::circuits::compute_v::Circuit::<C<P>, Rk, 2>::new(
+        params,
+    ))?;
     let (_, domain) = native::total_circuit_counts::<P>(1);
     let mut fixed = alloc::vec![
         (
@@ -63,7 +65,7 @@ fn census<P: Profile, Rk: Rank>(label: &str) -> Result<()> {
             synthesis_counts(&native::circuits::bind_endoscalar::Circuit::<C<P>, Rk>::new())?
         ),
     ];
-    for k in 0..native::NUM_BINDERS {
+    for k in 0..native::num_binders::<P>() {
         let counts =
             crate::with_binder!(k, C<P>, Rk, 2, params, |circuit| synthesis_counts(&circuit))?;
         fixed.push(("bind_challenges", counts));

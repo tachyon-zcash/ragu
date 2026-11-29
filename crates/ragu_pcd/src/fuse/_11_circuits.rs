@@ -138,7 +138,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         )?;
 
         let (compute_v_rx, unified) = pages.prove(
-            native::circuits::compute_v::Circuit::<C, R, HEADER_SIZE>::new(),
+            native::circuits::compute_v::Circuit::<C, R, HEADER_SIZE>::new(self.params),
             &self.native_registry,
             || native::circuits::compute_v::Witness {
                 online_fold: online_fold.clone(),
@@ -153,8 +153,8 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
 
         // Native circuits binding the nested challenge stage's claimed commitment.
         let mut unified = unified;
-        let mut bind_challenges_rxs = Vec::with_capacity(native::NUM_BINDERS);
-        for k in 0..native::NUM_BINDERS {
+        let mut bind_challenges_rxs = Vec::with_capacity(native::num_binders::<C::Profile>());
+        for k in 0..native::num_binders::<C::Profile>() {
             let (rx, updated) = crate::with_binder!(k, C, R, HEADER_SIZE, self.params, |circuit| {
                 pages.prove(
                     circuit,

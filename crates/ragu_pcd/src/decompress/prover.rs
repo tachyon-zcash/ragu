@@ -427,7 +427,7 @@ where
     B: SelectableBackend,
 {
     let paged = common::planned::<C, S, WalletRank, R, HEADER_SIZE>(params, planned)?;
-    if paged.num_pages() != S::PAGES.num_pages() {
+    if paged.num_pages() != S::pages::<HEADER_SIZE>().num_pages() {
         return Err(Error::Initialization(
             "the decompression's whole circuit is in other pages than its side pins".into(),
         ));

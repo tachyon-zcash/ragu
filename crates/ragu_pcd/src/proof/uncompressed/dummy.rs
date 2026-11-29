@@ -190,7 +190,10 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         builder.set_native_hashes_rx(ones_host.clone());
         builder.set_native_collapse_rx(ones_host.clone());
         builder.set_native_compute_v_rx(ones_host.clone());
-        builder.set_native_bind_challenges_rxs(vec![ones_host.clone(); native::NUM_BINDERS]);
+        builder.set_native_bind_challenges_rxs(vec![
+            ones_host.clone();
+            native::num_binders::<C::Profile>()
+        ]);
         builder.set_native_bind_endoscalar_rx(ones_host.clone());
         // The dummy carries the profile's extension polynomials as it does
         // the fuse's own circuits', as all-ones traces.
@@ -470,7 +473,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
                 hashes: host_commitment,
                 collapse: host_commitment,
                 compute_v: host_commitment,
-                bind_challenges: [host_commitment; native::NUM_BINDERS],
+                bind_challenges: FixedVec::from_fn(|_| host_commitment),
                 bind_endoscalar: host_commitment,
                 extension_circuits: FixedVec::from_fn(|_| host_commitment),
                 extension_stages: FixedVec::from_fn(|_| host_commitment),

@@ -157,12 +157,12 @@ the folded polynomials and computes $v$. Public output:
    the inverses of $x$ and $z$, so the circuit requires $x \ne 0$ and $z \ne 0$.
 4. $\text{ax}$ and $\text{bx}$ are computed as on the
    [batch page](batch.md#ax-bx).
-5. For each of the $48$ opening points $\rho$ an inverse $d_\rho$ is allocated
+5. For each of the $46$ opening points $\rho$ an inverse $d_\rho$ is allocated
    with $d_\rho \cdot (u - \rho) = 1$. The points are $u^{(i)}$, $y^{(i)}$ and
-   $x^{(i)}$ for each child, $w$, $x$, $y$, $xz$, $\omega_{\text{id}}$, the $31$
+   $x^{(i)}$ for each child, $w$, $x$, $y$, $xz$, $\omega_{\text{id}}$, the $29$
    constants $\omega_j$, and the six $\xi_s$.
 6. $v$ is computed by the [batch formula](batch.md#batch-structure) over the
-   $107$ native openings and the $73$ evaluations of the `eval` stage, with
+   $104$ native openings and the $71$ evaluations of the `eval` stage, with
    $\beta = \text{lift}_p(e)$ computed in circuit.
 
 Item 5 makes the circuit unsatisfiable when $u$ equals an opening point.
@@ -173,12 +173,11 @@ is thereby held to the openings that this batch proves.
 
 ### `bind_challenges[k]` {#bind-challenges}
 
-The two circuits recompute the commitment of the nested challenge stage from
-the eight native challenges. Each decomposes its four challenges and
-endoscales the matching generators. The first checks the sum against the
-partial in the `eval` stage. The second continues from that partial, adds
-the base-case sign's term, and holds the sum to
-`nested_challenges_partial`. See the [challenge stage commitment](stage_contents.md#challenge-stage).
+The Standard profile checks the nested challenge commitment in two groups.
+`compute_v` decomposes the first three challenges, scales their fixed
+generators, and checks the partial sum in `eval`. The standalone
+`bind_challenges` circuit scales the remaining five, adds the base-case
+sign's term, and checks the sum against `nested_challenges_partial`. See the [challenge stage commitment](stage_contents.md#challenge-stage).
 
 ### `bind_endoscalar` {#bind-endoscalar}
 
@@ -191,7 +190,7 @@ Public output: $k_{\text{uni}}$.
    commitment when the profile has one.
 2. $\text{pre\_beta}$ is decomposed, its endoscalar is hoisted, and the result
    equals the `endoscalar` of the `WalkStage`, wire by wire.
-3. $I_{q,8}$ equals `nested_p_commitment`. The points `a` and `b` of
+3. $I_{q,7}$ equals `nested_p_commitment`. The points `a` and `b` of
    `points::AbStage` equal `nested_a_commitment` and `nested_b_commitment`. The
    point `registry_xy` of `points::FStage` equals
    `nested_registry_xy_commitment`.
@@ -244,10 +243,10 @@ $\text{tgt}_{q,0}, \dots, \text{tgt}_{q,87}$ be the
 [nested targets](claims.md#nested-claims) in claim order, computed in circuit
 from the `BridgePreamble` stage at the $y_q$ of the challenge stage.
 
-1. All $84$ points of the `PointsStage` are curve points.
+1. All $81$ points of the `PointsStage` are curve points.
 2. The `EndoscalarStage` holds $143$ bits and the $94$ products of those bits.
 3. The initial point $C_0$ of the `PointsStage` equals `BridgeF.native_f`, and
-   each of its $73$ inputs $C_1, \dots, C_{73}$ equals the bridge-stage field
+   each of its $71$ inputs $C_1, \dots, C_{71}$ equals the bridge-stage field
    listed for it in the table of the [nested walk](walks.md#nested-walk).
 4. The slots `x`, `y` and `u` equal the challenge stage's $x_q$, $y_q$ and
    $u_q$.
@@ -270,7 +269,7 @@ from the `BridgePreamble` stage at the $y_q$ of the challenge stage.
 
    and enforce $(1 - \text{base}_q) \cdot (c_q - c_q^\ast) = 0$.
 
-Item 3 is $148$ linear constraints, one for each coordinate of the $74$
+Item 3 is $144$ linear constraints, one for each coordinate of the $72$
 points, and adds no gate.
 
 No nested circuit constrains $\sigma$. It is fixed from the native side through
@@ -285,14 +284,14 @@ The same circuit checks the nested batched opening and provides the slot
    which requires $x_q \ne 0$ and $z_q \ne 0$.
 2. $\text{ax}_q$ and $\text{bx}_q$ are computed as on the
    [batch page](batch.md#ax-bx).
-3. For each of the $35$ opening points $\rho$ an inverse $d_\rho$ is allocated
+3. For each of the $34$ opening points $\rho$ an inverse $d_\rho$ is allocated
    with $d_\rho \cdot (u_q - \rho) = 1$. The points are $u_q^{(i)}$, $y_q^{(i)}$
-   and $x_q^{(i)}$ for each child, $w_q$, $x_q$, $y_q$, $x_q z_q$, and the $25$
+   and $x_q^{(i)}$ for each child, $w_q$, $x_q$, $y_q$, $x_q z_q$, and the $24$
    constants $\omega_{q,j}$.
 4. The lift of the `EndoscalarStage` endoscalar, computed in circuit, equals the
    challenge stage's $\beta_q$.
 5. $v_q$ is computed by the [batch formula](batch.md#batch-structure) over the
-   $91$ nested openings and the $63$ evaluations of the `BridgeEval` stage.
+   $88$ nested openings and the $61$ evaluations of the `BridgeEval` stage.
 
 Item 4 binds the endoscalar that the nested walk used to $\text{pre\_beta}$: a
 parent's native `collapse` binds the challenge stage's $\beta_q$, and a lift

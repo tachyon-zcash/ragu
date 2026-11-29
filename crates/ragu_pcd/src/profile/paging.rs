@@ -167,7 +167,7 @@ mod pinned {
             circuits::collapse::Circuit<'_, C, R, HEADER_SIZE, FP>,
             over C::CircuitField, in C::Profile: collapse as Collapse, |_this| Circuit::Collapse;
         impl[C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize]
-            circuits::compute_v::Circuit<C, R, HEADER_SIZE>,
+            circuits::compute_v::Circuit<'_, C, R, HEADER_SIZE>,
             over C::CircuitField, in C::Profile: compute_v as ComputeV, |_this| Circuit::ComputeV;
         impl[C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, const K: usize]
             circuits::bind_challenges::Circuit<'_, C, R, HEADER_SIZE, K>,
@@ -232,7 +232,7 @@ impl Circuit {
                     Self::BindEndoscalar,
                 ]
                 .into_iter()
-                .chain((0..native::NUM_BINDERS as u32).map(Self::BindChallenges))
+                .chain((0..native::num_binders::<P>() as u32).map(Self::BindChallenges))
                 .collect(),
                 Self::EndoscalingStep,
                 native::NumStepCircuits::<P>::len(),
@@ -296,14 +296,14 @@ pub(crate) const fn added(count: PageCount) -> usize {
 /// aside: for each paged circuit, one for each page before the last and
 /// the carry stage's. A paged step adds [`added`] to each of the walk's
 /// steps, which the profile's [`Shape`](super::Shape) counts with them.
-pub(crate) const fn rxs(pages: &PageCounts, nested: bool) -> usize {
+pub(crate) const fn rxs<P: Profile>(pages: &PageCounts, nested: bool) -> usize {
     if nested {
         added(pages.nested_collapse)
     } else {
         added(pages.hashes)
             + added(pages.collapse)
             + added(pages.compute_v)
-            + native::NUM_BINDERS * added(pages.bind_challenges)
+            + native::num_binders::<P>() * added(pages.bind_challenges)
             + added(pages.bind_endoscalar)
     }
 }
@@ -1289,13 +1289,16 @@ pub fn native_census<C: super::ProfiledCycle, R: Rank, const HEADER_SIZE: usize>
             "native.compute_v",
             pages.compute_v,
             counts,
-            circuits::compute_v::Circuit::<C, R, HEADER_SIZE>::new(),
+            circuits::compute_v::Circuit::<C, R, HEADER_SIZE>::new(params),
         )?,
     ];
     // The binding circuits read different stages: each is sized.
-    const BINDERS: [&str; native::NUM_BINDERS] =
-        ["native.bind_challenges_0", "native.bind_challenges_1"];
-    for (k, name) in BINDERS.into_iter().enumerate() {
+    const BINDERS: [&str; 2] = ["native.bind_challenges_0", "native.bind_challenges_1"];
+    for (k, name) in BINDERS
+        .into_iter()
+        .take(native::num_binders::<C::Profile>())
+        .enumerate()
+    {
         census.push(crate::with_binder!(
             k,
             C,

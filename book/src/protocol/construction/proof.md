@@ -36,8 +36,8 @@ stage polynomials.
 
 | Side | Circuit Polynomials | Stage Polynomials |
 |---|---|---|
-| native, 24 | `Hashes`, `Collapse`, `ComputeV`, `BindChallenges(0..=1)`, `BindEndoscalar`, `EndoscalingStep(0..=6)` | `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsPreamble`, `PointsRegistryWx`, `PointsAb`, `PointsF`, `PointsWalk` |
-| nested, 23 | `EndoscalingStep(0..=9)`, `Collapse` | `EndoscalarStage`, `PointsStage`, `BridgePreamble`, `BridgeHash`, `BridgeSPrime`, `BridgeInnerError`, `BridgeOuterError`, `BridgeAB`, `BridgeQuery`, `BridgeF`, `BridgeEval`, `ChallengeStage` |
+| native, 23 | `Hashes`, `Collapse`, `ComputeV`, `BindChallenges(0)`, `BindEndoscalar`, `EndoscalingStep(0..=6)` | `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsPreamble`, `PointsRegistryWx`, `PointsAb`, `PointsF`, `PointsWalk` |
+| nested, 22 | `EndoscalingStep(0..=8)`, `Collapse` | `EndoscalarStage`, `PointsStage`, `BridgePreamble`, `BridgeHash`, `BridgeSPrime`, `BridgeInnerError`, `BridgeOuterError`, `BridgeAB`, `BridgeQuery`, `BridgeF`, `BridgeEval`, `ChallengeStage` |
 
 Each polynomial is stored with its commitment, $R[\cdot] \in \E_q$ for a native
 one and $R_q[\cdot] \in \E_p$ for a nested one. A fuse draws the
@@ -126,7 +126,7 @@ commitment it names.
 | `bridge_eval_commitment` | 26, 27 | $R_q[\texttt{BridgeEval}]$ | `hashes` |
 | `pre_beta` | 28 | $\text{pre\_beta}$ | `hashes` |
 | `v` | 29 | $v$ | `compute_v` |
-| `nested_challenges_partial` | 30, 31 | see [challenge stage](stage_contents.md#challenge-stage) | `bind_challenges[1]` |
+| `nested_challenges_partial` | 30, 31 | see [challenge stage](stage_contents.md#challenge-stage) | `bind_challenges[0]` |
 | `nested_p_commitment` | 32, 33 | $P_q$ | `bind_endoscalar` |
 | `nested_a_commitment` | 34, 35 | $[A_q]$ | `bind_endoscalar` |
 | `nested_b_commitment` | 36, 37 | $[B_q]$ | `bind_endoscalar` |

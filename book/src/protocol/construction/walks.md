@@ -17,15 +17,15 @@ eight endoscalings each in the Standard profile at rank 14.
 
 ## Nested Walk {#nested-walk}
 
-The nested walk runs in circuits over $\F_q$ and folds $74$ points of $\E_q$
+The nested walk runs in circuits over $\F_q$ and folds $72$ points of $\E_q$
 into $P$. The points are $C_0 = [f]$ and $C_{j+1} = [\psi_j]$ for the
-[native batched polynomials](batch.md#native-p) $\psi_0, \dots, \psi_{72}$.
+[native batched polynomials](batch.md#native-p) $\psi_0, \dots, \psi_{70}$.
 
-$$I_{-1} = C_0, \qquad I_s = \beta^8 \cdot I_{s-1} + \sum_{t=0}^{7} \beta^{7-t} \cdot C_{8s+t+1} \quad (s = 0, \dots, 8),$$
+$$I_{-1} = C_0, \qquad I_s = \beta^8 \cdot I_{s-1} + \sum_{t=0}^{7} \beta^{7-t} \cdot C_{8s+t+1} \quad (s = 0, \dots, 7),$$
 
-$$I_9 = \beta \cdot I_8 + C_{73}, \qquad P = I_9 = \sum_{k=0}^{73} \beta^{73-k} \cdot C_k.$$
+$$I_8 = \beta^7 \cdot I_7 + \sum_{t=0}^{6} \beta^{6-t} C_{65+t}, \qquad P = I_8 = \sum_{k=0}^{71} \beta^{71-k} \cdot C_k.$$
 
-The last line takes in the point that remains after nine lines of eight.
+The last line takes in the seven points that remain after eight lines of eight.
 
 The `EndoscalarStage` holds $e$, and the `PointsStage` holds every $C_k$ and
 every **interstitial** $I_s$. Both are committed after $\text{pre\_beta}$ is
@@ -36,20 +36,20 @@ that the transcript absorbed.
 | Point $k$ | $C_k$ | Bridge-Stage Field |
 |---|---|---|
 | 0 | $[f]$ | `BridgeF.native_f` |
-| $1 + 28i + t$, $t < 24$ | $R^{(i)}[\cdot]$ in [rx order](setup.md#rx-order) | the child's field of that name in `BridgePreamble` |
-| $25 + 28i$, $26 + 28i$ | $[A^{(i)}]$, $[B^{(i)}]$ | `stashed_ab_a`, `stashed_ab_b` |
-| $27 + 28i$ | $[m(W, x^{(i)}, y^{(i)})]$ | `stashed_registry_xy` |
-| $28 + 28i$ | $P^{(i)}$ | `stashed_p` |
-| 57, 58 | $[m(w, x^{(0)}, Y)]$, $[m(w, x^{(1)}, Y)]$ | `BridgeSPrime.registry_wx0`, `.registry_wx1` |
-| 59 | $R[\texttt{Application}]$ | `BridgeSPrime.native_application` |
-| 60 | $R[\texttt{ApplicationStage}]$ | `BridgePreamble.application_stage` |
-| 61 | $[m(w, X, y)]$ | `BridgeInnerError.registry_wy` |
-| 62, 63 | $[A]$, $[B]$ | `BridgeAB.a`, `.b` |
-| 64 | $[m(W, x, y)]$ | `BridgeQuery.registry_xy` |
-| 65, 66 | $[a_\star]$, $[b_\star]$ | `BridgeSPrime.randomizer_a`, `.randomizer_b` |
-| 67 | $[p_\star]$ | `BridgeF.native_mask` |
-| 68 to 71 | $O^{(0)}_0, O^{(0)}_1, O^{(1)}_0, O^{(1)}_1$ | the children's `stashed_online_commitments` |
-| 72, 73 | $O_0$, $O_1$ | `BridgePreamble.online_commitments` |
+| $1 + 27i + t$, $t < 23$ | $R^{(i)}[\cdot]$ in [rx order](setup.md#rx-order) | the child's field of that name in `BridgePreamble` |
+| $24 + 27i$, $25 + 27i$ | $[A^{(i)}]$, $[B^{(i)}]$ | `stashed_ab_a`, `stashed_ab_b` |
+| $26 + 27i$ | $[m(W, x^{(i)}, y^{(i)})]$ | `stashed_registry_xy` |
+| $27 + 27i$ | $P^{(i)}$ | `stashed_p` |
+| 55, 56 | $[m(w, x^{(0)}, Y)]$, $[m(w, x^{(1)}, Y)]$ | `BridgeSPrime.registry_wx0`, `.registry_wx1` |
+| 57 | $R[\texttt{Application}]$ | `BridgeSPrime.native_application` |
+| 58 | $R[\texttt{ApplicationStage}]$ | `BridgePreamble.application_stage` |
+| 59 | $[m(w, X, y)]$ | `BridgeInnerError.registry_wy` |
+| 60, 61 | $[A]$, $[B]$ | `BridgeAB.a`, `.b` |
+| 62 | $[m(W, x, y)]$ | `BridgeQuery.registry_xy` |
+| 63, 64 | $[a_\star]$, $[b_\star]$ | `BridgeSPrime.randomizer_a`, `.randomizer_b` |
+| 65 | $[p_\star]$ | `BridgeF.native_mask` |
+| 66 to 69 | $O^{(0)}_0, O^{(0)}_1, O^{(1)}_0, O^{(1)}_1$ | the children's `stashed_online_commitments` |
+| 70, 71 | $O_0$, $O_1$ | `BridgePreamble.online_commitments` |
 
 Two kinds of circuit check the walk.
 
@@ -57,20 +57,20 @@ Two kinds of circuit check the walk.
 - `Collapse` checks that every point of the `PointsStage` is on the curve, that
   every $C_k$ equals its bridge-stage field in the table above, that the
   `EndoscalarStage` holds bits and their products, and that the exported $E_8$
-  equals $I_9$. It checks that the lift of the `EndoscalarStage` endoscalar equals the
+  equals $I_8$. It checks that the lift of the `EndoscalarStage` endoscalar equals the
   $\beta_q$ of the challenge stage.
 
 ## Native Walk {#native-walk}
 
-The native walk runs in circuits over $\F_p$ and folds $64$ points of $\E_p$
+The native walk runs in circuits over $\F_p$ and folds $62$ points of $\E_p$
 into $P_q$. The points are $C_{q,0} = [f_q]$ and $C_{q,j+1} = [\psi_{q,j}]$ for
 the [nested batched polynomials](batch.md#nested-p).
 
 $$I_{q,-1} = C_{q,0}, \qquad I_{q,s} = \beta_q^8 \cdot I_{q,s-1} + \sum_{t=0}^{7} \beta_q^{7-t} \cdot C_{q,8s+t+1} \quad (s = 0, \dots, 6),$$
 
-$$I_{q,7} = \beta_q^7 \cdot I_{q,6} + \sum_{t=0}^{6} \beta_q^{6-t} \cdot C_{q,57+t}, \qquad P_q = I_{q,7} = \sum_{k=0}^{63} \beta_q^{63-k} \cdot C_{q,k}.$$
+$$I_{q,7} = \beta_q^5 \cdot I_{q,6} + \sum_{t=0}^{4} \beta_q^{4-t} \cdot C_{q,57+t}, \qquad P_q = I_{q,7} = \sum_{k=0}^{61} \beta_q^{61-k} \cdot C_{q,k}.$$
 
-The last line takes in the seven points that remain after seven lines of eight.
+The last line takes in the five points that remain after seven lines of eight.
 
 Unlike the nested walk, the native walk reads its points from the stages in
 which they were first committed, so it has no second copy to compare. Each of
@@ -81,18 +81,18 @@ opened at $w_q$. A parent opens that commitment at its own $w_q$ instead.
 | Point $k$ | $C_{q,k}$ | Held In |
 |---|---|---|
 | 0 | $[f_q]$ | `points::FStage` |
-| $1 + 27i + t$, $t < 13$ | $R_q^{(i)}[\cdot]$ of `EndoscalingStep(0..=9)`, `Collapse`, `EndoscalarStage`, `PointsStage` | `points::PreambleStage` |
-| $14 + 27i + t$, $t < 9$ | $R_q^{(i)}[\cdot]$ of the nine bridge stages | `points::BindingStage` |
-| $23 + 27i$ | $R_q^{(i)}[\texttt{ChallengeStage}]$ | `points::BindingStage` |
-| $24 + 27i$, $25 + 27i$ | $[A_q^{(i)}]$, $[B_q^{(i)}]$ | `points::BindingStage` |
-| $26 + 27i$ | $[m_q(W, x_q^{(i)}, y_q^{(i)})]$ | `points::BindingStage` |
-| $27 + 27i$ | $P_q^{(i)}$ | `points::BindingStage` |
-| 55, 56 | $[m_q(w_q, x_q^{(0)}, Y)]$, $[m_q(w_q, x_q^{(1)}, Y)]$ | `points::RegistryWxStage` |
-| 57 | $[m_q(w_q, X, y_q)]$ | `points::AbStage` |
-| 58, 59 | $[A_q]$, $[B_q]$ | `points::AbStage` |
-| 60 | $[m_q(W, x_q, y_q)]$ | `points::FStage` |
-| 61, 62 | $[a_{q,\star}]$, $[b_{q,\star}]$ | `points::RegistryWxStage` |
-| 63 | $[p_{q,\star}]$ | `points::FStage` |
+| $1 + 26i + t$, $t < 12$ | $R_q^{(i)}[\cdot]$ of `EndoscalingStep(0..=8)`, `Collapse`, `EndoscalarStage`, `PointsStage` | `points::PreambleStage` |
+| $13 + 26i + t$, $t < 9$ | $R_q^{(i)}[\cdot]$ of the nine bridge stages | `points::BindingStage` |
+| $22 + 26i$ | $R_q^{(i)}[\texttt{ChallengeStage}]$ | `points::BindingStage` |
+| $23 + 26i$, $24 + 26i$ | $[A_q^{(i)}]$, $[B_q^{(i)}]$ | `points::BindingStage` |
+| $25 + 26i$ | $[m_q(W, x_q^{(i)}, y_q^{(i)})]$ | `points::BindingStage` |
+| $26 + 26i$ | $P_q^{(i)}$ | `points::BindingStage` |
+| 53, 54 | $[m_q(w_q, x_q^{(0)}, Y)]$, $[m_q(w_q, x_q^{(1)}, Y)]$ | `points::RegistryWxStage` |
+| 55 | $[m_q(w_q, X, y_q)]$ | `points::AbStage` |
+| 56, 57 | $[A_q]$, $[B_q]$ | `points::AbStage` |
+| 58 | $[m_q(W, x_q, y_q)]$ | `points::FStage` |
+| 59, 60 | $[a_{q,\star}]$, $[b_{q,\star}]$ | `points::RegistryWxStage` |
+| 61 | $[p_{q,\star}]$ | `points::FStage` |
 
 The `points::WalkStage` holds $e$ with its products and the interstitials
 $I_{q,s}$. Three kinds of circuit check the walk.
@@ -117,7 +117,7 @@ commitment is placed in the next bridge stage that the transcript absorbs.
 | $[m_q(w_q, x_q^{(i)}, Y)]$, $[a_{q,\star}]$, $[b_{q,\star}]$ | `points::RegistryWxStage` | `BridgeSPrime` | $y$ |
 | $[m_q(w_q, X, y_q)]$, $[A_q]$, $[B_q]$ | `points::AbStage` | `BridgeAB` | $x$ |
 | $[m_q(W, x_q, y_q)]$, $[f_q]$, $[p_{q,\star}]$ | `points::FStage` | `BridgeF` | $u$ |
-| $e$, $I_{q,0}, \dots, I_{q,8}$ | `points::WalkStage` | none in this fuse | committed after $\text{pre\_beta}$ |
+| $e$, $I_{q,0}, \dots, I_{q,7}$ | `points::WalkStage` | none in this fuse | committed after $\text{pre\_beta}$ |
 
 The commitment of the `WalkStage` and the commitments of this fuse's own nested
 polynomials are fixed one level up. A parent places $R[\texttt{PointsWalk}]$ in

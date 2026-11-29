@@ -126,6 +126,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Standard combines the first three challenge bindings with the native batch
+  evaluation. One binder checks the remaining five. Fixed-base multiplication
+  keeps the two circuits within the wallet rank's budget at wider headers.
+  Aggregator uses 62 native and 40 nested decompression pages at widths up to
+  19 fields. Both proof schemas move to version 7.
+
 - The nested `collapse` circuit also computes the nested batch evaluation.
   Standard uses one trace for the circuit and one fewer standalone native
   walk step. Aggregator uses two pages and one fewer nested decompression

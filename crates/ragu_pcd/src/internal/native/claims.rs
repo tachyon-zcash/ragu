@@ -22,7 +22,7 @@ use ragu_core::{Result, drivers::Driver};
 use ragu_primitives::{Element, vec::Len};
 use udon::field::Field;
 
-use super::{InternalCircuitIndex, NUM_BINDERS, NumStepCircuits, RxComponent, RxIndex};
+use super::{InternalCircuitIndex, NumStepCircuits, RxComponent, RxIndex, num_binders};
 use crate::{
     internal::revdot::{Builder, Source, sum_polynomials},
     profile::{Profile, paging},
@@ -45,13 +45,6 @@ use crate::{
 /// [`compute_v::Output`]: crate::internal::native::circuits::compute_v::Output
 /// [`unified::InternalOutputKind`]: crate::internal::native::unified::InternalOutputKind
 const NUM_UNIFIED_CIRCUITS_BEFORE_COMPUTE_V: usize = 1;
-
-/// Number of circuits using unified $k(y)$ in [`build`] after
-/// [`compute_v`]: the [`NUM_BINDERS`] `bind_challenges` circuits,
-/// followed by `bind_endoscalar`, which exports its own point target.
-///
-/// [`compute_v`]: crate::internal::native::circuits::compute_v
-const NUM_UNIFIED_CIRCUITS_AFTER_COMPUTE_V: usize = NUM_BINDERS;
 
 /// The points stages the walk's inputs are committed in, in chain order.
 const POINTS_INPUT_STAGES: [RxIndex; 5] = [
@@ -435,7 +428,8 @@ where
                 processor.mask_claim(
                     id,
                     source.rx(Rx(ComputeV)).chain(
-                        (0..NUM_BINDERS as u32).flat_map(|k| source.rx(Rx(BindChallenges(k)))),
+                        (0..num_binders::<P>() as u32)
+                            .flat_map(|k| source.rx(Rx(BindChallenges(k)))),
                     ),
                 )?;
             }
@@ -483,8 +477,8 @@ pub trait KySource {
 
     /// Base iterator over unified $k(y)$ values.
     ///
-    /// Will be repeated [`NUM_UNIFIED_CIRCUITS_BEFORE_COMPUTE_V`] times,
-    /// then [`NUM_UNIFIED_CIRCUITS_AFTER_COMPUTE_V`] times.
+    /// Repeated [`NUM_UNIFIED_CIRCUITS_BEFORE_COMPUTE_V`] times before
+    /// compute-v, then once for each [standalone binder](num_binders).
     /// The `+ Clone` bound is required for `repeat_n` in [`ky_prefix`].
     fn unified_ky(&self) -> impl Iterator<Item = Self::Ky> + Clone;
 
@@ -538,7 +532,7 @@ pub fn ky_prefix<P: Profile, S: KySource>(source: &S) -> impl Iterator<Item = S:
         .chain(source.unified_bridge_ky())
         .chain(repeat_n(source.unified_ky(), NUM_UNIFIED_CIRCUITS_BEFORE_COMPUTE_V).flatten())
         .chain(source.compute_v_bridge_ky())
-        .chain(repeat_n(source.unified_ky(), NUM_UNIFIED_CIRCUITS_AFTER_COMPUTE_V).flatten())
+        .chain(repeat_n(source.unified_ky(), num_binders::<P>()).flatten())
         .chain(source.bind_endoscalar_ky())
         .chain(repeat_n(source.ones(), NumStepCircuits::<P>::len()).flatten())
         .chain({

@@ -240,7 +240,7 @@ nested claims, with $x_q$, $z_q$, $\mu_q$ and $\mu'_q$.
 
 ## Native Openings {#native-openings}
 
-The $107$ native openings fall into five groups, by what they establish.
+The $104$ native openings fall into five groups, by what they establish.
 
 - Openings $0$ and $1$ are the children's own batched openings.
 - Openings $2$ to $12$ are the [registry chain](#registry-chain) and the value
@@ -270,27 +270,27 @@ The claimed values in the last column are fields of the
 | 17, 18 | $A$, $B$ | $xz$, $x$ | $\text{ax}$, $\text{bx}$, [computed in circuit](#ax-bx) |
 | 19, 20 | $r[\texttt{Application}]$, $r[\texttt{ApplicationStage}]$ | $xz$ | `application_at_xz`, `application_stage_at_xz` |
 | 21, 22 | $a_\star$, $b_\star$ | $xz$, $x$ | `randomizer_a_at_xz`, `randomizer_b_at_x` |
-| $23 + t$, $t < 24$ | $r^{(0)}[\cdot]$ in [rx order](setup.md#rx-order) | $xz$ | `left.rx` |
-| $47 + t$, $t < 24$ | $r^{(1)}[\cdot]$ in rx order | $xz$ | `right.rx` |
-| $71 + j$, $j < 30$ | $m(W, x, y)$ | $\omega_j$ | `fixed_registry` |
-| $101 + s$, $s < 6$ | the online slot polynomial $s$ | $\xi_s$ | $\eta_s$ from `preamble` |
+| $23 + t$, $t < 23$ | $r^{(0)}[\cdot]$ in [rx order](setup.md#rx-order) | $xz$ | `left.rx` |
+| $46 + t$, $t < 23$ | $r^{(1)}[\cdot]$ in rx order | $xz$ | `right.rx` |
+| $69 + j$, $j < 29$ | $m(W, x, y)$ | $\omega_j$ | `fixed_registry` |
+| $98 + s$, $s < 6$ | the online slot polynomial $s$ | $\xi_s$ | $\eta_s$ from `preamble` |
 
 ### Native Batched Polynomials {#native-p}
 
 | $j$ | Batched Polynomial $\psi_j$ |
 |---|---|
-| $28i + t$, $t < 24$ | $r^{(i)}[\cdot]$ in rx order |
-| $28i + 24$, $28i + 25$ | $A^{(i)}$, $B^{(i)}$ |
-| $28i + 26$ | $m(W, x^{(i)}, y^{(i)})$ |
-| $28i + 27$ | $p^{(i)}$ |
-| 56, 57 | $m(w, x^{(0)}, Y)$, $m(w, x^{(1)}, Y)$ |
-| 58, 59 | $r[\texttt{Application}]$, $r[\texttt{ApplicationStage}]$ |
-| 60 | $m(w, X, y)$ |
-| 61, 62 | $A$, $B$ |
-| 63 | $m(W, x, y)$ |
-| 64, 65 | $a_\star$, $b_\star$ |
-| 66 | $p_\star$ |
-| 67 to 72 | $o^{(0)}_0, o^{(0)}_1, o^{(1)}_0, o^{(1)}_1, o_0, o_1$ |
+| $27i + t$, $t < 23$ | $r^{(i)}[\cdot]$ in rx order |
+| $27i + 23$, $27i + 24$ | $A^{(i)}$, $B^{(i)}$ |
+| $27i + 25$ | $m(W, x^{(i)}, y^{(i)})$ |
+| $27i + 26$ | $p^{(i)}$ |
+| 54, 55 | $m(w, x^{(0)}, Y)$, $m(w, x^{(1)}, Y)$ |
+| 56, 57 | $r[\texttt{Application}]$, $r[\texttt{ApplicationStage}]$ |
+| 58 | $m(w, X, y)$ |
+| 59, 60 | $A$, $B$ |
+| 61 | $m(W, x, y)$ |
+| 62, 63 | $a_\star$, $b_\star$ |
+| 64 | $p_\star$ |
+| 65 to 70 | $o^{(0)}_0, o^{(0)}_1, o^{(1)}_0, o^{(1)}_1, o_0, o_1$ |
 
 ## Nested Openings {#nested-openings}
 
@@ -310,9 +310,9 @@ The claimed values are fields of the
 | 14, 15 | $A_q^{(1)}$, $B_q^{(1)}$ | $x_q z_q$, $x_q$ | `right.a_poly_at_xz`, `right.b_poly_at_x` |
 | 16, 17 | $A_q$, $B_q$ | $x_q z_q$, $x_q$ | $\text{ax}_q$, $\text{bx}_q$, [computed in circuit](#ax-bx) |
 | 18, 19 | $a_{q,\star}$, $b_{q,\star}$ | $x_q z_q$, $x_q$ | `randomizer_a_at_xz`, `randomizer_b_at_x` |
-| $20 + t$, $t < 23$ | $r_q^{(0)}[\cdot]$ in rx order | $x_q z_q$ | `left.rx` |
-| $43 + t$, $t < 23$ | $r_q^{(1)}[\cdot]$ in rx order | $x_q z_q$ | `right.rx` |
-| $66 + j$, $j < 25$ | $m_q(W, x_q, y_q)$ | $\omega_{q,j}$ | `fixed_registry` |
+| $20 + t$, $t < 22$ | $r_q^{(0)}[\cdot]$ in rx order | $x_q z_q$ | `left.rx` |
+| $42 + t$, $t < 22$ | $r_q^{(1)}[\cdot]$ in rx order | $x_q z_q$ | `right.rx` |
+| $64 + j$, $j < 24$ | $m_q(W, x_q, y_q)$ | $\omega_{q,j}$ | `fixed_registry` |
 
 The nested list has no opening at the index of a step circuit, because every
 nested circuit has a fixed registry index. It also has no online openings.
@@ -321,13 +321,13 @@ nested circuit has a fixed registry index. It also has no online openings.
 
 | $j$ | Batched Polynomial $\psi_{q,j}$ |
 |---|---|
-| $27i + t$, $t < 23$ | $r_q^{(i)}[\cdot]$ in rx order |
-| $27i + 23$, $27i + 24$ | $A_q^{(i)}$, $B_q^{(i)}$ |
-| $27i + 25$ | $m_q(W, x_q^{(i)}, y_q^{(i)})$ |
-| $27i + 26$ | $p_q^{(i)}$ |
-| 54, 55 | $m_q(w_q, x_q^{(0)}, Y)$, $m_q(w_q, x_q^{(1)}, Y)$ |
-| 56 | $m_q(w_q, X, y_q)$ |
-| 57, 58 | $A_q$, $B_q$ |
-| 59 | $m_q(W, x_q, y_q)$ |
-| 60, 61 | $a_{q,\star}$, $b_{q,\star}$ |
-| 62 | $p_{q,\star}$ |
+| $26i + t$, $t < 22$ | $r_q^{(i)}[\cdot]$ in rx order |
+| $26i + 22$, $26i + 23$ | $A_q^{(i)}$, $B_q^{(i)}$ |
+| $26i + 24$ | $m_q(W, x_q^{(i)}, y_q^{(i)})$ |
+| $26i + 25$ | $p_q^{(i)}$ |
+| 52, 53 | $m_q(w_q, x_q^{(0)}, Y)$, $m_q(w_q, x_q^{(1)}, Y)$ |
+| 54 | $m_q(w_q, X, y_q)$ |
+| 55, 56 | $A_q$, $B_q$ |
+| 57 | $m_q(W, x_q, y_q)$ |
+| 58, 59 | $a_{q,\star}$, $b_{q,\star}$ |
+| 60 | $p_{q,\star}$ |

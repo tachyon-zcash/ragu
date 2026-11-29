@@ -229,10 +229,11 @@ pub(crate) trait Side<C: Cycle>: Copy + Default + Send + Sync + 'static {
     /// How many flags the side takes from the other side, whose digits
     /// follow the foreign scalars' in that side's digits stage.
     const FLAGS: usize;
-    /// What the aggregator profile pins for the side's whole circuit
-    /// ([`SideCircuit::Circuit`]): the pages it is cut into and the values
-    /// its carry stage holds.
+    /// The widest header's pin, with the carry capacity used at all widths.
     const PAGES: PageCount;
+
+    /// The pages of the side's whole circuit at this header width.
+    fn pages<const HEADER_SIZE: usize>() -> PageCount;
     /// The points the side's whole circuit exposes for a proof at rank
     /// `K`: the other side's stage commitments it absorbed or recomputed,
     /// in the order the profile's [`Binding`](crate::profile::Binding)
@@ -304,10 +305,8 @@ pub(crate) type WholeCarry<C, S, K, R, const HEADER_SIZE: usize> =
 pub(crate) type WholePages<'p, C, S, K, R, const HEADER_SIZE: usize> =
     Pages<<S as Side<C>>::F, R, <S as SideCircuit<C, K, R, HEADER_SIZE>>::Circuit<'p>>;
 
-/// Cuts side `S`'s whole circuit into the pages the side pins
-/// ([`Side::PAGES`]), in polynomials of rank `R`, over the carry stage the
-/// side pins. Where the circuit cuts into fewer, some pages hold no gates
-/// of its own, so one count holds for every header size.
+/// Cuts side `S`'s whole circuit into its [pinned pages](Side::pages)
+/// at this header width, in polynomials of rank `R`.
 ///
 /// # Errors
 ///
@@ -324,12 +323,13 @@ where
 {
     let tables = tables::<C, S, K, R, HEADER_SIZE>()?;
     let circuit = S::circuit(tables, params);
-    match Pages::cut(circuit, S::PAGES.num_pages()) {
+    let pages = S::pages::<HEADER_SIZE>();
+    match Pages::cut(circuit, pages.num_pages()) {
         Err(Error::GateBoundExceeded { limit }) => Err(Error::Initialization(
             alloc::format!(
                 "the decompression's {:?} leave its whole circuit too little room, in \
                  polynomials of {limit} gates",
-                S::PAGES
+                pages
             )
             .into(),
         )),

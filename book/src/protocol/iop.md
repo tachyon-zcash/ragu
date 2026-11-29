@@ -214,7 +214,7 @@ instance that the parent binds to `BridgeHash`.
 
 ### Round 3. Commit the group quotients {#iop-round-3}
 
-1. $\mathcal{P}$ forms the $46$
+1. $\mathcal{P}$ forms the $44$
    [native claims](construction/claims.md#native-claims) at $(y,z)$ and pads
    the list to $98$ entries $(a_k,b_k;\ \text{tgt}_k)$.
 
@@ -222,20 +222,20 @@ instance that the parent binds to `BridgeHash`.
    - $k=2$ holds the step's circuit claim at $\text{id}$, with trace
      $r[\texttt{Application}]+r[\texttt{ApplicationStage}]$ and target
      $k_{\text{app}}(y)$.
-   - $k=3+2j+i$ holds child $i$'s circuit claim for internal circuit $j<13$.
+   - $k=3+2j+i$ holds child $i$'s circuit claim for internal circuit $j<12$.
      Its trace is the circuit's own polynomial plus the stages it loads.
-   - $k=16+j$ holds the mask claim at index $13\le j<30$, with target zero.
-     For $j<28$, take each polynomial in the list for $j$ from the left child
-     and then the right. Indices $28$ and $29$
+   - $k=15+j$ holds the mask claim at index $12\le j<29$, with target zero.
+     For $j<27$, take each polynomial in the list for $j$ from the left child
+     and then the right. Indices $27$ and $28$
      constrain $r[\texttt{ApplicationStage}]$ and $r[\texttt{Application}]$,
      respectively.
-   - Each remaining entry, $46\le k<98$, holds $(0,0;\ 0)$.
+   - Each remaining entry, $44\le k<98$, holds $(0,0;\ 0)$.
 
-   The $38$ [nested claims](construction/claims.md#nested-claims) at
+   The $36$ [nested claims](construction/claims.md#nested-claims) at
    $(y_q,z_q)$ are padded to $88$ entries. The list has the
    raw claims at $k = i$, the circuit claim of child $i$'s nested internal
-   circuit $j$ at $k = 2 + 2j + i$ for $j < 11$, the mask claims at
-   $k = 13 + j$ for $11 \le j < 25$, and 50 zero claims.
+   circuit $j$ at $k = 2 + 2j + i$ for $j < 10$, the mask claims at
+   $k = 12 + j$ for $10 \le j < 24$, and 52 zero claims.
 2. Each list is laid out over a [grid](construction/claims.md#randomizer) of
    $N$ groups of $M$ slots, with $(M,N)=(8,15)$ native and $(9,12)$ nested.
    Each group $g<N-1$ takes the next $M-1$ claims of the list in its slots
@@ -299,10 +299,10 @@ instance that the parent binds to `BridgeHash`.
 
 ### Round 6. Claim the opening values {#iop-round-6}
 
-1. Use the [107 native openings](construction/batch.md#native-openings)
-   $(\phi_h, \rho_h)_{h < 107}$ and the
-   [91 nested openings](construction/batch.md#nested-openings)
-   $(\phi_{q,h}, \rho_{q,h})_{h < 91}$ in table order. Each opening has a
+1. Use the [104 native openings](construction/batch.md#native-openings)
+   $(\phi_h, \rho_h)_{h < 104}$ and the
+   [88 nested openings](construction/batch.md#nested-openings)
+   $(\phi_{q,h}, \rho_{q,h})_{h < 88}$ in table order. Each opening has a
    claimed value $\vartheta_h$ or $\vartheta_{q,h}$. The children's batched
    openings use $v^{(i)}$ and $v_q^{(i)}$ from their instances. The native
    slot openings use the recorded $\eta_s$.
@@ -329,8 +329,8 @@ instance that the parent binds to `BridgeHash`.
 1. $\mathcal{P}$ forms each quotient using the polynomial's actual value at
    its opening point.
    $$\begin{aligned}
-   f(X)&=\sum_{h<107}\alpha^{106-h}\frac{\phi_h(X)-\phi_h(\rho_h)}{X-\rho_h},\\
-   f_q(X)&=\sum_{h<91}\alpha_q^{90-h}
+   f(X)&=\sum_{h<104}\alpha^{103-h}\frac{\phi_h(X)-\phi_h(\rho_h)}{X-\rho_h},\\
+   f_q(X)&=\sum_{h<88}\alpha_q^{87-h}
      \frac{\phi_{q,h}(X)-\phi_{q,h}(\rho_{q,h})}{X-\rho_{q,h}}.
    \end{aligned}$$
    The verifier uses the claimed values $\vartheta_h,\vartheta_{q,h}$ to
@@ -368,8 +368,8 @@ instance that the parent binds to `BridgeHash`.
    native and nested opening $h$ name. Multiple openings of one polynomial
    share its index. Equal polynomials in distinct slots or children keep
    separate indices. No opening names $p_\star$ or $p_{q,\star}$.
-2. $\mathcal{P}$ sends $\epsilon_j = \psi_j(u)$ for $j < 73$ and
-   $\epsilon_{q,j} = \psi_{q,j}(u_q)$ for $j < 63$. In the compiled protocol,
+2. $\mathcal{P}$ sends $\epsilon_j = \psi_j(u)$ for $j < 71$ and
+   $\epsilon_{q,j} = \psi_{q,j}(u_q)$ for $j < 61$. In the compiled protocol,
    `Eval` also holds the running sums after the first two, four and six lifts
    in the
    [challenge stage commitment](construction/stage_contents.md#challenge-stage).
@@ -397,8 +397,8 @@ instance that the parent binds to `BridgeHash`.
 ### Final message {#iop-final}
 
 $\mathcal{P}$ forms the two batched polynomials
-$$p = \beta^{73} f + \sum_{j < 73} \beta^{72 - j} \psi_j,\qquad
-p_q = \beta_q^{63} f_q + \sum_{j < 63} \beta_q^{62 - j} \psi_{q,j}.$$
+$$p = \beta^{71} f + \sum_{j < 71} \beta^{70 - j} \psi_j,\qquad
+p_q = \beta_q^{61} f_q + \sum_{j < 61} \beta_q^{60 - j} \psi_{q,j}.$$
 It sends $c=\revdot{A}{B}$, $v=p(u)$, $c_q=\revdot{A_q}{B_q}$,
 $v_q=p_q(u_q)$ and the bridge-hash coordinates $(h_x,h_y)$.
 The [uncompressed proof](construction/proof.md#accumulator) carries $p,p_q$
@@ -431,9 +431,9 @@ Check $\omega_{\text{id}}^{|D|}=1$ for the native registry domain $D$.
 Check that $(h_x,h_y)$ are the coordinates of $R_q[\texttt{BridgeHash}]$
 and that the stage holds the same $[o_1]$ as `BridgePreamble`.
 
-1. Reject if $x = 0$, $z = 0$, or $u = \rho_h$ for some $h < 107$. On the
+1. Reject if $x = 0$, $z = 0$, or $u = \rho_h$ for some $h < 104$. On the
    nested side, reject if $x_q = 0$, $z_q = 0$, or $u_q = \rho_{q,h}$ for
-   some $h < 91$.
+   some $h < 88$.
 2. Compute the [native](construction/claims.md#native-targets) and
    [nested](construction/claims.md#nested-claims) claim targets. The target
    for the native step circuit is the Horner evaluation, in wire order,
@@ -489,17 +489,17 @@ and that the stage holds the same $[o_1]$ as `BridgePreamble`.
    and weights for $A_q(x_qz_q)$ and $B_q(x_q)$.
 6. Check the two batched values using each opening's index from
    [Round 8](#iop-round-8). Native `compute_v` enforces
-   $$v=\beta^{73}\sum_{h<107}\alpha^{106-h}
+   $$v=\beta^{71}\sum_{h<104}\alpha^{103-h}
        \frac{\epsilon_{j(h)}-\vartheta_h}{u-\rho_h}
-       +\sum_{j<73}\beta^{72-j}\epsilon_j.$$
+       +\sum_{j<71}\beta^{70-j}\epsilon_j.$$
    Nested `Collapse` enforces
-   $$v_q=\beta_q^{63}\sum_{h<91}\alpha_q^{90-h}
+   $$v_q=\beta_q^{61}\sum_{h<88}\alpha_q^{87-h}
        \frac{\epsilon_{q,j_q(h)}-\vartheta_{q,h}}{u_q-\rho_{q,h}}
-       +\sum_{j<63}\beta_q^{62-j}\epsilon_{q,j}.$$
+       +\sum_{j<61}\beta_q^{60-j}\epsilon_{q,j}.$$
 7. Compute the commitments to the two batched polynomials in the same order.
    $$\begin{aligned}
-   P   &= \beta^{73}[f] + \sum_{j<73}\beta^{72-j}[\psi_j],\\
-   P_q &= \beta_q^{63}[f_q] + \sum_{j<63}\beta_q^{62-j}[\psi_{q,j}].
+   P   &= \beta^{71}[f] + \sum_{j<71}\beta^{70-j}[\psi_j],\\
+   P_q &= \beta_q^{61}[f_q] + \sum_{j<61}\beta_q^{60-j}[\psi_{q,j}].
    \end{aligned}$$
    This check belongs to the compiled protocol, where a commitment is a curve
    point and each side's circuits do the other side's group arithmetic.

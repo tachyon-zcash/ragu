@@ -565,10 +565,10 @@ fn check_reservations<C: ProfiledCycle, const HEADER_SIZE: usize>(params: &C::Pa
     );
     check_reserved(
         Circuit::ComputeV,
-        circuits::compute_v::Circuit::<C, R, HEADER_SIZE>::new(),
+        circuits::compute_v::Circuit::<C, R, HEADER_SIZE>::new(params),
         &of(Circuit::ComputeV),
     );
-    for k in 0..native::NUM_BINDERS as u32 {
+    for k in 0..native::num_binders::<C::Profile>() as u32 {
         // The macro names the binding circuit `Circuit`.
         let which = Circuit::BindChallenges(k);
         let claims = of(which);

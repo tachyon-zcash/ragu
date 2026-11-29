@@ -11,18 +11,14 @@ use ragu_core::{
     gadgets::{Bound, Gadget, Kind},
     maybe::Maybe,
 };
-use ragu_primitives::{
-    Element, Point,
-    io::Write,
-    vec::{ConstLen, FixedVec},
-};
+use ragu_primitives::{Element, Point, io::Write, vec::FixedVec};
 use udon::curve::EndomorphismAffine as Affine;
 
 use crate::{
     Proof,
     internal::{
         native::{
-            self, NUM_BINDERS, RxIndex,
+            self, NumBinders, RxIndex,
             online::{self, NUM_ONLINE_FP_POLYS},
         },
         nested::{PointsStage, unified},
@@ -69,7 +65,7 @@ pub struct ChildWitness<C: Affine, P: Profile> {
     /// Commitment from the child's compute_v circuit.
     pub compute_v: C,
     /// Commitments from the child's nested challenge binding circuits.
-    pub bind_challenges: [C; NUM_BINDERS],
+    pub bind_challenges: FixedVec<C, NumBinders<P>>,
     /// Commitment from the child's endoscalar binding circuit.
     pub bind_endoscalar: C,
     /// Commitments from the child's native endoscaling steps.
@@ -156,7 +152,7 @@ impl<C: Affine, P: Profile> ChildWitness<C, P> {
             hashes: proof.native_rx_commitment(RxIndex::Hashes),
             collapse: proof.native_rx_commitment(RxIndex::Collapse),
             compute_v: proof.native_rx_commitment(RxIndex::ComputeV),
-            bind_challenges: core::array::from_fn(|k| {
+            bind_challenges: FixedVec::from_fn(|k| {
                 proof.native_rx_commitment(RxIndex::BindChallenges(k as u32))
             }),
             bind_endoscalar: proof.native_rx_commitment(RxIndex::BindEndoscalar),
@@ -252,7 +248,7 @@ pub struct ChildOutput<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> 
     pub compute_v: Point<'dr, D, C>,
     /// Point commitments from the child's nested challenge binding circuits.
     #[ragu(gadget)]
-    pub bind_challenges: FixedVec<Point<'dr, D, C>, ConstLen<NUM_BINDERS>>,
+    pub bind_challenges: FixedVec<Point<'dr, D, C>, NumBinders<P>>,
     #[ragu(gadget)]
     /// Point commitment from the child's endoscalar binding circuit.
     #[ragu(gadget)]

@@ -399,8 +399,8 @@ impl<C: ProfiledCycle, R: Rank> Proof<C, R> {
                     crate::profile::online::stages::Nested,
                     2,
                 >::len()
-            && self.native_bind_challenges_rxs.len() == native::NUM_BINDERS
-            && self.native_bind_challenges_commitments.len() == native::NUM_BINDERS
+            && self.native_bind_challenges_rxs.len() == native::num_binders::<C::Profile>()
+            && self.native_bind_challenges_commitments.len() == native::num_binders::<C::Profile>()
             && self.native_endoscaling_step_rxs.len() == native_steps
             && self.native_endoscaling_step_commitments.len() == native_steps
             && self.native_extension_circuit_rxs.len() == native_extension.circuits.len()

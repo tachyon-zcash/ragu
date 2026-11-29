@@ -16,12 +16,11 @@
 //! This stage contains the committed claims of all evaluations (other than
 //! $f(X)$) at $u$ for all the queried polynomials.
 //!
-//! It also carries the running sums of the nested challenge binding: the
-//! `bind_challenges` circuits each endoscale two nested-curve generators by
-//! two challenges and check the sum so far against the partial this stage
-//! witnessed. The last circuit's sum is the nested challenge stage's
-//! commitment without its $\beta$ term, and goes to the unified instance
-//! rather than to this stage.
+//! It also carries the partial sum from the first group of nested challenge
+//! terms. Standard checks it in `compute_v`. Other profiles use a separate
+//! `bind_challenges` circuit. The final binder includes this partial in the
+//! nested challenge stage commitment without its $\beta$ term and pins the
+//! result to the unified instance.
 
 use alloc::vec::Vec;
 use core::marker::PhantomData;
@@ -49,7 +48,7 @@ use crate::{
     internal::{
         native::{
             RxComponent, RxIndex, RxValues,
-            circuits::bind_challenges::{CHALLENGES_PER_BINDER, NUM_BINDERS, NUM_BOUND},
+            circuits::bind_challenges::{NUM_BOUND, NUM_CHALLENGE_GROUPS, first_group_len},
             online,
         },
         nested,
@@ -60,13 +59,12 @@ use crate::{
     },
 };
 
-/// Length type for the binding partial sums: one per `bind_challenges`
-/// circuit but the last, whose sum the unified instance carries.
-pub type PartialsLen = ConstLen<{ NUM_BINDERS - 1 }>;
+/// Length type for the intermediate challenge binding commitments.
+pub type PartialsLen = ConstLen<{ NUM_CHALLENGE_GROUPS - 1 }>;
 
-/// The running sums of the nested challenge binding: partial $k$ is the sum
-/// of the first $4(k+1)$ terms of the nested challenge stage's commitment,
-/// $\sum_{i < 4(k+1)} \mathrm{lift}(\mathrm{ch}_i) \cdot G_{\mathrm{idx}(i)}$.
+/// The running sums of the nested challenge binding. The partial sums the
+/// first `first_group_len::<P>()` terms of the nested challenge stage's
+/// commitment.
 /// The binding is the sum of all challenge terms and the base-case sign's: the
 /// stage's commitment without its $\beta$ term, which the last binding
 /// circuit pins to the unified instance.
@@ -98,20 +96,20 @@ impl<P: udon::curve::EndomorphismAffine> BindingPartials<P> {
         let bases: Vec<P> = (0..scalars.len())
             .map(|i| generators.g()[generator_index::<C, R>(i)])
             .collect();
-        let projective = B::msm_batch(core::array::from_fn::<_, NUM_BINDERS, _>(|k| {
+        let projective = B::msm_batch(core::array::from_fn::<_, NUM_CHALLENGE_GROUPS, _>(|k| {
             // The last sum includes the sign term.
-            let n = if k + 1 == NUM_BINDERS {
+            let n = if k + 1 == NUM_CHALLENGE_GROUPS {
                 scalars.len()
             } else {
-                CHALLENGES_PER_BINDER * (k + 1)
+                first_group_len::<C::Profile>()
             };
             (scalars[..n].iter(), bases[..n].iter())
         }));
-        let mut sums = [P::identity(); NUM_BINDERS];
+        let mut sums = [P::identity(); NUM_CHALLENGE_GROUPS];
         P::batch_to_affine(&projective, &mut sums);
-        let (partials, binding) = sums.split_at(NUM_BINDERS - 1);
+        let (partials, binding) = sums.split_at(NUM_CHALLENGE_GROUPS - 1);
         Self {
-            partials: FixedVec::new(partials.to_vec()).expect("NUM_BINDERS - 1 partials"),
+            partials: FixedVec::new(partials.to_vec()).expect("NUM_CHALLENGE_GROUPS - 1 partials"),
             binding: binding[0],
         }
     }
@@ -414,7 +412,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> staging::Stage<C::Circ
         2 * (RxIndex::num::<C::Profile>() + 4)
             + 11
             + online::NUM_ONLINE_FP_QUERIES
-            + 2 * (NUM_BINDERS - 1)
+            + 2 * (NUM_CHALLENGE_GROUPS - 1)
             + Present::<C::Profile, Nested, 2>::len()
     }
 

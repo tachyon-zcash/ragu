@@ -313,6 +313,11 @@ pub trait Profile: Copy + Default + Eq + fmt::Debug + Send + Sync + 'static {
     /// Nested counterpart of [`Self::NATIVE_ONLINE_CONSUMERS`].
     const NESTED_ONLINE_CONSUMERS: &'static [u32] = &[];
 
+    /// Whether the native evaluation circuit also checks the first three
+    /// terms of the nested challenge commitment. The remaining five terms
+    /// are checked by a single standalone binder.
+    const BIND_FIRST_CHALLENGES_IN_COMPUTE_V: bool = false;
+
     /// The endoscalings a native endoscaling step performs: what fits a
     /// step beside the stages it reserves at the profile's rank. The walk
     /// over the nested batch takes a step per so many points, so more per
@@ -1691,6 +1696,7 @@ pub struct Standard;
 
 impl Profile for Standard {
     const NAME: &'static str = "standard";
+    const BIND_FIRST_CHALLENGES_IN_COMPUTE_V: bool = true;
     const BUILT_IN: Option<BuiltIn> = Some(BuiltIn(TypeId::of::<Self>));
     const NATIVE_EXTENSION: usize = 0;
     const NESTED_EXTENSION: usize = 0;
@@ -1873,20 +1879,21 @@ impl Shape {
     /// a constant layout, an invalid shape fails at compile time.
     pub const fn of<P: Profile>() -> Self {
         let mut shape = Self::solve_with_online(
-            P::NATIVE_EXTENSION
+            native::num_fixed_rx::<P>()
+                + P::NATIVE_EXTENSION
                 + if P::NATIVE_ONLINE.is_empty() {
                     0
                 } else {
                     online::stages::RXS
                 }
-                + paging::rxs(&P::PAGE_COUNTS, false),
+                + paging::rxs::<P>(&P::PAGE_COUNTS, false),
             P::NESTED_EXTENSION
                 + if P::NESTED_ONLINE.is_empty() {
                     0
                 } else {
                     online::stages::RXS
                 }
-                + paging::rxs(&P::PAGE_COUNTS, true),
+                + paging::rxs::<P>(&P::PAGE_COUNTS, true),
             P::NESTED_ONLINE.polynomials.len(),
             P::NATIVE_ONLINE.polynomials.len(),
             (
@@ -1905,7 +1912,8 @@ impl Shape {
 
     /// Solves the walk sizes for the given extensions and nested online
     /// polynomials at the given endoscalings per native and nested step,
-    /// iterating the native step count to its fixed point.
+    /// iterating the native step count to its fixed point. Uses the default
+    /// profile layout with two standalone challenge binders.
     ///
     /// # Panics
     ///
@@ -1919,7 +1927,7 @@ impl Shape {
         nested_endoscalings: usize,
     ) -> Self {
         Self::solve_with_online(
-            native_extension,
+            native::DEFAULT_FIXED_RX + native_extension,
             nested_extension,
             nested_online,
             0,
@@ -1928,12 +1936,13 @@ impl Shape {
         )
     }
 
-    /// As [`solve`](Self::solve), with the step's online Fp polynomials,
+    /// As [`solve`](Self::solve), taking the native fixed and extension rx
+    /// count together, with the step's online Fp polynomials,
     /// and each walk given as the endoscalings a step performs and the
     /// polynomials a step takes: one, or one more for each page a paged
     /// step adds and for its carry stage.
     const fn solve_with_online(
-        native_extension: usize,
+        native_fixed_rx: usize,
         nested_extension: usize,
         nested_online: usize,
         native_online: usize,
@@ -1945,7 +1954,7 @@ impl Shape {
         loop {
             let shape = Self::with_native_steps(
                 native_steps,
-                native_extension,
+                native_fixed_rx,
                 nested_extension,
                 nested_online,
                 native_online,
@@ -1965,16 +1974,14 @@ impl Shape {
     /// imply, whose `native_steps` is the count the resulting batch needs.
     const fn with_native_steps(
         native_steps: usize,
-        native_extension: usize,
+        native_fixed_rx: usize,
         nested_extension: usize,
         nested_online: usize,
         native_online: usize,
         (native_endoscalings, native_step_rxs): (usize, usize),
         (nested_endoscalings, nested_step_rxs): (usize, usize),
     ) -> Self {
-        let native_rx = native::NUM_FIXED_RX
-            + native::num_step_circuits(native_steps) * native_step_rxs
-            + native_extension;
+        let native_rx = native_fixed_rx + native::num_step_circuits(native_steps) * native_step_rxs;
         let nested_points = nested::num_endoscaling_points(native_rx) + native_online;
         let nested_steps = endoscalar::num_steps(nested_endoscalings, nested_points);
         let nested_rx = nested::NUM_FIXED_RX + nested_steps * nested_step_rxs + nested_extension;

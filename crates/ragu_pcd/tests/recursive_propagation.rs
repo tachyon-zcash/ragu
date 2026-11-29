@@ -1516,7 +1516,7 @@ mod commitments {
         use udon::curve::Projective;
 
         use crate::internal::native::{
-            circuits::bind_challenges::{CHALLENGES_PER_BINDER, NUM_BINDERS, NUM_BOUND},
+            circuits::bind_challenges::{NUM_BOUND, NUM_CHALLENGE_GROUPS, first_group_len},
             stages::eval::{BindingPartials, generator_index},
         };
 
@@ -1574,16 +1574,17 @@ mod commitments {
         //    the last binder's sum is the exported binding.
         let partials = BindingPartials::compute::<C, R, ReferenceBackend>(pasta, &challenges);
         let mut acc = ragu_core::pasta::Ep::identity();
-        for k in 0..NUM_BINDERS {
+        let split = first_group_len::<crate::profile::Standard>();
+        for (k, range) in [0..split, split..NUM_BOUND].into_iter().enumerate() {
             for (i, lift) in challenge_lifts
                 .iter()
                 .enumerate()
-                .take(CHALLENGES_PER_BINDER * (k + 1))
-                .skip(CHALLENGES_PER_BINDER * k)
+                .take(range.end)
+                .skip(range.start)
             {
                 acc += generators.g()[generator_index::<C, R>(i)] * *lift;
             }
-            if k + 1 == NUM_BINDERS {
+            if k + 1 == NUM_CHALLENGE_GROUPS {
                 acc += generators.g()
                     [generator_index::<C, R>(nested::stages::challenges::SIGN_INDEX)]
                     * sign;

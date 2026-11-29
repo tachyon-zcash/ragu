@@ -1352,7 +1352,7 @@ where
     let params = crate::pasta::baked_aggregator();
     let paged =
         cut::<Pasta, S, TestR, R, H>(params).expect("the circuit cuts into its pinned pages");
-    assert_eq!(paged.num_pages(), S::PAGES.num_pages());
+    assert_eq!(paged.num_pages(), S::pages::<H>().num_pages());
 
     let (stages, layout) = (paged.stages().clone(), paged.layout().clone());
     assert_eq!(stages.carry, S::PAGES.carry());
@@ -1480,14 +1480,21 @@ mod aggregator {
         P::check().unwrap();
     }
 
-    /// The pinned counts cover the allowed header widths. Every page loads
-    /// the full stage list, so all widths use the same declared count.
+    /// Narrow headers use the compact cuts with the same carry capacities.
     #[test]
-    fn uniform_stage_pins_cover_header_sizes() {
-        assert_eq!(Aggregator::<195>::NATIVE_PAGES, P::NATIVE_PAGES);
-        assert_eq!(Aggregator::<195>::NESTED_PAGES, P::NESTED_PAGES);
-        assert_eq!(Aggregator::<195>::NATIVE_EXTENSION, P::NATIVE_EXTENSION);
-        assert_eq!(Aggregator::<195>::NESTED_EXTENSION, P::NESTED_EXTENSION);
+    fn stage_pins_follow_the_header_size() {
+        type Narrow = Aggregator<19>;
+        type Wide = Aggregator<20>;
+        assert_eq!(Narrow::NATIVE_PAGES.num_pages(), 62);
+        assert_eq!(Narrow::NESTED_PAGES.num_pages(), 40);
+        assert_eq!(Wide::NATIVE_PAGES.num_pages(), 68);
+        assert_eq!(Wide::NESTED_PAGES.num_pages(), 42);
+        assert_eq!(Narrow::NATIVE_PAGES.carry(), Wide::NATIVE_PAGES.carry());
+        assert_eq!(Narrow::NESTED_PAGES.carry(), Wide::NESTED_PAGES.carry());
+        assert_eq!(Narrow::NATIVE_PAGES, P::NATIVE_PAGES);
+        assert_eq!(Narrow::NESTED_PAGES, P::NESTED_PAGES);
+        assert_eq!(Wide::NATIVE_PAGES, Aggregator::<195>::NATIVE_PAGES);
+        assert_eq!(Wide::NESTED_PAGES, Aggregator::<195>::NESTED_PAGES);
     }
 
     /// A rank other than the aggregator's.
@@ -1693,13 +1700,12 @@ mod aggregator {
         use crate::profile::paging::{added, rxs};
         assert_eq!(
             shape.native_rx,
-            standard.native_rx
+            native::num_fixed_rx::<P>()
                 + P::NATIVE_EXTENSION
                 + crate::profile::online::stages::RXS
-                + rxs(&P::PAGE_COUNTS, false)
+                + rxs::<P>(&P::PAGE_COUNTS, false)
                 + native::num_step_circuits(shape.native_steps)
                     * (1 + added(P::PAGE_COUNTS.endoscaling_step))
-                - native::num_step_circuits(standard.native_steps)
         );
         // The nested walk folds more points with the Standard profile's
         // step size, so it takes more steps.

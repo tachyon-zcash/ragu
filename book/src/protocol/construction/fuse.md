@@ -69,8 +69,8 @@ curves, see the [detailed Fuse PIOP](../iop.md).
 
 ### Round 3 {#fuse-round-3}
 
-13. Build the $46$ [native claims](claims.md#native-claims) at $(y, z)$ and the
-    $38$ [nested claims](claims.md#nested-claims) at $(y_q, z_q)$, and lay each
+13. Build the $44$ [native claims](claims.md#native-claims) at $(y, z)$ and the
+    $36$ [nested claims](claims.md#nested-claims) at $(y_q, z_q)$, and lay each
     list out over its [grid](claims.md#randomizer) with the randomizer claim
     and the half-claim.
 14. Compute the [first-layer quotients](claims.md#fold-layer-1)
@@ -124,8 +124,8 @@ curves, see the [detailed Fuse PIOP](../iop.md).
 
 ### Round 7 {#fuse-round-7}
 
-31. Compute $f$ over the $107$ [native openings](batch.md#native-openings) and
-    $f_q$ over the $91$ [nested openings](batch.md#nested-openings), with $[f]$
+31. Compute $f$ over the $104$ [native openings](batch.md#native-openings) and
+    $f_q$ over the $88$ [nested openings](batch.md#nested-openings), with $[f]$
     and $[f_q]$.
 32. Set $r[\texttt{PointsF}]$ to the stage of $[m_q(W, x_q, y_q)]$, $[f_q]$ and
     $[p_{q,\star}]$. Set $r_q[\texttt{BridgeF}]$ to the stage of $[f]$,
@@ -138,7 +138,7 @@ curves, see the [detailed Fuse PIOP](../iop.md).
     $\text{hdr}_L$ and $\text{hdr}_R$. Compute the partial sum and
     `nested_challenges_partial` of the
     [challenge stage commitment](stage_contents.md#challenge-stage).
-35. Evaluate the $73$ native batched polynomials at $u$ and the $63$ nested
+35. Evaluate the $71$ native batched polynomials at $u$ and the $61$ nested
     ones at $u_q$.
 36. Repeat until $\text{pre\_beta} < 2^{254}$: set $r[\texttt{Eval}]$ to the
     stage of the native evaluations and the partial sums; set
@@ -150,19 +150,18 @@ curves, see the [detailed Fuse PIOP](../iop.md).
 
 ### Final Message {#fuse-final}
 
-38. Compute $p$. Run the [nested walk](walks.md#nested-walk) over the $74$
+38. Compute $p$. Run the [nested walk](walks.md#nested-walk) over the $72$
     native commitments: set $r_q[\texttt{EndoscalarStage}]$ and
     $r_q[\texttt{PointsStage}]$ to their stages and
     $r_q[\texttt{EndoscalingStep}(s)]$ to the trace of each endoscaling step.
     Set $P$ to the last interstitial.
-39. Compute $p_q$. Run the [native walk](walks.md#native-walk) over the $64$
+39. Compute $p_q$. Run the [native walk](walks.md#native-walk) over the $62$
     nested commitments: set $r[\texttt{PointsWalk}]$ to its stage and
     $r[\texttt{EndoscalingStep}(s)]$ to the trace of each standalone step. Set $P_q$ to the last
     interstitial, which `bind_endoscalar` checks.
 40. Assemble the [native unified instance](proof.md#native-unified) with
     $c = \revdot{A}{B}$ and $v = p(u)$. Compute the traces of `hashes`,
-    `collapse`, `compute_v`, the two `bind_challenges`
-    and `bind_endoscalar`.
+    `collapse`, `compute_v`, `bind_challenges`, and `bind_endoscalar`.
 41. Assemble the [nested unified instance](proof.md#nested-unified) with
     $c_q = \revdot{A_q}{B_q}$ and $v_q = p_q(u_q)$. Compute the trace of `Collapse`.
 42. Compute every commitment not yet computed and output $\pi$. The proof keeps

@@ -29,6 +29,9 @@
 //! - Compute $v = f(u) + \text{effective\_beta} \cdot \text{eval}$
 //! - Set computed [$v$] in unified output, enforcing correctness
 //!
+//! The standard profile also checks the first three terms of the nested
+//! challenge commitment against the eval stage's partial.
+//!
 //! ## Staging
 //!
 //! This circuit uses [`eval`] as its final stage, which inherits in the
@@ -140,13 +143,17 @@ pub struct Output<'dr, D: Driver<'dr>, C: ProfiledCycle<CircuitField = D::F>> {
 ///
 /// [module-level documentation]: self
 /// [$v$]: unified::Output::v
-pub struct Circuit<C: Cycle, R, const HEADER_SIZE: usize> {
+pub struct Circuit<'params, C: Cycle, R, const HEADER_SIZE: usize> {
+    params: &'params C::Params,
     _marker: PhantomData<(C, R)>,
 }
 
-impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> Circuit<C, R, HEADER_SIZE> {
-    pub fn new() -> MultiStage<C::CircuitField, R, Self> {
+impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize>
+    Circuit<'params, C, R, HEADER_SIZE>
+{
+    pub fn new(params: &'params C::Params) -> MultiStage<C::CircuitField, R, Self> {
         MultiStage::new(Circuit {
+            params,
             _marker: PhantomData,
         })
     }
@@ -176,7 +183,7 @@ pub struct Witness<'a, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> {
 }
 
 impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> MultiStageCircuit<C::CircuitField, R>
-    for Circuit<C, R, HEADER_SIZE>
+    for Circuit<'_, C, R, HEADER_SIZE>
 {
     type Last = native_eval::Stage<C, R, HEADER_SIZE>;
 
@@ -245,9 +252,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> MultiStageCircuit<C::C
             2 | 3 => query.online_stage[i - 2].clone(),
             _ => eval.online_stage[i - 4].clone(),
         });
-        // Neither binding partials nor commitment coordinates enter v.
-        let eval = &eval.evaluations;
-
         let allocator = &mut Standard::new();
         let online_fold = FixedVec::try_from_fn(|i| {
             Element::alloc(dr, allocator, witness.as_ref().map(|w| w.online_fold[i]))
@@ -266,6 +270,17 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> MultiStageCircuit<C::C
         let w = unified_output.w.read(dr, allocator)?;
         let y = unified_output.y.read(dr, allocator)?;
         let z = unified_output.z.read(dr, allocator)?;
+        if C::Profile::BIND_FIRST_CHALLENGES_IN_COMPUTE_V {
+            let challenges = [&w, &y, &z];
+            super::bind_challenges::enforce_first_group::<C, R, _, _>(
+                dr,
+                allocator,
+                self.params,
+                &eval.partials[0],
+                |_, _, i| Ok(challenges[i].clone()),
+            )?;
+        }
+        let eval = &eval.evaluations;
         let x = unified_output.x.read(dr, allocator)?;
 
         // Compute t(xz), the vanishing polynomial evaluated at xz.

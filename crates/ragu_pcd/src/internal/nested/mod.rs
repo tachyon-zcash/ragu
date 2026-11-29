@@ -190,7 +190,7 @@ pub const FOLD_GROUP_SIZE: usize = 9;
 /// claim across both.
 pub fn num_claims<P: Profile>() -> usize {
     let extension = crate::profile::extension_lengths::<P>(true);
-    let circuits = 2 + NumSteps::<P>::len() + extension.circuits;
+    let circuits = NUM_INSTANCE_CIRCUITS + NumSteps::<P>::len() + extension.circuits;
     let masks = NUM_FIXED_MASKS + extension.masks;
     2 + 2 * circuits + masks
 }

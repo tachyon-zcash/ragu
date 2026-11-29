@@ -96,7 +96,7 @@ use crate::{
         nested::{self, EndoscalingStep, EndoscalingStepWitness, NumSteps, PointsStage},
         transcript::Transcript,
     },
-    profile::ProfiledCycle,
+    profile::{Profile, ProfiledCycle},
     proof::ProofBuilder,
     step::Step,
 };
@@ -937,8 +937,10 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             collapse_witness,
         )?;
 
-        // compute_v derives the expected evaluation v.
-        let compute_v = native::circuits::compute_v::Circuit::<C, R, HEADER_SIZE>::new();
+        type Eval<C, R, const HEADER_SIZE: usize> = native::stages::eval::Stage<C, R, HEADER_SIZE>;
+        // compute_v derives v and, when the profile combines them, checks
+        // the first group's partial in the eval stage.
+        let compute_v = native::circuits::compute_v::Circuit::<C, R, HEADER_SIZE>::new(self.params);
         let compute_v_witness = || {
             Ok(native::circuits::compute_v::Witness {
                 online_fold: native_online_fold.clone(),
@@ -949,12 +951,23 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 eval_witness: &eval_witness,
             })
         };
-        let compute_v_spec = CircuitSpec {
-            name: "compute_v".into(),
-            outputs: covered_outputs(&compute_v, compute_v_witness()?, coverage(&[]))?
+        let mut compute_v_outputs: Vec<_> =
+            covered_outputs(&compute_v, compute_v_witness()?, coverage(&[]))?
                 .into_iter()
                 .map(OutputRef::Instance)
-                .collect(),
+                .collect();
+        if C::Profile::BIND_FIRST_CHALLENGES_IN_COMPUTE_V {
+            compute_v_outputs.extend(
+                stage_wire_indices::<_, R, Eval<C, R, HEADER_SIZE>>(|stage| {
+                    wires_of(&stage.partials[0])
+                })?
+                .into_iter()
+                .map(OutputRef::Stage),
+            );
+        }
+        let compute_v_spec = CircuitSpec {
+            name: "compute_v".into(),
+            outputs: compute_v_outputs,
         };
         visitor.visit(
             &compute_v_spec,
@@ -963,12 +976,10 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             compute_v_witness,
         )?;
 
-        // The nested challenge binding circuits: circuit k endoscales four
-        // generators by four challenges and checks the running sum against
+        // A standalone binder checks the running sum against
         // the k-th partial the eval stage witnessed, which is its output; the
         // last one checks it against the instance's partial binding instead.
-        type Eval<C, R, const HEADER_SIZE: usize> = native::stages::eval::Stage<C, R, HEADER_SIZE>;
-        for k in 0..native::NUM_BINDERS {
+        for k in 0..native::num_binders::<C::Profile>() {
             let bind_witness = || {
                 Ok(native::circuits::bind_challenges::Witness {
                     unified: make_unified(&builder)?,
@@ -980,7 +991,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             // The partial the circuit checks, for all but the last: that one
             // covers the instance's partial binding, which its coverage
             // declares.
-            let partial: Vec<OutputRef> = if k + 1 == native::NUM_BINDERS {
+            let partial: Vec<OutputRef> = if k + 1 == native::num_binders::<C::Profile>() {
                 Vec::new()
             } else {
                 stage_wire_indices::<_, R, Eval<C, R, HEADER_SIZE>>(|stage| {

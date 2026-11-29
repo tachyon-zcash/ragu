@@ -11,11 +11,11 @@ as both children of every leaf.
 A fuse is a **base case** when the output headers of both children, as its
 `preamble` stage holds them, are `Dummy` headers, whose suffix is $2$. The
 native [predicate](internal_circuits.md) $\text{base}$ is read by `collapse` and
-`bind_challenges[1]`, and the nested predicate $\text{base}_q$ by `Collapse`.
+`bind_challenges[0]`, and the nested predicate $\text{base}_q$ by `Collapse`.
 
 The prover sets $\sigma = +1$ when both headers end in $2$ and $\sigma = -1$
 otherwise. No nested circuit constrains $\sigma$. The native
-`bind_challenges[1]` places $\pm \Gamma_8$, the generator of the sign's
+`bind_challenges[0]` places $\pm \Gamma_8$, the generator of the sign's
 position, in `nested_challenges_partial` according to $\text{base}$, and the
 [binding chain](stage_contents.md#challenge-stage) of the challenge stage
 carries that sign to the polynomial that the nested claims are about.

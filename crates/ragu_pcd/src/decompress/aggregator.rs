@@ -68,32 +68,11 @@ use crate::{
     },
 };
 
-// TODO(#1039): once Tachyon fixes its header width, use the census to pin
-// the decompression page counts and carry capacities for that width.
-/// What the aggregator profile pins for the decompression's native side:
-/// the pages its whole circuit is cut into, and the values its carry stage
-/// holds. They hold for every header size from 1 through 195: the circuit
-/// grows with the header, and where it cuts into fewer pages some hold no
-/// gates of its own. How many pages it takes and how many values they
-/// carry at each size is the census's to report (`decompression_census`).
-///
-/// Changing the carry capacity changes how many gates of its own each
-/// page can hold, so the census measures page count and capacity together
-/// at every supported header size. Every page loads the whole carry stage,
-/// so a value it has room for costs half a gate on each page, whether or
-/// not a page reads it: the stage is sized to what the pages carry, with
-/// a margin the census prints, and not above it.
-///
-/// The prover and verifier each build the side's pages from these pins.
-/// The census reports the minimum page counts with the current proof shape.
-pub(crate) const NATIVE_PAGES: PageCount = PageCount::new(68).carrying(608);
-
-/// What the profile pins for the decompression's nested side, likewise.
-///
-/// Removing one decompression page offsets the extra nested polynomial from
-/// paging the merged Fuse circuit, keeping
-/// the aggregator's native walk length fixed.
-pub(crate) const NESTED_PAGES: PageCount = PageCount::new(42).carrying(192);
+// TODO(#1039): retune the counts and carry capacities for Tachyon's
+// declared header width once it is fixed.
+const PACKED_HEADER_SIZE: usize = 19;
+const NATIVE_CARRY: usize = 608;
+const NESTED_CARRY: usize = 192;
 
 /// The aggregator profile: the fuse plus the circuits that verify a
 /// [`Standard`] compressed proof in circuit, for wallet proofs over
@@ -112,7 +91,8 @@ pub(crate) const NESTED_PAGES: PageCount = PageCount::new(42).carrying(192);
 /// refuse any other rank.
 ///
 /// Decompression takes header sizes from 1 through 195 field elements.
-/// The Fuse layout targets headers of up to 19 elements.
+/// At widths up to 19 fields, the decompression layout uses fewer pages
+/// and the smaller proof shortens both Fuse walks.
 /// Finalization checks the gate budget for the selected width, which
 /// must match on both sides of decompression.
 /// The profile declares its page counts at compile time, and a side's
@@ -186,14 +166,26 @@ pub struct Aggregator<const HEADER_SIZE: usize>;
 impl<const HEADER_SIZE: usize> Aggregator<HEADER_SIZE> {
     /// What the profile pins for the decompression's native side: the
     /// pages its whole circuit is cut into and the values its carry stage
-    /// holds, the same for every header size. Every page loads all of the
+    /// holds at this header size. Every page loads all of the
     /// circuit's stages. A census pass finds both numbers
     /// (`decompression_census`, with the crate's `test-utils` feature).
-    pub const NATIVE_PAGES: PageCount = NATIVE_PAGES;
+    pub const NATIVE_PAGES: PageCount =
+        PageCount::new(if Self::HEADER_SIZE <= PACKED_HEADER_SIZE {
+            62
+        } else {
+            68
+        })
+        .carrying(NATIVE_CARRY);
 
     /// What the profile pins for the decompression's nested side, as
     /// [`NATIVE_PAGES`](Self::NATIVE_PAGES) for the native side.
-    pub const NESTED_PAGES: PageCount = NESTED_PAGES;
+    pub const NESTED_PAGES: PageCount =
+        PageCount::new(if Self::HEADER_SIZE <= PACKED_HEADER_SIZE {
+            40
+        } else {
+            42
+        })
+        .carrying(NESTED_CARRY);
 
     /// The census pass over the decompression's two whole circuits, the
     /// native side's and then the nested side's, as
@@ -222,7 +214,7 @@ impl<const HEADER_SIZE: usize> Aggregator<HEADER_SIZE> {
         Ok(vec![
             crate::profile::paging::sized_extension(
                 "decompression.native",
-                NATIVE_PAGES,
+                Self::NATIVE_PAGES,
                 fewest,
                 native::Circuit::<Base, WalletRank, R, HEADER_SIZE>::new(
                     tables::<Base, Native, WalletRank, R, HEADER_SIZE>()?,
@@ -231,7 +223,7 @@ impl<const HEADER_SIZE: usize> Aggregator<HEADER_SIZE> {
             )?,
             crate::profile::paging::sized_extension(
                 "decompression.nested",
-                NESTED_PAGES,
+                Self::NESTED_PAGES,
                 fewest,
                 nested::Circuit::<Base, WalletRank, R, HEADER_SIZE>::new(
                     tables::<Base, Nested, WalletRank, R, HEADER_SIZE>()?,
@@ -287,12 +279,9 @@ impl<const HEADER_SIZE: usize> Profile for Aggregator<HEADER_SIZE> {
     // The pages, the statement circuit and the stages on the native side;
     // the pages and the stages on the nested side. A side's last page is
     // its binding circuit.
-    const NATIVE_EXTENSION: usize = {
-        let _ = Self::HEADER_SIZE;
-        NATIVE_PAGES.num_pages() + 1 + NATIVE_STAGES
-    };
+    const NATIVE_EXTENSION: usize = Self::NATIVE_PAGES.num_pages() + 1 + NATIVE_STAGES;
     const NESTED_EXTENSION: usize =
-        NESTED_PAGES.num_pages() + nested_stages(num_runs::<WalletRank>());
+        Self::NESTED_PAGES.num_pages() + nested_stages(num_runs::<WalletRank>());
 
     // The wallet registry's evaluations the two sides read, as openings of
     // its restrictions, which the meshes hold to the registry, and each
@@ -308,14 +297,15 @@ impl<const HEADER_SIZE: usize> Profile for Aggregator<HEADER_SIZE> {
     // Every circuit of either extension loads its field's online stages
     // first: the pages, which read them, and the statement circuit,
     // which shares the pages' stages after them.
-    const NATIVE_ONLINE_CONSUMERS: &'static [u32] = online::consumers(NATIVE_PAGES.num_pages() + 1);
-    const NESTED_ONLINE_CONSUMERS: &'static [u32] = online::consumers(NESTED_PAGES.num_pages());
+    const NATIVE_ONLINE_CONSUMERS: &'static [u32] =
+        online::consumers(Self::NATIVE_PAGES.num_pages() + 1);
+    const NESTED_ONLINE_CONSUMERS: &'static [u32] =
+        online::consumers(Self::NESTED_PAGES.num_pages());
 
     const NATIVE_ENDOSCALINGS_PER_STEP: usize = Self::ENDOSCALINGS_PER_STEP;
     const NESTED_ENDOSCALINGS_PER_STEP: usize = Self::ENDOSCALINGS_PER_STEP;
 
-    // Every circuit of the fuse fits a polynomial of the aggregator rank
-    // whole at the narrow header sizes checked by the Fuse census.
+    // The merged nested instance circuit needs two pages at the aggregator rank.
     const PAGE_COUNTS: PageCounts = PageCounts {
         nested_collapse: PageCount::new(2).carrying(64),
         ..PageCounts::WHOLE
@@ -470,11 +460,11 @@ impl<const HEADER_SIZE: usize> Profile for Aggregator<HEADER_SIZE> {
     }
 
     fn native_extension() -> Extension {
-        native_layout(NATIVE_PAGES.num_pages(), num_runs::<WalletRank>())
+        native_layout(Self::NATIVE_PAGES.num_pages(), num_runs::<WalletRank>())
     }
 
     fn nested_extension() -> Extension {
-        nested_layout(NESTED_PAGES.num_pages(), num_runs::<WalletRank>())
+        nested_layout(Self::NESTED_PAGES.num_pages(), num_runs::<WalletRank>())
     }
 
     /// The native side's whole circuit, cut into the pages pinned and held
@@ -856,7 +846,7 @@ where
     K: Rank,
     R: Rank,
 {
-    if circuit != NATIVE_PAGES.num_pages() {
+    if circuit != Aggregator::<HEADER_SIZE>::NATIVE_PAGES.num_pages() {
         return Err(Error::Initialization("no such circuit".into()));
     }
     slot.register_staged(common::StatementCircuit::<C, Native, K, R, HEADER_SIZE>::new())

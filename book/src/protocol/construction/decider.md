@@ -38,14 +38,14 @@ following hold.
    $(w_q, y_q, z_q, \mu_q, \mu'_q, x_q, \alpha_q, u_q)$, the sign $\sigma$
    and $\beta_q$. The sign is $+1$ when `circuit_id` is the index of
    `Bootstrap` and $-1$ otherwise.
-8. For the $30$ pairs $(\phi_i, \Phi_i)$ of a native polynomial and its stored
+8. For the $29$ pairs $(\phi_i, \Phi_i)$ of a native polynomial and its stored
    commitment,
 
-   $$\sum_{i=0}^{29} \tau_r^{29-i} \cdot \Phi_i = \Big[ \sum_{i=0}^{29} \tau_r^{29-i} \, \phi_i \Big].$$
+   $$\sum_{i=0}^{28} \tau_r^{28-i} \cdot \Phi_i = \Big[ \sum_{i=0}^{28} \tau_r^{28-i} \, \phi_i \Big].$$
 
-   The polynomials are the $24$ rx polynomials, $A$, $B$, $m(W, x, y)$, $p$,
+   The polynomials are the $23$ rx polynomials, $A$, $B$, $m(W, x, y)$, $p$,
    $o_0$ and $o_1$.
-9. The same holds with $\tau_{q,r}$ for the $27$ nested pairs: the $23$ rx
+9. The same holds with $\tau_{q,r}$ for the $26$ nested pairs: the $22$ rx
    polynomials, $A_q$, $B_q$, $m_q(W, x_q, y_q)$ and $p_q$.
 10. The values `a` and `b` read from $r[\texttt{PointsAb}]$ and `registry_xy`
     read from $r[\texttt{PointsF}]$ are the coordinates of $[A_q]$, $[B_q]$ and
@@ -80,7 +80,7 @@ that is bounded as follows.
   at most $27/|\F_q|$.[^rlc]
 
 [^rlc]: By the linearity of the commitment, check 8 says that
-    $\sum_i \tau_r^{29-i} \cdot (\Phi_i - [\phi_i])$ is the identity. The group
+    $\sum_i \tau_r^{28-i} \cdot (\Phi_i - [\phi_i])$ is the identity. The group
     has prime order, so this is a polynomial in $\tau_r$ of degree at most
     $30$, and it is nonzero when some $\Phi_i$ differs from $[\phi_i]$.
 
@@ -90,7 +90,7 @@ The single-proof lists are the [claim lists](claims.md) with one proof in place
 of two children. A sum on an $a$ side is unchanged, and a Horner list has one
 entry per named polynomial instead of two.
 
-The native list has $28$ claims, covering $13$ internal circuits and $15$ of the
+The native list has $27$ claims, covering $12$ internal circuits and $15$ of the
 $17$ masks. It has no claim for the step circuit and none for the two
 masks of the application stage. The proof's own fuse folded those
 three claims, and the proof does not hold their polynomials. The same is true
@@ -119,7 +119,7 @@ Check 2 keeps the index that the decider reads, here and in the
 [stage values](#stage-values), inside the domain in which the root's `hashes`
 placed its own copy.
 
-The nested list has $26$ claims, covering the raw claim, the $10$ endoscaling steps,
+The nested list has $25$ claims, covering the raw claim, the $9$ endoscaling steps,
 `Collapse` and the $14$ masks. The raw claim is included and
 holds by construction. The target of `Collapse` is
 $k_q(\tau_{q,y})$ over the proof's own

@@ -12,7 +12,6 @@ mod wire_validation_tests;
 use alloc::vec::Vec;
 
 use ragu_circuits::polynomials::Rank;
-use ragu_primitives::vec::ConstLen;
 
 use crate::{
     Proof,
@@ -87,7 +86,7 @@ codec! {
     native_hashes_rx => serialization::DefaultEncoding,
     native_collapse_rx => serialization::DefaultEncoding,
     native_compute_v_rx => serialization::DefaultEncoding,
-    native_bind_challenges_rxs => serialization::FixedSequence<serialization::DefaultEncoding, ConstLen<{ native::NUM_BINDERS }>>,
+    native_bind_challenges_rxs => serialization::FixedSequence<serialization::DefaultEncoding, native::NumBinders<C::Profile>>,
     // The native endoscaling walk over the nested batch's commitments: the
     // endoscalar binding circuit, the steps, the five points stages holding
     // the walk's inputs (see `native::stages::points`) and the walk stage
@@ -200,7 +199,7 @@ codec! {
     native_hashes_commitment => CachedPoint,
     native_collapse_commitment => CachedPoint,
     native_compute_v_commitment => CachedPoint,
-    native_bind_challenges_commitments => serialization::FixedSequence<CachedPoint, ConstLen<{ native::NUM_BINDERS }>>,
+    native_bind_challenges_commitments => serialization::FixedSequence<CachedPoint, native::NumBinders<C::Profile>>,
     native_bind_endoscalar_commitment => CachedPoint,
     native_endoscaling_step_commitments => serialization::FixedSequence<CachedPoint, native::NumStepCircuits<C::Profile>>,
     native_extension_circuit_commitments => serialization::FixedSequence<CachedPoint, native::NumExtensionCircuits<C::Profile>>,
