@@ -43,24 +43,24 @@ RAGU005|crates/ragu_pcd/src/decompress/gadgets.rs|820|The first square is the ba
 RAGU005|crates/ragu_pcd/src/decompress/gadgets.rs|848|The exponent is a constant of the rank; its set bits fix which squares multiply.
 RAGU005|crates/ragu_pcd/src/decompress/gadgets.rs|849|The exponent is a constant of the rank; its first set bit seeds the product.
 RAGU005|crates/ragu_pcd/src/decompress/gadgets.rs|867|The first two powers are one and the base; later ones multiply once each.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1086|Whether a chain reads a wire or a fixed point is a constant of the call site.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1253|Which challenges a side squeezes and which it takes from bits is fixed by the side: the circuit-field side squeezes them, the scalar-field side takes their bits.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1365|Which points of a Horner chain are present is fixed by the claims' structure, a pure function of the proof system's constants.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1368|A Horner chain starts from its last present point, which the claims' structure fixes.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1379|A Horner step with or without an addend is fixed by the claims' structure.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1298|Whether a term is scaled is fixed by the verifier's code at the call site.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1301|A challenge's endoscalar is read once per stretch of a sum; which terms share a challenge is a constant of the call site.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1338|Where a sum's stretches end is fixed by its terms' challenges and the stretch limits, constants of the call site.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1350|A sum's last stretch is added once; a sum has a term by the verifier's code.
-RAGU005|crates/ragu_pcd/src/decompress/native/circuit.rs|685|The first term seeds the running sum; later terms add once each, in the transcript's fixed order.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1408|A claim's group count is fixed by the claims' structure: a circuit claim has one group, a mask claim one per component.
-RAGU005|crates/ragu_pcd/src/decompress/nested/circuit.rs|453|The first digit's term seeds the sum; later digits add once each, over the fixed digit range.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1506|The first digit's generator seeds the scalar's part of the digits stage commitment; later digits add once each.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1511|Whether a scaling removes its offset after its last digit is a constant of the call site.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1672|Whether a side's instance stage carries a step binding is a constant of the side's layout: the circuit-field side's does, and holds the IPA opening and the staged digest under its flag.
-RAGU005|crates/ragu_pcd/src/decompress/native/circuit.rs|750|Whether a run of scalar-field values is pending at an absorption or a squeeze is fixed by the transcript's order as the verifier's code replays it.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1818|A claim's kind is fixed by the protocol's claim list, never by the witness.
-RAGU005|crates/ragu_pcd/src/decompress/common.rs|1844|Which of a wire binding's values the registry gives is fixed by the side's code; the instance supplies the others.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1094|Whether a chain reads a wire or a fixed point is a constant of the call site.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1261|Which challenges a side squeezes and which it takes from bits is fixed by the side: the circuit-field side squeezes them, the scalar-field side takes their bits.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1373|Which points of a Horner chain are present is fixed by the claims' structure, a pure function of the proof system's constants.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1376|A Horner chain starts from its last present point, which the claims' structure fixes.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1387|A Horner step with or without an addend is fixed by the claims' structure.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1306|Whether a term is scaled is fixed by the verifier's code at the call site.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1309|A challenge's endoscalar is read once per stretch of a sum; which terms share a challenge is a constant of the call site.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1346|Where a sum's stretches end is fixed by its terms' challenges and the stretch limits, constants of the call site.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1358|A sum's last stretch is added once; a sum has a term by the verifier's code.
+RAGU005|crates/ragu_pcd/src/decompress/native/circuit.rs|699|The first term seeds the running sum; later terms add once each, in the transcript's fixed order.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1416|A claim's group count is fixed by the claims' structure: a circuit claim has one group, a mask claim one per component.
+RAGU005|crates/ragu_pcd/src/decompress/nested/circuit.rs|455|The first digit's term seeds the sum; later digits add once each, over the fixed digit range.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1514|The first digit's generator seeds the scalar's part of the digits stage commitment; later digits add once each.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1519|Whether a scaling removes its offset after its last digit is a constant of the call site.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1680|Whether a side's instance stage carries a step binding is a constant of the side's layout: the circuit-field side's does, and holds the IPA opening and the staged digest under its flag.
+RAGU005|crates/ragu_pcd/src/decompress/native/circuit.rs|764|Whether a run of scalar-field values is pending at an absorption or a squeeze is fixed by the transcript's order as the verifier's code replays it.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1826|A claim's kind is fixed by the protocol's claim list, never by the witness.
+RAGU005|crates/ragu_pcd/src/decompress/common.rs|1852|Which of a wire binding's values the registry gives is fixed by the side's code; the instance supplies the others.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|403|The profile's extension is a constant of the profile: without a statement circuit nothing is computed and the value is absent, with one the same gates run for every proof.
 RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|266|Whether a profile's extension binds, and so has points, is a constant of the profile: without one nothing is computed and the value is absent, with one the same gates run for every proof.
 RAGU005|crates/ragu_pcd/src/step/oracles.rs|244|A second opening of the same slot is a structural API misuse by the step: which slots a step opens is fixed by its circuit, not by witness values.
@@ -70,24 +70,25 @@ RAGU005|crates/ragu_pcd/src/profile/online/circuit.rs|440|Wire counts are checke
 RAGU005|crates/ragu_pcd/src/profile/online/circuit.rs|452|The opening descriptor is fixed by the profile at setup; it selects a constant, challenge wire or staged point without inspecting witness values.
 RAGU005|crates/ragu_pcd/src/profile/online/circuit.rs|496|The exponent is a profile layout length fixed at setup; a zero exponent returns the value unchanged without inspecting witness values.
 RAGU005|crates/ragu_pcd/src/profile/online/circuit.rs|502|Square-and-multiply branches on the bits of the setup-fixed exponent, a profile layout length, never on witness values.
-RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|510|The profile fixes at setup whether either online batch exists; a profile with neither reuses the unified target without adding gates, and any other always synthesizes the same targets.
+RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|513|The profile fixes at setup whether either online batch exists; a profile with neither reuses the unified target without adding gates, and any other always synthesizes the same targets.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|372|The profile fixes at setup whether the nested online batch exists; a layout without one reuses its unified target, and any other always exports every declared point.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|298|The profile fixes whether any online batch export exists at setup; a profile without one reuses its unified target, and a profile with one always synthesizes the same compute-v target.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|334|The profile fixes whether the native private helper exists at setup; inactive profiles have no helper target, and active profiles always synthesize the same challenge, sum and commitment target.
-RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|530|The profile fixes whether the nested helper exists: native-only layouts still export stage points from compute-v and then omit only the absent helper target.
-RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|524|The nested mesh is fixed by the profile at setup; every active proof exports the same four inherited coordinate wires, without a witness-controlled activation flag.
+RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|533|The profile fixes whether the nested helper exists: native-only layouts still export stage points from compute-v and then omit only the absent helper target.
+RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|527|The nested mesh is fixed by the profile at setup; every active proof exports the same four inherited coordinate wires, without a witness-controlled activation flag.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|314|The native mesh is fixed by the profile at setup; its target always includes both inherited coordinate pairs from the common helper metadata.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|319|The nested mesh is fixed by the profile at setup; its carry target always includes both inherited walk commitments and cannot be disabled by a witness.
 RAGU005|crates/ragu_pcd/src/step/internal/decompress.rs|135|The profile fixes whether decompression opens the application output slots when the step circuit is registered.
 RAGU005|crates/ragu_circuits/src/horner.rs|50|An evaluated span seeds an empty Horner accumulator; otherwise it appends to the existing prefix. The call order fixes whether the prefix exists.
 RAGU005|crates/ragu_pcd/src/internal/native/circuits/bind_challenges.rs|155|The profile selects the scaling circuit when it is registered.
 RAGU005|crates/ragu_pcd/src/internal/native/circuits/bind_challenges.rs|161|Only the first term can seed an empty sum, which is fixed by the binder's group and whether it takes a previous partial.
-RAGU005|crates/ragu_pcd/src/internal/native/circuits/endoscaling_step.rs|165|The registered step index determines whether the walk starts at the initial input or a previous interstitial.
-RAGU005|crates/ragu_pcd/src/internal/native/circuits/endoscaling_step.rs|169|The profile determines whether the binder or the walk checks the initial point.
-RAGU005|crates/ragu_pcd/src/internal/native/circuits/endoscaling_step.rs|181|The profile determines whether the binder or the walk checks the input points.
-RAGU005|crates/ragu_pcd/src/internal/native/circuits/hashes.rs|308|The circuit layout and header width fix whether the hash constraints reuse header evaluations.
+RAGU005|crates/ragu_pcd/src/internal/native/circuits/endoscaling_step.rs|159|The registered step index determines whether the walk starts at the initial input or a previous interstitial.
+RAGU005|crates/ragu_pcd/src/internal/native/circuits/endoscaling_step.rs|163|The profile determines whether the binder or the walk checks the initial point.
+RAGU005|crates/ragu_pcd/src/internal/native/circuits/endoscaling_step.rs|175|The profile determines whether the binder or the walk checks the input points.
+RAGU005|crates/ragu_pcd/src/internal/native/circuits/hashes.rs|312|The circuit layout and header width fix whether the hash constraints reuse header evaluations.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|271|The caller's layout fixes whether the header is passed as an evaluated span.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|667|The exponent is the setup-fixed header width.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|693|The caller's layout fixes whether the child headers are passed as evaluated spans.
+RAGU005|crates/ragu_pcd/src/internal/native/digest.rs|78|The profile fixes at setup whether the transcript absorbs the digests of the step's own nested commitments.
 RAGU005|crates/ragu_pcd/src/internal/nested/circuits/compute_v.rs|184|The profile determines whether its nested online openings contribute to the fold.
 RAGU005|crates/ragu_pcd/src/internal/nested/circuits/compute_v.rs|209|The profile determines whether its nested online polynomials contribute to the fold.

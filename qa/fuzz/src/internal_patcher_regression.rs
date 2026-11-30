@@ -121,7 +121,7 @@ fn capture_check<'w, F: Field, Cir: Circuit<F>>(
     // bound slot. Negating y preserves curve membership, so this exercises
     // the commitment equalities independently of the curve checks.
     if matches!(name, "hashes" | "bind_endoscalar" | "nested_collapse") {
-        let point_wires: Vec<_> = spec
+        let mut point_wires: Vec<_> = spec
             .outputs
             .iter()
             .filter_map(|output| match (name, *output) {
@@ -131,10 +131,17 @@ fn capture_check<'w, F: Field, Cir: Circuit<F>>(
                 _ => None,
             })
             .collect();
+        // bind_endoscalar's instance outputs are the coordinates of the
+        // four points it pins, then the three digests of the step's own
+        // nested commitments, which are scalars.
+        if name == "bind_endoscalar" {
+            assert_eq!(point_wires.len(), 8 + 3);
+            point_wires.truncate(8);
+        }
         let expected = match name {
             "hashes" => 56,
             "bind_endoscalar" => 8,
-            "nested_collapse" => 32,
+            "nested_collapse" => 24,
             _ => unreachable!(),
         };
         assert_eq!(point_wires.len(), expected);
@@ -377,20 +384,25 @@ fn expected(name: &str, point: &str) -> Census {
         pinned,
         rejected,
     ) = match (name, point) {
-        ("hashes", "bootstrap") => (612, 14622, 45, 95, 0, 95, 78, 2, 76),
-        ("hashes", "leaves" | "nodes") => (612, 14622, 45, 87, 0, 87, 75, 0, 75),
-        ("compute_v", _) => (632, 11180, 40, 3, 0, 3, 1018, 0, 1018),
-        ("bind_challenges_0", "bootstrap") => (632, 13445, 40, 2, 0, 2, 1525, 3, 1522),
-        ("bind_challenges_0", "leaves" | "nodes") => (632, 13445, 40, 2, 0, 2, 1523, 1, 1522),
-        ("bind_endoscalar", "bootstrap") => (548, 9531, 40, 247, 0, 247, 273, 1, 272),
-        ("bind_endoscalar", "leaves") => (548, 9531, 40, 247, 0, 247, 279, 1, 278),
-        ("bind_endoscalar", "nodes") => (548, 9531, 40, 247, 0, 247, 287, 1, 286),
-        (step, _) if step.starts_with("native_endoscaling_step_") => {
-            (548, 22245, 1, 2, 0, 2, 0, 0, 0)
+        ("hashes", "bootstrap") => (688, 14732, 48, 95, 0, 95, 80, 3, 77),
+        ("hashes", "leaves" | "nodes") => (688, 14732, 48, 87, 0, 87, 77, 1, 76),
+        ("compute_v", _) => (668, 10967, 43, 3, 0, 3, 1020, 1, 1019),
+        ("bind_challenges_0", "bootstrap") => (668, 13486, 43, 2, 0, 2, 1526, 2, 1524),
+        ("bind_challenges_0", "leaves" | "nodes") => (668, 13486, 43, 2, 0, 2, 1524, 0, 1524),
+        ("bind_endoscalar", "bootstrap") => (528, 12810, 43, 248, 0, 248, 270, 1, 269),
+        ("bind_endoscalar", "leaves") => (528, 12810, 43, 248, 0, 248, 281, 1, 280),
+        ("bind_endoscalar", "nodes") => (528, 12810, 43, 248, 0, 248, 280, 1, 279),
+        // The last native step walks the batch's remaining eight points.
+        ("native_endoscaling_step_5", _) => (528, 19820, 1, 2, 0, 2, 2, 0, 2),
+        ("native_endoscaling_step_0" | "native_endoscaling_step_4", _) => {
+            (528, 22225, 1, 2, 0, 2, 2, 0, 2)
         }
-        ("nested_collapse", "bootstrap") => (1476, 16698, 37, 50, 0, 50, 13, 1, 12),
-        ("nested_collapse", "leaves" | "nodes") => (1476, 16698, 37, 51, 0, 51, 11, 0, 11),
-        (step, _) if step.starts_with("endoscaling_step_") => (596, 22292, 0, 2, 0, 2, 0, 0, 0),
+        (step, _) if step.starts_with("native_endoscaling_step_") => {
+            (528, 22225, 1, 2, 0, 2, 0, 0, 0)
+        }
+        ("nested_collapse", "bootstrap") => (1372, 18682, 29, 42, 0, 42, 13, 1, 12),
+        ("nested_collapse", "leaves" | "nodes") => (1372, 18682, 29, 43, 0, 43, 11, 0, 11),
+        (step, _) if step.starts_with("endoscaling_step_") => (560, 22256, 0, 2, 0, 2, 0, 0, 0),
         other => panic!("no census pinned for {other:?}"),
     };
     Census {
