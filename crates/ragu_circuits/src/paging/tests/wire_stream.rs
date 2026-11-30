@@ -374,9 +374,9 @@ impl<'dr> Driver<'dr> for ArityRecorder {
     type Wire = ();
     const ONE: () = ();
 
-    fn add(&mut self, _: impl Fn(()) -> ()) {}
+    fn add(&mut self, _: impl Fn(())) {}
 
-    fn enforce_zero(&mut self, _: impl Fn(()) -> ()) -> Result<()> {
+    fn enforce_zero(&mut self, _: impl Fn(())) -> Result<()> {
         Ok(())
     }
 
