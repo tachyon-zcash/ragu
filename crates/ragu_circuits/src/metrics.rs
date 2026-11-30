@@ -89,7 +89,7 @@ pub enum RoutineIdentity {
 /// The 64-bit `eval` truncation gives ~2^{-64} collision probability per pair,
 /// which is adequate for floor-planner and intra-circuit memoization
 /// equivalence classes.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BaseFingerprint {
     num_gates: usize,
     num_constraints: usize,
@@ -580,6 +580,25 @@ impl<'dr, F: Field> Driver<'dr> for Counter<F> {
 
         Ok(parent_output)
     }
+}
+
+/// Base fingerprints in call-entry order for the circuit body the pager records.
+/// Public-output writing and its constraints happen after this body.
+pub(crate) fn base_fingerprints<F: Field, C: Circuit<F>>(
+    circuit: &C,
+) -> Result<Vec<BaseFingerprint>> {
+    let mut counter = Counter::<F>::new();
+    let (_, _, _, extra) = counter.gate(|| Ok((Coeff::Zero, Coeff::Zero, Coeff::Zero)))?;
+    counter.assign_extra(extra, || Ok(Coeff::Zero))?;
+    circuit.witness(&mut counter, Empty)?;
+    Ok(counter
+        .segments
+        .into_iter()
+        .filter_map(|segment| match segment.identity {
+            RoutineIdentity::Routine(fingerprint) => Some(*fingerprint.base()),
+            RoutineIdentity::Root => None,
+        })
+        .collect())
 }
 
 /// Evaluates the constraint topology of a circuit.

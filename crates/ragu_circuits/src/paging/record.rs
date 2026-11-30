@@ -7,9 +7,8 @@
 //! constraint this driver did not keep is one the check does not hold the
 //! pages to, and it holds the pages to the routines this driver noted
 //! ([`Recording::split_routine`]). The pager reads the same recording to
-//! choose its cuts, and takes nothing else of the circuit: the routines the
-//! circuit calls, each with what it emits ([`Invocation`]), are for the
-//! pager to compile what a page runs.
+//! choose its cuts and compile what a page runs. The metrics driver supplies
+//! a base fingerprint for each recorded call ([`Invocation`]).
 
 use alloc::{collections::BTreeMap, vec, vec::Vec};
 use core::ops::Range;
@@ -80,14 +79,8 @@ impl<F: Field> LinearExpression<u32, F> for Terms<F> {
 /// walk makes them: the invocation's inputs, then its internal ones, then
 /// its outputs.
 ///
-/// TODO: Support replaying a local segment shared by routines with the
-/// same [`BaseFingerprint`](crate::metrics::BaseFingerprint). The recorder
-/// keeps the entire invocation subtree and replay follows its recorded
-/// child calls. The paging check compares each invocation's
-/// [`DeepFingerprint`](crate::metrics::DeepFingerprint). Reusing the
-/// base segment across different subtrees would require the recorder
-/// to track more routine-local context so the segment's wire bindings
-/// can be reconstructed with the surrounding invocation's child calls.
+/// The pager takes the base segment from [the spans between child calls](Self::local_spans).
+/// Each invocation keeps its own local sums, child calls and output wires.
 #[derive(Clone, Debug)]
 pub(super) struct Invocation {
     /// The gates the invocation allocates, those of the invocations

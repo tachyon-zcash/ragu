@@ -32,6 +32,15 @@ use super::{ONE, VIRTUAL, diverged, wire_stream::WireStream};
 /// The wires a step names, each with its coefficient.
 pub(super) type Terms<F> = Vec<(u32, Coeff<F>)>;
 
+/// Where the terms of an `enforce_zero` step are stored.
+#[derive(Clone, Debug)]
+pub(super) enum Constraint<F: Field> {
+    /// Terms carried by this step. In a routine, virtual names use its bindings.
+    Inline(Terms<F>),
+    /// Index into the routine's shared base constraints.
+    Base(usize),
+}
+
 /// One thing a page does, or a routine it calls: one call to the
 /// [`Driver`] method its variant is named after ([`Gates`](Self::Gates)
 /// is so many calls to `Driver::gate`).
@@ -57,7 +66,7 @@ pub(super) enum Step<F: Field> {
     /// page's own gates' among them, or a wire a routine takes.
     Add(Terms<F>),
     /// Enforces that the terms sum to zero.
-    EnforceZero(Terms<F>),
+    EnforceZero(Constraint<F>),
     /// Calls a routine on the wires named, as a routine of the driver's,
     /// and makes a virtual wire of each wire of its output.
     Routine(Arc<Body<F>>, Vec<u32>),
@@ -73,10 +82,14 @@ pub(super) enum Step<F: Field> {
 /// inputs.
 #[derive(Clone, Debug)]
 pub(super) struct Body<F: Field> {
+    /// The compact constraints stored for this base fingerprint.
+    pub(super) base: Arc<[Terms<F>]>,
+    /// The invocation's own virtual wire for each slot used by a base constraint.
+    bindings: Vec<u32>,
     /// The wires of its input.
     inputs: usize,
     /// What it does, in order.
-    steps: Vec<Step<F>>,
+    pub(super) steps: Vec<Step<F>>,
     /// The wires of its output, each named as a step names a wire.
     outputs: Vec<u32>,
     /// The gates it allocates, those of the routines it calls included.
@@ -88,9 +101,17 @@ pub(super) struct Body<F: Field> {
 impl<F: Field> Body<F> {
     /// A routine that takes `inputs` wires, runs `steps` and gives
     /// `outputs`.
-    pub(super) fn new(inputs: usize, steps: Vec<Step<F>>, outputs: Vec<u32>) -> Self {
+    pub(super) fn new(
+        inputs: usize,
+        steps: Vec<Step<F>>,
+        outputs: Vec<u32>,
+        base: Arc<[Terms<F>]>,
+        bindings: Vec<u32>,
+    ) -> Self {
         let (gates, constraints) = counts(&steps);
         Body {
+            base,
+            bindings,
             inputs,
             steps,
             outputs,
@@ -107,7 +128,13 @@ impl<F: Field> Body<F> {
     pub(super) fn changed(&self, change: impl FnOnce(&mut Vec<Step<F>>)) -> Self {
         let mut steps = self.steps.clone();
         change(&mut steps);
-        Body::new(self.inputs, steps, self.outputs.clone())
+        Body::new(
+            self.inputs,
+            steps,
+            self.outputs.clone(),
+            self.base.clone(),
+            self.bindings.clone(),
+        )
     }
 }
 
@@ -160,7 +187,8 @@ impl<F: Field> Program<F> {
 
     /// Enforces that `terms` sum to zero.
     pub(super) fn enforce_zero(&mut self, terms: Terms<F>) {
-        self.steps.push(Step::EnforceZero(terms));
+        self.steps
+            .push(Step::EnforceZero(Constraint::Inline(terms)));
     }
 
     /// Calls a routine on the wires `inputs` name, and gives the wire that
@@ -206,7 +234,7 @@ impl<F: Field> Program<F> {
     pub(super) fn constraint(&mut self, index: usize) -> &mut Terms<F> {
         let step = self.enforced()[index];
         match &mut self.steps[step] {
-            Step::EnforceZero(terms) => terms,
+            Step::EnforceZero(Constraint::Inline(terms)) => terms,
             _ => unreachable!("a constraint"),
         }
     }
@@ -215,7 +243,7 @@ impl<F: Field> Program<F> {
     pub(super) fn drop_constraint(&mut self, index: usize) -> Terms<F> {
         let step = self.enforced()[index];
         match self.steps.remove(step) {
-            Step::EnforceZero(terms) => terms,
+            Step::EnforceZero(Constraint::Inline(terms)) => terms,
             _ => unreachable!("a constraint"),
         }
     }
@@ -265,23 +293,29 @@ impl<W: Clone> Scope<'_, W> {
         }
     }
 
-    /// Refuses terms that name a wire the page does not hold by now. A
-    /// program that names one is not one a plan of a circuit over stages
-    /// compiles, and nothing of the plan is trusted.
-    fn holds<F: Field>(&self, terms: &[(u32, Coeff<F>)]) -> Result<()> {
-        if terms.iter().all(|&(name, _)| self.wire(name).is_some()) {
-            Ok(())
-        } else {
-            Err(diverged("a page names a wire it does not hold"))
+    /// Resolves every term before calling the driver, including on drivers
+    /// that never evaluate the linear-expression closure.
+    fn expression<'a, F: Field, L: LinearExpression<W, F>>(
+        &'a self,
+        terms: &'a [(u32, Coeff<F>)],
+        bindings: Option<&'a [u32]>,
+    ) -> Result<impl Fn(L) -> L + 'a> {
+        let wire = move |name: u32| {
+            if let Some(bindings) = bindings
+                && name & VIRTUAL != 0
+            {
+                self.wire(*bindings.get((name ^ VIRTUAL) as usize)?)
+            } else {
+                self.wire(name)
+            }
+        };
+        if terms.iter().any(|&(name, _)| wire(name).is_none()) {
+            return Err(diverged("a page names a wire it does not hold"));
         }
-    }
-
-    /// The linear combination of `terms`, which the page [holds].
-    ///
-    /// [holds]: Self::holds
-    fn combine<F: Field, L: LinearExpression<W, F>>(&self, lc: L, terms: &[(u32, Coeff<F>)]) -> L {
-        terms.iter().fold(lc, |lc, &(name, coeff)| {
-            lc.add_term(self.wire(name).expect("the page holds the wire"), coeff)
+        Ok(move |lc: L| {
+            terms.iter().fold(lc, |lc, &(name, coeff)| {
+                lc.add_term(wire(name).expect("the page holds the wire"), coeff)
+            })
         })
     }
 }
@@ -329,7 +363,7 @@ impl<F: Field> Routine<F> for Replayed<F> {
             virtuals: input.wires.into_iter().collect(),
         };
         let values = aux.as_ref().map(|values| &values[..]);
-        run(&body.steps, dr, &mut scope, &values, &mut 0)?;
+        run(&body.steps, Some(body), dr, &mut scope, &values, &mut 0)?;
         body.outputs
             .iter()
             .map(|&name| {
@@ -356,6 +390,7 @@ impl<F: Field> Routine<F> for Replayed<F> {
 /// first that the steps have yet to allocate.
 fn run<'dr, D: Driver<'dr>>(
     steps: &[Step<D::F>],
+    body: Option<&Body<D::F>>,
     dr: &mut D,
     scope: &mut Scope<'_, D::Wire>,
     values: &DriverValue<D, &[[D::F; 4]]>,
@@ -382,13 +417,22 @@ fn run<'dr, D: Driver<'dr>>(
                 }
             }
             Step::Add(terms) => {
-                scope.holds(terms)?;
-                let wire = dr.add(|lc| scope.combine(lc, terms));
+                let wire = dr.add(scope.expression(terms, None)?);
                 scope.virtuals.push(wire);
             }
-            Step::EnforceZero(terms) => {
-                scope.holds(terms)?;
-                dr.enforce_zero(|lc| scope.combine(lc, terms))?;
+            Step::EnforceZero(constraint) => {
+                let terms = match constraint {
+                    Constraint::Inline(terms) => terms,
+                    Constraint::Base(index) => {
+                        let body = body
+                            .ok_or_else(|| diverged("a page names a routine's base constraint"))?;
+                        body.base
+                            .get(*index)
+                            .ok_or_else(|| diverged("a routine names a missing base constraint"))?
+                    }
+                };
+                let bindings = body.map(|body| body.bindings.as_slice());
+                dr.enforce_zero(scope.expression(terms, bindings)?)?;
             }
             Step::Routine(body, inputs) => {
                 let wires = inputs
@@ -433,13 +477,10 @@ impl<F: Field> Program<F> {
             gates: Vec::new(),
             virtuals: Vec::with_capacity(self.virtuals as usize),
         };
-        run(&self.steps, dr, &mut scope, values, &mut 0)?;
+        run(&self.steps, None, dr, &mut scope, values, &mut 0)?;
         self.outputs
             .iter()
-            .map(|terms| {
-                scope.holds(terms)?;
-                Ok(dr.add(|lc| scope.combine(lc, terms)))
-            })
+            .map(|terms| Ok(dr.add(scope.expression(terms, None)?)))
             .collect()
     }
 }

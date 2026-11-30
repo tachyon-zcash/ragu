@@ -12,8 +12,12 @@ enum Shape {
     Duplicate,
     Constant,
     ConstraintOnly,
+    ConstraintOnlyInline,
     GateOnly,
     Square,
+    /// Offset the first argument before the child call and express its
+    /// first output through a different chain of adds before squaring.
+    SquareViaSum,
 }
 
 type Pair = [PhantomData<Kind![Fp; Element<'_, _>]>; 2];
@@ -35,6 +39,12 @@ impl Routine<Fp> for Call {
         input: Bound<'dr, D, Pair>,
         _: DriverValue<D, ()>,
     ) -> Result<Bound<'dr, D, Pair>> {
+        let input = if matches!(self.shape, Shape::SquareViaSum) {
+            let [a, b] = input;
+            [a.add(dr, &b), b]
+        } else {
+            input
+        };
         let [a, b] = if let Some(shape) = self.children[0] {
             dr.routine(
                 Call {
@@ -50,10 +60,14 @@ impl Routine<Fp> for Call {
             Shape::PassThrough => [a, b],
             Shape::Duplicate => [a.clone(), a],
             Shape::Constant => [Element::one(), Element::zero(dr)],
-            Shape::ConstraintOnly => {
+            Shape::ConstraintOnly | Shape::ConstraintOnlyInline => {
                 let sum = a.add(dr, &b);
                 let reversed = b.add(dr, &a);
-                sum.sub(dr, &reversed).enforce_zero(dr)?;
+                if matches!(self.shape, Shape::ConstraintOnlyInline) {
+                    dr.enforce_equal(sum.wire(), reversed.wire())?;
+                } else {
+                    sum.sub(dr, &reversed).enforce_zero(dr)?;
+                }
                 [sum, a]
             }
             Shape::GateOnly => {
@@ -61,6 +75,7 @@ impl Routine<Fp> for Call {
                 [Element::promote(product, D::just(|| Fp::ONE)), b]
             }
             Shape::Square => [a.square(dr)?, b],
+            Shape::SquareViaSum => [a.add(dr, &b).sub(dr, &b).square(dr)?, b],
         })
     }
 
@@ -119,8 +134,10 @@ fn shape() -> impl Strategy<Value = Shape> {
         Just(Shape::Duplicate),
         Just(Shape::Constant),
         Just(Shape::ConstraintOnly),
+        Just(Shape::ConstraintOnlyInline),
         Just(Shape::GateOnly),
         Just(Shape::Square),
+        Just(Shape::SquareViaSum),
     ]
 }
 
@@ -157,6 +174,93 @@ fn check_claims<const CARRY: usize>(
 
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(64))]
+
+    /// Equal bases across child schedules share compact constraints. When two
+    /// spellings enforce different numbers of terms, the unmatched one stays inline.
+    #[test]
+    fn proptest_equivalent_bases_share_compact_constraints_across_pages(
+        different_spelling in any::<bool>(),
+        first_child in prop_oneof![Just(Shape::Square), Just(Shape::GateOnly)],
+        child in shape(),
+        grandchild in shape(),
+        inputs in proptest::array::uniform2(0u8..4),
+        witness in any::<u64>(),
+    ) {
+        let (first_shape, second_shape) = if different_spelling {
+            (Shape::ConstraintOnly, Shape::ConstraintOnlyInline)
+        } else {
+            (Shape::Square, Shape::SquareViaSum)
+        };
+        let circuit = CircuitOfCalls(vec![
+            (Call { shape: first_shape, children: [Some(first_child), None] }, inputs[0]),
+            (Call { shape: second_shape, children: [Some(child), Some(grandchild)] }, inputs[1]),
+        ]);
+        let pages = fitted(flat(circuit), 3)?;
+        let segments = routine_segments(&*pages.circuit)?;
+        let [(_, _, first), _, (_, _, second), _, _] = &segments[..] else {
+            panic!("two parents, with one and two descendants")
+        };
+        prop_assert_eq!(first.base(), second.base());
+        prop_assert_ne!(first, second);
+        let parents: Vec<_> = pages.plan.programs.iter().enumerate()
+            .flat_map(|(page, program)| program.steps.iter().filter_map(move |step| match step {
+                Step::Routine(body, _) => Some((page, body)),
+                _ => None,
+            }))
+            .collect();
+        let [(first_page, first_body), (second_page, second_body)] = &parents[..] else {
+            panic!("two parent calls")
+        };
+        prop_assert!(Arc::ptr_eq(&first_body.base, &second_body.base));
+        let enforced = |body: &Body<Fp>| body.steps.iter().filter_map(|step| match step {
+            Step::EnforceZero(Constraint::Base(i)) => Some((true, body.base[*i].len())),
+            Step::EnforceZero(Constraint::Inline(terms)) => Some((false, terms.len())),
+            _ => None,
+        }).collect::<Vec<_>>();
+        let (first, second) = (enforced(first_body), enforced(second_body));
+        if different_spelling {
+            prop_assert_eq!((first.len(), second.len()), (1, 1));
+            prop_assert_ne!(first[0].0, second[0].0);
+            prop_assert_eq!((first[0].1, second[0].1), (1, 2));
+        } else {
+            prop_assert_ne!(first_page, second_page);
+            prop_assert_eq!(&first[..], &[(true, 2); 2]);
+            prop_assert_eq!(first, second);
+        }
+        check_claims(&pages, Fp::from(witness))?;
+    }
+
+    #[test]
+    fn proptest_unbound_base_constraints_and_slots_are_refused(
+        child in shape(),
+        input in 0u8..4,
+        constraint in any::<proptest::sample::Index>(),
+        excess in prop_oneof![Just(0u32), 1..=VIRTUAL_LIMIT - 1],
+    ) {
+        let parent = Call { shape: Shape::Square, children: [Some(child), None] };
+        let pages = fitted(flat(CircuitOfCalls(vec![(parent, input)])), 9)?;
+        let wrong = compiled(&pages, |plan| {
+            let call = first_routine(plan);
+            let index = constraint.index(call.base.len());
+            let missing = call.base.len() + excess as usize;
+            *call = Arc::new(call.changed(|steps| {
+                let step = steps.iter_mut()
+                    .find(|s| matches!(s, Step::EnforceZero(Constraint::Base(i)) if *i == index))
+                    .expect("the parent enforces each base constraint");
+                *step = Step::EnforceZero(Constraint::Base(missing));
+            }));
+        });
+        prop_assert!(refused(&wrong, "missing base constraint"));
+
+        let wrong = compiled(&pages, |plan| {
+            let body = Arc::make_mut(first_routine(plan));
+            let base = Arc::make_mut(&mut body.base);
+            // Both square constraints read the same virtual wire in slot zero.
+            let index = constraint.index(base.len());
+            base[index].push((VIRTUAL | (1 + excess), Coeff::One));
+        });
+        prop_assert!(refused(&wrong, "a page names a wire it does not hold"));
+    }
 
     #[test]
     fn proptest_nested_routine_shapes_hold_after_paging(circuit in calls(), witness in any::<u64>()) {

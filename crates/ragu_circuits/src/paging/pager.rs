@@ -23,9 +23,9 @@ use super::{
     Layout, ONE, PageReport, Pageable, Pages, PagingReport, Plan, Stages, VIRTUAL,
     record::{Invocation, Recording, Root, VIRTUAL_LIMIT},
     refuse,
-    replay::{Body, Program, Step, Terms},
+    replay::{Body, Constraint, Program, Step, Terms},
 };
-use crate::{Circuit, polynomials::Rank, staging::MultiStage};
+use crate::{BaseFingerprint, Circuit, metrics, polynomials::Rank, staging::MultiStage};
 
 /// The target number of stretches to search for cuts. Each contributes
 /// at most one candidate, alongside the beginning and end of the circuit.
@@ -391,16 +391,25 @@ impl<F: Field> Draft<F> {
     /// invocation of each routine it holds, in the order the circuit emits
     /// them. The layout is final by then.
     ///
-    /// The circuit's virtual wires stay virtual wires: a page makes
-    /// what each one it needs has of its wires, over what the ones before
-    /// have, so it enforces no more terms than the circuit does.
-    pub(super) fn compile(&mut self, recording: &Recording<F>) {
+    /// Outside routines, each virtual wire is compiled in terms of the
+    /// earlier wires it reads on that page.
+    pub(super) fn compile<C: Circuit<F>>(
+        &mut self,
+        recording: &Recording<F>,
+        circuit: &C,
+    ) -> Result<()> {
+        let fingerprints = if recording.invocations.is_empty() {
+            Vec::new()
+        } else {
+            metrics::base_fingerprints(circuit)?
+        };
+        let mut fingerprints = fingerprints.into_iter();
         let mut compiler = Compiler::new(self, recording);
         for step in recording.root() {
             let index = match step {
                 Root::Constraint(index) => index,
                 Root::Invocation(index, invocation) => {
-                    compiler.invoke(index, invocation);
+                    compiler.invoke(index, invocation, &mut fingerprints)?;
                     continue;
                 }
             };
@@ -423,8 +432,12 @@ impl<F: Field> Draft<F> {
             compiler.programs[last].outputs.push(coeffs(named));
             compiler.define(&terms, links);
         }
+        if fingerprints.next().is_some() {
+            return refuse("metrics saw more routine calls than the pager recorded".into());
+        }
         self.programs = compiler.programs;
         self.adds = recording.adds;
+        Ok(())
     }
 }
 
@@ -465,6 +478,7 @@ struct OutputWire<F> {
 
 /// Compiles a draft's pages ([`Draft::compile`]).
 struct Compiler<'a, F: Field> {
+    bases: Bases<F>,
     draft: &'a Draft<F>,
     recording: &'a Recording<F>,
     programs: Vec<Program<F>>,
@@ -506,6 +520,7 @@ impl<'a, F: Field> Compiler<'a, F> {
             }
         }
         Compiler {
+            bases: BTreeMap::new(),
             draft,
             recording,
             programs: (0..draft.pages())
@@ -667,7 +682,12 @@ impl<'a, F: Field> Compiler<'a, F> {
     /// Calls a routine on the page that holds it: the page makes each wire
     /// of the routine's input in full, and the routine's body is the
     /// recording's.
-    fn invoke(&mut self, which: usize, invocation: &Invocation) {
+    fn invoke(
+        &mut self,
+        which: usize,
+        invocation: &Invocation,
+        fingerprints: &mut impl Iterator<Item = BaseFingerprint>,
+    ) -> Result<()> {
         let draft = self.draft;
         let (page, links) = &draft.invocations[which];
         let page = *page as usize;
@@ -681,9 +701,15 @@ impl<'a, F: Field> Compiler<'a, F> {
             });
             self.define(&terms, links);
         }
-        let body = Arc::new(body(self.recording, invocation));
+        let body = Arc::new(body(
+            self.recording,
+            invocation,
+            fingerprints,
+            &mut self.bases,
+        )?);
         let first = self.programs[page].routine(body, inputs.clone());
         self.invoked[which] = Some((inputs, first));
+        Ok(())
     }
 }
 
@@ -696,11 +722,70 @@ fn inner<F>(terms: &[(u32, F)]) -> Vec<u32> {
         .collect()
 }
 
+/// The first compact spelling seen for each base fingerprint in this compilation.
+type Bases<F> = BTreeMap<BaseFingerprint, Arc<[Terms<F>]>>;
+
+/// Give virtual wires in the base constraints slots in first-use order.
+/// A slot may stand for a local sum, so enforcing a shared constraint can
+/// use the wire the invocation already made for that sum.
+fn share_constraints<F: Field>(
+    bases: &mut Bases<F>,
+    fingerprint: BaseFingerprint,
+    steps: &mut [Step<F>],
+) -> (Arc<[Terms<F>]>, Vec<u32>) {
+    let entry = bases.entry(fingerprint);
+    let mut first = Vec::new();
+    let mut bindings = Vec::new();
+    let mut slots = BTreeMap::new();
+    let constraints = steps.iter_mut().filter_map(|step| match step {
+        Step::EnforceZero(constraint) => Some(constraint),
+        _ => None,
+    });
+    for (index, constraint) in constraints.enumerate() {
+        let Constraint::Inline(terms) = constraint else {
+            unreachable!("newly compiled constraint")
+        };
+        for (wire, _) in terms.iter_mut() {
+            if *wire & VIRTUAL != 0 {
+                *wire = *slots.entry(*wire).or_insert_with_key(|&name| {
+                    let slot = bindings.len() as u32;
+                    bindings.push(name);
+                    VIRTUAL | slot
+                });
+            }
+        }
+        match &entry {
+            Entry::Vacant(_) => first.push(core::mem::take(terms)),
+            Entry::Occupied(base) => {
+                // Compare the full spelling, even on a fingerprint hit.
+                let Some(candidate) = base.get().get(index) else {
+                    continue;
+                };
+                let value = |&(wire, coeff): &(u32, Coeff<F>)| (wire, coeff.value());
+                if !candidate.iter().map(value).eq(terms.iter().map(value)) {
+                    continue;
+                }
+            }
+        }
+        *constraint = Constraint::Base(index);
+    }
+    let base = entry.or_insert_with(|| first.into()).clone();
+    (base, bindings)
+}
+
 /// What a routine the circuit calls runs, off the recording of the call:
 /// its own gates, the virtual wires it makes, its constraints and the
 /// routines it calls, each stream in the order the circuit emits it, and
 /// over the routine's own names.
-fn body<F: Field>(recording: &Recording<F>, invocation: &Invocation) -> Body<F> {
+fn body<F: Field>(
+    recording: &Recording<F>,
+    invocation: &Invocation,
+    fingerprints: &mut impl Iterator<Item = BaseFingerprint>,
+    bases: &mut Bases<F>,
+) -> Result<Body<F>> {
+    let Some(fingerprint) = fingerprints.next() else {
+        return refuse("metrics saw fewer routine calls than the pager recorded".into());
+    };
     // The routine's name for each of the circuit's names it may use: its
     // inputs, then what it makes. One it has no name for is left as a wire
     // no routine holds, and a page that calls the routine is refused.
@@ -718,29 +803,22 @@ fn body<F: Field>(recording: &Recording<F>, invocation: &Invocation) -> Body<F> 
     // Its own gates, counted apart from those of the calls it makes.
     let mut gates: Vec<u32> = vec![u32::MAX; invocation.gates.len()];
     let mut own = 0;
-    fn local<F: Field>(
-        terms: &[(u32, F)],
-        invocation: &Invocation,
-        renamed: &[u32],
-        gates: &[u32],
-    ) -> Vec<(u32, F)> {
-        let name = |wire: u32| -> Option<u32> {
-            if wire == ONE {
-                return Some(ONE);
-            }
-            if wire & VIRTUAL != 0 {
-                let name = ((wire ^ VIRTUAL) as usize).checked_sub(invocation.inputs.start)?;
-                return renamed.get(name).copied();
-            }
-            let gate = ((wire / 4) as usize).checked_sub(invocation.gates.start)?;
-            let own = *gates.get(gate)?;
-            (own != u32::MAX).then(|| 4 * (own + 1) + wire % 4)
-        };
-        terms
-            .iter()
-            .map(|&(wire, coeff)| (name(wire).unwrap_or(NOTHING), coeff))
-            .collect()
-    }
+    let local = |wire: u32, renamed: &[u32], gates: &[u32]| {
+        if wire == ONE {
+            return ONE;
+        }
+        if wire & VIRTUAL != 0 {
+            return ((wire ^ VIRTUAL) as usize)
+                .checked_sub(invocation.inputs.start)
+                .and_then(|i| renamed.get(i).copied())
+                .unwrap_or(NOTHING);
+        }
+        ((wire / 4) as usize)
+            .checked_sub(invocation.gates.start)
+            .and_then(|i| gates.get(i))
+            .filter(|&&i| i != u32::MAX)
+            .map_or(NOTHING, |i| 4 * (i + 1) + wire % 4)
+    };
 
     let mut steps = Vec::new();
     // What the routine emits itself up to a call it makes, or to its end:
@@ -755,14 +833,21 @@ fn body<F: Field>(recording: &Recording<F>, invocation: &Invocation) -> Body<F> 
             }
         }
         for added in span.adds {
-            let terms = local(&recording.virtuals[added], invocation, &renamed, &gates);
+            let terms = recording.virtuals[added]
+                .iter()
+                .map(|&(w, c)| (local(w, &renamed, &gates), c))
+                .collect();
             steps.push(Step::Add(coeffs(terms)));
             renamed[added - invocation.inputs.start] = VIRTUAL | next;
             next += 1;
         }
         for constraint in span.constraints {
-            let terms = local(&recording.raw[constraint].1, invocation, &renamed, &gates);
-            steps.push(Step::EnforceZero(coeffs(terms)));
+            let terms = recording.raw[constraint]
+                .1
+                .iter()
+                .map(|&(wire, coeff)| (local(wire, &renamed, &gates), coeff))
+                .collect();
+            steps.push(Step::EnforceZero(Constraint::Inline(coeffs(terms))));
         }
         let Some(within) = child else { break };
         // The wires it is called on are the caller's, and what it gives
@@ -770,9 +855,12 @@ fn body<F: Field>(recording: &Recording<F>, invocation: &Invocation) -> Body<F> 
         let inputs = within
             .inputs
             .clone()
-            .map(|name| local(&recording.virtuals[name], invocation, &renamed, &gates)[0].0)
+            .map(|name| local(recording.virtuals[name][0].0, &renamed, &gates))
             .collect();
-        steps.push(Step::Routine(Arc::new(body(recording, within)), inputs));
+        steps.push(Step::Routine(
+            Arc::new(body(recording, within, fingerprints, bases)?),
+            inputs,
+        ));
         for name in within.outputs.clone() {
             renamed[name - invocation.inputs.start] = VIRTUAL | next;
             next += 1;
@@ -781,9 +869,16 @@ fn body<F: Field>(recording: &Recording<F>, invocation: &Invocation) -> Body<F> 
     let outputs = invocation
         .outputs
         .clone()
-        .map(|name| local(&recording.virtuals[name], invocation, &renamed, &gates)[0].0)
+        .map(|name| local(recording.virtuals[name][0].0, &renamed, &gates))
         .collect();
-    Body::new(invocation.inputs.len(), steps, outputs)
+    let (base, bindings) = share_constraints(bases, fingerprint, &mut steps);
+    Ok(Body::new(
+        invocation.inputs.len(),
+        steps,
+        outputs,
+        base,
+        bindings,
+    ))
 }
 
 /// The gates `circuit` allocates, the SYSTEM gate included, and its
@@ -1380,7 +1475,7 @@ impl<F: Field, R: Rank, S: Pageable<F, R>> Pages<F, R, S> {
 
     fn cut_at(circuit: Arc<MultiStage<F, R, S>>, pages: usize, limit: usize) -> Result<Self> {
         let (mut draft, report, recording) = Self::drafted(&circuit, pages, limit)?;
-        draft.compile(&recording);
+        draft.compile(&recording, &*circuit)?;
         Ok(Self::over(circuit, Arc::new(draft.finish()), report))
     }
 

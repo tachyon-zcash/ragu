@@ -19,7 +19,7 @@ use rand::Rng;
 use super::{
     pager::*,
     record::*,
-    replay::{Body, Step},
+    replay::{Body, Constraint, Step},
     *,
 };
 use crate::{
@@ -330,7 +330,9 @@ fn tampered<S: Pageable<Fp, R>>(
 ) -> Pages<Fp, R, S> {
     let (mut draft, report, recording) = drafted(paged);
     tamper(&mut draft);
-    draft.compile(&recording);
+    draft
+        .compile(&recording, &*paged.circuit)
+        .expect("the recorded circuit compiles");
     Pages::over(paged.circuit.clone(), Arc::new(draft.finish()), report)
 }
 
@@ -410,7 +412,7 @@ fn a_missing_carry_definition_cannot_hide_behind_a_zero_constraint() -> Result<(
         .find(|link| link.defines)
         .unwrap()
         .defines = false;
-    draft.compile(&recording);
+    draft.compile(&recording, &*paged.circuit)?;
     // The old value-based check included one zero for each slot definition.
     // A planner could replace a missing definition with 0 = 0 and pass it.
     draft.programs[exporter].enforce_zero(Vec::new());
@@ -2178,6 +2180,8 @@ fn an_extra_nested_routine_is_caught() -> Result<()> {
             1,
             vec![Step::Routine(call.clone(), vec![VIRTUAL])],
             vec![VIRTUAL | 1],
+            Arc::from([]),
+            vec![VIRTUAL, VIRTUAL | 1],
         ));
     });
     assert!(refused(

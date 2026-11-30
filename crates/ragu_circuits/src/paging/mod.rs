@@ -111,9 +111,18 @@
 //! within, in the order the routine emits them, over the wires the routine
 //! takes. A routine's segment and its fingerprint are of what it emits
 //! and not of its type, so a page's routine has the segment and the
-//! fingerprint the circuit's has. No driver reads the fingerprints yet:
-//! they are what a driver that memoizes routines will tell them apart by
-//! ([#503]).
+//! fingerprint the circuit's has. A driver that memoizes whole routines
+//! can use the deep fingerprint to recognize them ([#503]).
+//!
+//! When a recording contains routines, the compiler walks the circuit body
+//! on the metrics driver to obtain each call's [base fingerprint](crate::BaseFingerprint).
+//! It keeps the first compact spelling of that base's constraints. A shared
+//! constraint names local gates, `ONE`, and slots bound to the virtual wires
+//! that each call uses, including wires already computed by local sums. At
+//! each `enforce_zero`, the compiler compares wire names and coefficients
+//! with the corresponding stored constraint. A match uses its index. A
+//! different spelling keeps the call's own terms inline. Both enforce the
+//! recorded terms at their original place among the child calls.
 //!
 //! Drivers running pages receive each replayed routine's inputs and
 //! outputs through [`Driver::routine`]. The pager's private wire streams
