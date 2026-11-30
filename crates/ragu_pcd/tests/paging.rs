@@ -399,22 +399,22 @@ const CUTS: [(usize, &[(&str, &str)]); 3] = [
     (
         4,
         &[
-            ("decompression.native", "1e58f4ae28b64f66"),
-            ("decompression.nested", "0caf8869c325a94d"),
+            ("decompression.native", "9ecdf9e750578caf"),
+            ("decompression.nested", "2757afcda907f0af"),
         ],
     ),
     (
         9,
         &[
-            ("decompression.native", "8bcb9420ad46b880"),
-            ("decompression.nested", "8baba5b01a085e23"),
+            ("decompression.native", "32b0a95ac7c044c0"),
+            ("decompression.nested", "1b44973a42abfde8"),
         ],
     ),
     (
         195,
         &[
-            ("decompression.native", "ba3dc87bfab41a8f"),
-            ("decompression.nested", "bfe79b5cee314901"),
+            ("decompression.native", "2333625efcc04ea9"),
+            ("decompression.nested", "1ffbb0919a2c90b1"),
         ],
     ),
 ];
