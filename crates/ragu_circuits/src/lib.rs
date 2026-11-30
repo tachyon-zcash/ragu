@@ -6,7 +6,7 @@
 //! internally by Ragu.
 
 #![no_std]
-#![forbid(unsafe_code)]
+#![deny(unsafe_code)]
 #![allow(clippy::type_complexity)]
 #![deny(rustdoc::broken_intra_doc_links)]
 #![deny(missing_docs)]
