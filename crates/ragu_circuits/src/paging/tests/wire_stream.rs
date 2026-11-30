@@ -1,29 +1,31 @@
-//! Tests that a [`WireStream`] is to every driver what an array of as many
-//! single wires is: a routine over a stream of `N` wires and the same
-//! routine over `[Element; N]` give the same segments and fingerprints, the
-//! same wiring polynomial and the same trace.
+//! A routine over a [`WireStream`] of `N` wires and the same routine over
+//! `[Element; N]` give the same segments, fingerprints, wiring polynomial
+//! and trace.
 //!
 //! The fingerprint also distinguishes streams of different lengths.
 
 use alloc::vec::Vec;
-use core::marker::PhantomData;
+use core::{any::TypeId, marker::PhantomData};
 
 use proptest::prelude::*;
 use ragu_core::{
-    Result,
-    drivers::{Driver, DriverValue},
+    Coeff, Result,
+    drivers::{Driver, DriverTypes, DriverValue, emulator::Emulator},
     gadgets::{Bound, Gadget, Kind},
-    maybe::Maybe,
+    maybe::{Empty, Maybe},
     pasta::Fp,
     routines::{Prediction, Routine},
 };
 use ragu_primitives::{Element, allocator::Standard};
 
+use super::{Flat, R};
 use crate::{
     Circuit, CircuitExt, WithAux, floor_planner, into_wiring_object,
     metrics::{self, DeepFingerprint, RoutineIdentity},
-    paging::wire_stream::WireStream,
+    paging::{Pages, wire_stream::WireStream},
     polynomials::TestRank,
+    raw::{self, CircuitAdapterRef},
+    staging::MultiStage,
 };
 
 /// What both routines run: the square of each element, each plus the sum
@@ -211,13 +213,34 @@ fn segments<C: Circuit<Fp>>(circuit: &C) -> Result<Vec<(usize, usize, Option<Dee
         .collect())
 }
 
-/// A digest of the wiring polynomial, as a registry hashes it.
-fn wiring<C: Circuit<Fp>>(circuit: C) -> Result<Vec<u8>> {
-    let object = into_wiring_object::<Fp, _, TestRank>(circuit)?;
-    let plan = floor_planner::floor_plan(object.segment_records());
-    let mut state = blake2b_simd::Params::new().to_state();
-    object.monomials(&plan).hash_into(&mut state);
-    Ok(state.finalize().as_bytes().to_vec())
+/// Compare the polynomial digest and the three independent evaluation paths.
+fn compare_wiring<const N: usize>(array: Calls<N>, stream: Calls<N>) -> Result<()> {
+    let array = into_wiring_object::<Fp, _, TestRank>(array)?;
+    let stream = into_wiring_object::<Fp, _, TestRank>(stream)?;
+    let array_plan = floor_planner::floor_plan(array.segment_records());
+    let stream_plan = floor_planner::floor_plan(stream.segment_records());
+    let digest = |object: &dyn crate::WiringObject<Fp, TestRank>, plan: &[_]| {
+        let mut state = blake2b_simd::Params::new().to_state();
+        object.monomials(plan).hash_into(&mut state);
+        state.finalize()
+    };
+    assert_eq!(digest(&*array, &array_plan), digest(&*stream, &stream_plan));
+
+    let (x, y) = (Fp::from(5), Fp::from(17));
+    assert_eq!(array.sxy(x, y, &array_plan), stream.sxy(x, y, &stream_plan));
+    assert!(
+        array
+            .sx(x, &array_plan)
+            .iter_coeffs()
+            .eq(stream.sx(x, &stream_plan).iter_coeffs())
+    );
+    assert!(
+        array
+            .sy(y, &array_plan)
+            .iter_coeffs()
+            .eq(stream.sy(y, &stream_plan).iter_coeffs())
+    );
+    Ok(())
 }
 
 /// The values of each segment's gates.
@@ -238,8 +261,7 @@ fn trace<const N: usize>(circuit: &Calls<N>, witness: [Fp; N]) -> Result<Vec<[Ve
         .collect())
 }
 
-/// Holds a stream of `N` wires to an array of `N` elements, on every
-/// driver.
+/// Compares routines over a stream of `N` wires and an array of `N` elements.
 fn a_stream_is_an_array<const N: usize>(witness: [Fp; N]) -> Result<()> {
     let (array, stream) = (Calls::<N> { stream: false }, Calls::<N> { stream: true });
     let found = segments(&stream)?;
@@ -248,7 +270,7 @@ fn a_stream_is_an_array<const N: usize>(witness: [Fp; N]) -> Result<()> {
     // second call has the fingerprint of the first.
     assert_eq!(found.len(), 3);
     assert_eq!(found[1], found[2]);
-    assert_eq!(wiring(Calls::<N> { stream: true })?, wiring(array)?);
+    compare_wiring(array, Calls::<N> { stream: true })?;
     assert_eq!(
         trace(&stream, witness)?,
         trace(&Calls::<N> { stream: false }, witness)?
@@ -318,4 +340,113 @@ proptest! {
     fn proptest_a_stream_of_twelve_is_an_array(witness in proptest::array::uniform12(fp())) {
         a_stream_is_an_array(witness).unwrap();
     }
+}
+
+/// The routine interface a driver sees when it runs a circuit or one of
+/// its pages. Counts are read from the actual gadgets.
+#[derive(Default)]
+struct ArityRecorder {
+    calls: Vec<[(TypeId, usize); 2]>,
+}
+
+impl DriverTypes for ArityRecorder {
+    type ImplField = Fp;
+    type ImplWire = ();
+    type MaybeKind = Empty;
+    type LCadd = ();
+    type LCenforce = ();
+    type Extra = ();
+
+    fn gate(
+        &mut self,
+        _: impl Fn() -> Result<(Coeff<Fp>, Coeff<Fp>, Coeff<Fp>)>,
+    ) -> Result<((), (), (), ())> {
+        Ok(((), (), (), ()))
+    }
+
+    fn assign_extra(&mut self, _: (), _: impl Fn() -> Result<Coeff<Fp>>) -> Result<()> {
+        Ok(())
+    }
+}
+
+impl<'dr> Driver<'dr> for ArityRecorder {
+    type F = Fp;
+    type Wire = ();
+    const ONE: () = ();
+
+    fn add(&mut self, _: impl Fn(()) -> ()) {}
+
+    fn enforce_zero(&mut self, _: impl Fn(()) -> ()) -> Result<()> {
+        Ok(())
+    }
+
+    fn routine<Rt: Routine<Fp> + 'dr>(
+        &mut self,
+        routine: Rt,
+        input: Bound<'dr, Self, Rt::Input>,
+    ) -> Result<Bound<'dr, Self, Rt::Output>> {
+        let inputs = input.num_wires()?;
+        let aux = Emulator::predict(&routine, &input)?.into_aux();
+        let output = routine.execute(self, input, aux)?;
+        self.calls.push([
+            (TypeId::of::<Rt::Input>(), inputs),
+            (TypeId::of::<Rt::Output>(), output.num_wires()?),
+        ]);
+        Ok(output)
+    }
+}
+
+struct CallsTwoArities;
+
+impl Circuit<Fp> for CallsTwoArities {
+    type Instance<'source> = ();
+    type Witness<'source> = ();
+    type Output = ();
+    type Aux<'source> = ();
+
+    fn instance<'dr, 'source: 'dr, D: Driver<'dr, F = Fp>>(
+        &self,
+        _: &mut D,
+        _: DriverValue<D, ()>,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = Fp>>(
+        &self,
+        dr: &mut D,
+        _: DriverValue<D, ()>,
+    ) -> Result<WithAux<(), DriverValue<D, ()>>> {
+        let zero = Element::zero(dr);
+        dr.routine(OverArray::<2>, [zero.clone(), zero.clone()])?;
+        dr.routine(OverArray::<3>, [zero.clone(), zero.clone(), zero])?;
+        Ok(WithAux::new((), D::unit()))
+    }
+}
+
+#[test]
+fn page_drivers_see_variable_arity_for_the_same_gadget_kind() -> Result<()> {
+    let mut original = ArityRecorder::default();
+    raw::orchestrate(&mut original, &CircuitAdapterRef(&CallsTwoArities), Empty)?;
+
+    let pages = Pages::cut_within(
+        MultiStage::<Fp, R, _>::new(Flat::<_, 0>(CallsTwoArities)),
+        2,
+        4,
+    )?;
+    super::check::check(&pages)?;
+
+    let mut replay = ArityRecorder::default();
+    raw::orchestrate(&mut replay, &CircuitAdapterRef(&pages.page(0)), Empty)?;
+    raw::orchestrate(&mut replay, &CircuitAdapterRef(&pages.last()), Empty)?;
+
+    let [original_two, original_three]: [_; 2] = original.calls.try_into().unwrap();
+    let [replay_two, replay_three]: [_; 2] = replay.calls.try_into().unwrap();
+    for i in 0..2 {
+        assert_eq!((original_two[i].1, original_three[i].1), (2, 3));
+        assert_ne!(original_two[i].0, original_three[i].0);
+        assert_eq!((replay_two[i].1, replay_three[i].1), (2, 3));
+        assert_eq!(replay_two[i].0, replay_three[i].0);
+    }
+    Ok(())
 }

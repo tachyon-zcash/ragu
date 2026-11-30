@@ -114,6 +114,14 @@
 //! they are what a driver that memoizes routines will tell them apart by
 //! ([#503]).
 //!
+//! Drivers running pages receive each replayed routine's inputs and
+//! outputs through [`Driver::routine`]. The pager's private wire streams
+//! depart from the `Gadget` contract because their lengths come from the
+//! recording. The same replay gadget kind can therefore have different
+//! wire counts. A driver running pages must get the count from each
+//! instance it is given. The public output still has the circuit's own
+//! gadget type.
+//!
 //! What a routine emits names its inputs, its own gates and what the
 //! routines it calls give, and no other wire, so nothing in it reads a
 //! carry slot. The page that calls it makes each wire of its input in

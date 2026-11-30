@@ -594,38 +594,19 @@ that gadget by _injecting_ the cached output wires, [shifted](#shifting) to
 the new offset, into a freshly assembled output gadget rather than re-running
 the body to allocate them.
 
-For this injection to be sound, the gadget layer must guarantee that the
-gadget is unambiguously reconstructible from the wire stream alone. We call
-this property **allocation determinism**:
+For this injection to be sound, the driver must be able to reconstruct an
+output gadget from its kind and the ordered stream of wires. We call this
+property **allocation determinism**. The
+[`Gadget` contract](../guide/gadgets/index.md#fungibility) provides a fixed
+wire layout for every gadget type, so a driver can traverse an instance of
+the output type and substitute the cached wires in that order. Fungibility
+also fixes the wire contracts for that type.
 
-> Given a [`GadgetKind`][gadgetkind-page] and the wire stream produced at the
-> routine boundary, a deterministic algorithm assembles the gadget instance
-> using the stream's length as the only dynamic input, with no out-of-band
-> metadata.
-
-Allocation determinism is strictly weaker than the wire-layout determinism
-that classical [fungibility](../guide/gadgets/index.md#fungibility) implies:
-a gadget kind may own a runtime-sized collection (the stream length resolves
-the count, and any divergence is already caught by the fingerprint), so
-`Vec`-shaped gadgets are admissible. What it rules out are shapes that need
-a side-channel discriminant — most notably enum-shaped gadgets, where
-variant choice cannot in general be recovered from the wire stream (two
-variants may share wire counts, or the variant set may evolve such that
-they collide).
-
-Allocation determinism is the gadget-side counterpart to deep fingerprinting.
-A matching deep fingerprint is what indicates that two invocations contribute
-identically to $s(X, Y)$ and produce equivalent output wire streams;
-allocation determinism guarantees that any gadget reconstructed from such a
-stream agrees with what the body would have produced. Output injection relies
-on the two together and does not consult gadget types in the fingerprint,
-which is why the deep hash omits `TypeId`s.
-
-Constraint-semantic equivalence — that a `GadgetKind` also pins down the
-constraints applied to its allocated wires — is orthogonal to memoization
-soundness (the constraints live inside the routine body and are already
-captured by the fingerprint scalar) but remains required as an API contract
-so circuit code can reason about a gadget's invariants from its type alone.
+The fingerprint describes the routine's contribution and output wires
+without including Rust type identifiers. The driver reconstructs the output
+using the kind of the routine that was called. The paging implementation
+uses private, variable-length wire streams to replay recorded routines.
+Drivers that run pages use the wire count of each replay gadget instance.
 
 When matching fingerprints occur only _within_ a single circuit, memoization
 requires nothing beyond caching and repositioning: the driver records the

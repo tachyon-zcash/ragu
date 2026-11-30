@@ -25,17 +25,13 @@
 //! - [`DeepFingerprint`] — `{ base, deep }`. Extends the base fingerprint
 //!   with a recursive 64-bit BLAKE2b digest that binds the raw
 //!   geometric-sequence evaluations of the routine's output-gadget wires
-//!   and the deep fingerprints of every direct child routine. Two invocations
-//!   with the same `DeepFingerprint` are structurally identical at every
-//!   nesting level and can be memoized together with their entire subtree.
+//!   and the deep fingerprints of every direct child routine.
 //!
-//! Type identity is deliberately *not* part of the fingerprint. Under the
-//! relaxed-fungibility model, routine equivalence is layout-keyed: two routines
-//! that contribute identically to $s(X, Y)$ and produce the same wire layout
-//! are equivalent for memoization purposes regardless of the Rust types of
-//! their `Input` or `Output` gadgets. Allocation determinism on `GadgetKind`
-//! ensures that reconstructing the typed output gadget from cached wire values
-//! yields the correct result independent of static type identity.
+//! The fingerprint is based on emitted wiring and omits Rust type identity.
+//! This lets a replayed routine match its typed original. A driver
+//! reconstructing a typed output gadget uses the kind of the routine it
+//! was asked to run. The public `Gadget` contract fixes the wire layout
+//! for that kind.
 //!
 //! Fingerprints are wrapped in [`RoutineIdentity`], an enum that distinguishes
 //! the root circuit body ([`Root`](RoutineIdentity::Root)) from actual routine
@@ -129,19 +125,8 @@ impl BaseFingerprint {
 /// Augments [`BaseFingerprint`] with a 64-bit BLAKE2b digest that recursively
 /// folds in the raw values of the routine's output-gadget wires (which carry
 /// positional information relative to the routine's own scope) and the deep
-/// fingerprints of every direct child routine. Two invocations with matching
-/// `DeepFingerprint`s are structurally identical at every nesting level —
-/// same base shape, same output wire placement, same recursive subtree.
-///
-/// Type identity is *not* part of the digest: under relaxed fungibility,
-/// routines whose outputs differ only in Rust type wrapper (e.g. `Element`
-/// vs a newtype wrapping it, with the same wire layout) are treated as
-/// equivalent. Allocation determinism on `GadgetKind` is what makes
-/// substitution between such routines safe at memoization time.
-///
-/// The separation from [`BaseFingerprint`] matters because deep equivalence is
-/// a stronger claim than base equivalence and enables stronger memoization
-/// (caching an entire routine subtree, not just the base segment).
+/// fingerprints of every direct child routine. The digest omits Rust
+/// type identity and the mapping from parent wires to a child's inputs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DeepFingerprint {
     base: BaseFingerprint,
