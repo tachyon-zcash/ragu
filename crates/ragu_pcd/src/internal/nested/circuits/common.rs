@@ -1,14 +1,14 @@
 //! What the nested internal circuits share: the witness of every stage a
 //! fuse step commits, and the loading of all of them.
 //!
-//! The nested stages form one chain, from the endoscalar stage to the
+//! The nested stages form one chain, from the bridge-hash stage to the
 //! challenge stage. The [`collapse`](super::collapse) and
 //! [`compute_v`](super::compute_v) circuits both end on its last stage,
 //! so each reserves the whole chain and
 //! loads it here. Every stage is loaded unenforced: output contracts are not
 //! emitted here, though each wire still holds a coefficient of its committed
 //! stage polynomial. The collapse circuit enforces curve membership of the
-//! points stage and the hoisted endoscalar stage's contract, boolean bits
+//! points stage's points and its hoisted endoscalar's contract, boolean bits
 //! with product wires the products of those bits, once for all consuming
 //! circuits.
 
@@ -22,10 +22,7 @@ use ragu_primitives::{HoistedEndoscalar, Uendo, vec::FixedVec};
 use udon::curve::EndomorphismAffine as Affine;
 
 use crate::{
-    internal::{
-        endoscalar::EndoscalarStage,
-        nested::{Points, PointsStage, PointsWitness, stages, unified},
-    },
+    internal::nested::{Points, PointsStage, PointsWitness, WalkWitness, stages, unified},
     profile::{
         Profile,
         online::stages::{Nested, Present},
@@ -79,7 +76,6 @@ where
     R: Rank,
     P: Profile,
 {
-    let (endoscalar, dr) = dr.add_stage::<EndoscalarStage>()?;
     let (bridge_hash, dr) = dr.add_stage::<stages::bridge_hash::Stage<C>>()?;
     let (points, dr) = dr.add_stage::<PointsStage<C, P>>()?;
     let (preamble, dr) = dr.add_stage::<stages::preamble::Stage<C, R, P>>()?;
@@ -93,12 +89,18 @@ where
     let (challenges, dr) = dr.add_stage::<stages::challenges::Stage<C, R, P>>()?;
     let dr = dr.finish();
 
+    let bridge_hash = bridge_hash.unenforced(dr, witness.as_ref().map(|w| w.bridge_hash))?;
+    let walk = points.unenforced(
+        dr,
+        witness.as_ref().map(|w| WalkWitness {
+            endoscalar: w.endoscalar,
+            points: w.points,
+        }),
+    )?;
     let loaded = Loaded {
-        endoscalar: endoscalar
-            .unenforced(dr, witness.as_ref().map(|w| w.endoscalar))?
-            .unpack(dr)?,
-        bridge_hash: bridge_hash.unenforced(dr, witness.as_ref().map(|w| w.bridge_hash))?,
-        points: points.unenforced(dr, witness.as_ref().map(|w| w.points))?,
+        endoscalar: walk.endoscalar.unpack(dr)?,
+        bridge_hash,
+        points: walk.points,
         preamble: preamble.unenforced(dr, witness.as_ref().map(|w| w.preamble))?,
         s_prime: s_prime.unenforced(dr, witness.as_ref().map(|w| w.s_prime))?,
         inner_error: inner_error.unenforced(dr, witness.as_ref().map(|w| w.inner_error))?,

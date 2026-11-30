@@ -1,9 +1,8 @@
 //! Bridge-hash stage for nested fuse operations: the step's own second
 //! online commitment, `O1`, alone in a stage whose commitment is its digest.
 //!
-//! The stage sits between the endoscalar stage, whose size the endoscalar
-//! encoding fixes, and the points stage, so its gates do not move when the
-//! walk or the preamble grows. The honest prover constructs the stage
+//! The stage is the first of the nested chain, so its gates do not move
+//! when the walk or the preamble grows. The honest prover constructs the stage
 //! polynomial with a zero alpha, so the point's two coordinates are its only
 //! nonzero coefficients, giving the commitment
 //! $H^{bridge}(O_1) = x \cdot G_i + y \cdot G_j$ for two fixed generators.
@@ -33,8 +32,6 @@ use ragu_core::{
 use ragu_primitives::{Point, io::Write};
 use udon::{curve::EndomorphismAffine as Affine, field::Field};
 
-use crate::internal::endoscalar::EndoscalarStage;
-
 /// Prover-internal output gadget for this bridge stage.
 #[derive(Gadget, Write)]
 pub struct Output<'dr, D: Driver<'dr>, C: Affine<Base = D::F>> {
@@ -49,7 +46,7 @@ pub struct Stage<C: Affine> {
 }
 
 impl<C: Affine, R: Rank> ragu_circuits::staging::Stage<C::Base, R> for Stage<C> {
-    type Parent = EndoscalarStage;
+    type Parent = ();
     type Witness<'source> = C;
     type OutputKind = Kind![C::Base; Output<'_, _, C>];
 

@@ -330,7 +330,7 @@ mod stages {
     use udon::{curve::EndomorphismAffine as Affine, field::Field};
 
     use super::support::{self, C, R, Value};
-    use crate::internal::{endoscalar::EndoscalarStage, native::stages::points::WalkStage, nested};
+    use crate::internal::{native::stages::points::WalkStage, nested};
 
     /// The unsigned value of a radix-3 digit with twist wires `e1`, `e2`:
     /// 1 + (lambda - 1) e1 + (lambda^2 - 1) e2 + (3 - lambda) e1 e2, which is
@@ -474,23 +474,27 @@ mod stages {
                 >(|stage| {
                     wires_of(&stage.endoscalar)
                 })?),
-                support::packed_endoscalar_wires(&stage_wire_indices::<Fq, R, EndoscalarStage>(
-                    |stage| wires_of(&stage),
-                )?),
+                support::packed_endoscalar_wires(&stage_wire_indices::<
+                    Fq,
+                    R,
+                    nested::PointsStage<EqAffine, crate::profile::Standard>,
+                >(|stage| {
+                    wires_of(&stage.endoscalar)
+                })?),
             ),
             Mutation::Point(_) => (
                 stage_wire_indices::<_, R, WalkStage<EpAffine, crate::profile::Standard>>(
                     |stage| wires_of(&stage.interstitials),
                 )?,
                 stage_wire_indices::<_, R, nested::PointsStage<EqAffine, crate::profile::Standard>>(
-                    |stage| wires_of(&stage.interstitials),
+                    |stage| wires_of(&stage.points.interstitials),
                 )?,
             ),
         };
         // Each walk's endpoint, the last interstitial, is its field's P.
         let native_endpoint =
             stage_wire_indices::<_, R, nested::PointsStage<EqAffine, crate::profile::Standard>>(
-                |stage| wires_of(stage.interstitials.last().unwrap()),
+                |stage| wires_of(stage.points.interstitials.last().unwrap()),
             )?;
         let nested_endpoint =
             stage_wire_indices::<_, R, WalkStage<EpAffine, crate::profile::Standard>>(|stage| {
@@ -529,27 +533,27 @@ mod stages {
                 match mutation {
                     Mutation::Bits(pair) => {
                         same_lift_bits(
-                            &mut changed.nested_endoscalar_rx,
+                            Arc::make_mut(&mut changed.nested_points_rx),
                             &nested_wires,
                             pair,
                             nested_delta,
                         );
-                        changed.nested_endoscalar_commitment.0 =
+                        changed.nested_points_commitment.0 =
                             ReferenceBackend::sparse_commit_to_affine(
-                                &changed.nested_endoscalar_rx,
+                                &changed.nested_points_rx,
                                 C::nested_generators(app.params),
                             );
                     }
                     Mutation::Product(selector) => {
                         corrupt_product(
-                            &mut changed.nested_endoscalar_rx,
+                            Arc::make_mut(&mut changed.nested_points_rx),
                             &nested_wires,
                             selector,
                             nested_delta,
                         );
-                        changed.nested_endoscalar_commitment.0 =
+                        changed.nested_points_commitment.0 =
                             ReferenceBackend::sparse_commit_to_affine(
-                                &changed.nested_endoscalar_rx,
+                                &changed.nested_points_rx,
                                 C::nested_generators(app.params),
                             );
                     }

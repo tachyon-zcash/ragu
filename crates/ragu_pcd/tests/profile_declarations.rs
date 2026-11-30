@@ -622,15 +622,15 @@ fn standard_is_the_crate_layout() {
             nested_points: 68,
             nested_steps: 8,
             nested_step_circuits: 7,
-            nested_rx: 20,
+            nested_rx: 19,
             nested_online: 0,
-            native_points: 58,
+            native_points: 56,
             native_steps: 7,
             native_step_circuits: 6,
             source_polynomials: 0,
         }
     );
-    assert_eq!(shape.polynomials(), 51);
+    assert_eq!(shape.polynomials(), 50);
 }
 
 #[test]
@@ -657,36 +657,36 @@ fn a_nested_online_polynomial_alone_fills_the_native_walk() {
     assert_eq!(
         shape,
         Shape {
+            native_rx: 43,
+            nested_points: 112,
+            nested_steps: 28,
+            nested_step_circuits: 28,
+            nested_rx: 40,
+            nested_online: 3,
+            native_points: 101,
+            native_steps: 25,
+            native_step_circuits: 24,
+            source_polynomials: 0,
+        }
+    );
+    assert_eq!(shape.polynomials(), 93);
+
+    // A fourth point overflows the walk and adds a native step. The
+    // children's commitments of that step's rx polynomial are two more
+    // nested walk points, which overflow the nested walk in turn: one
+    // more rx polynomial on each side.
+    assert_eq!(
+        Shape::solve(2, 0, 4, 4, 4),
+        Shape {
             native_rx: 44,
             nested_points: 114,
             nested_steps: 29,
             nested_step_circuits: 29,
-            nested_rx: 42,
-            nested_online: 3,
-            native_points: 105,
+            nested_rx: 41,
+            nested_online: 4,
+            native_points: 104,
             native_steps: 26,
             native_step_circuits: 25,
-            source_polynomials: 0,
-        }
-    );
-    assert_eq!(shape.polynomials(), 96);
-
-    // A fourth point overflows the walk and adds a native step. The
-    // children's commitments of that step's rx polynomial are two more
-    // nested walk points, and the nested walk has room for them: one
-    // more rx polynomial on the native side only.
-    assert_eq!(
-        Shape::solve(2, 0, 4, 4, 4),
-        Shape {
-            native_rx: 45,
-            nested_points: 116,
-            nested_steps: 29,
-            nested_step_circuits: 29,
-            nested_rx: 42,
-            nested_online: 4,
-            native_points: 106,
-            native_steps: 27,
-            native_step_circuits: 26,
             source_polynomials: 0,
         }
     );
@@ -744,7 +744,7 @@ fn aggregator_declares_the_decompression() {
         expected(native::num_fixed_rx::<Aggregator<4>>(), 57, 36, pages)
     );
     assert_eq!(shape, Shape::of::<Aggregator<19>>());
-    assert_eq!((shape.native_steps, shape.nested_steps), (35, 35));
+    assert_eq!((shape.native_steps, shape.nested_steps), (34, 35));
     assert_eq!(
         Shape::of::<Aggregator<195>>(),
         expected(

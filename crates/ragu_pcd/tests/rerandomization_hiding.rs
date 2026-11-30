@@ -118,7 +118,6 @@ impl<'a> Parts<'a> {
             nested_endoscaling_step_rxs,
             nested_extension_circuit_rxs,
             nested_extension_stage_rxs,
-            nested_endoscalar_rx,
             nested_points_rx,
             nested_a_poly,
             nested_b_poly,
@@ -130,7 +129,6 @@ impl<'a> Parts<'a> {
             nested_endoscaling_step_commitments,
             nested_extension_circuit_commitments,
             nested_extension_stage_commitments,
-            nested_endoscalar_commitment,
             nested_points_commitment,
             nested_a_commitment,
             nested_b_commitment,
@@ -272,7 +270,6 @@ impl<'a> Parts<'a> {
             // The stage of the proof's own A and B commitments, under an
             // alpha the proof stores.
             ("bridge_ab_rx", Shown, &*bridge_ab_rx.0),
-            ("nested_endoscalar_rx", Blinded, nested_endoscalar_rx),
             ("nested_points_rx", Blinded, &**nested_points_rx),
             ("nested_a_poly", Dense, nested_a_poly),
             ("nested_b_poly", Dense, nested_b_poly),
@@ -319,7 +316,6 @@ impl<'a> Parts<'a> {
 
         let mut nested_points = Vec::from([
             *nested_challenges_binding,
-            nested_endoscalar_commitment.0,
             nested_points_commitment.0,
             nested_a_commitment.0,
             nested_b_commitment.0,
@@ -602,7 +598,7 @@ fn the_second_pass_randomizers_reach_every_quotient() {
         // and one per group that holds a claim.
         assert_eq!(
             reaches.iter().map(|r| r.coefficients).collect::<Vec<_>>(),
-            [39 + 6, 32 + 4]
+            [39 + 6, 31 + 4]
         );
         for reach in reaches {
             assert_eq!(reach.rank, reach.coefficients);
@@ -659,7 +655,7 @@ impl Chosen {
 fn assert_reached(reaches: Vec<observed::Reach>) {
     assert_eq!(
         reaches.iter().map(|r| r.coefficients).collect::<Vec<_>>(),
-        [39 + 6, 32 + 4]
+        [39 + 6, 31 + 4]
     );
     for reach in reaches {
         assert_eq!(reach.rank, reach.coefficients);

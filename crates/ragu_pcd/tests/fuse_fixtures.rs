@@ -603,7 +603,6 @@ fn proof_lines<C: FixtureCycle>(proof: &Proof<C, C::Rank>, lines: &mut Lines) {
         nested_endoscaling_step_rxs,
         nested_extension_circuit_rxs,
         nested_extension_stage_rxs,
-        nested_endoscalar_rx,
         nested_points_rx,
         nested_a_poly,
         nested_b_poly,
@@ -615,7 +614,6 @@ fn proof_lines<C: FixtureCycle>(proof: &Proof<C, C::Rank>, lines: &mut Lines) {
         nested_endoscaling_step_commitments: _,
         nested_extension_circuit_commitments: _,
         nested_extension_stage_commitments: _,
-        nested_endoscalar_commitment: _,
         nested_points_commitment: _,
         nested_a_commitment: _,
         nested_b_commitment: _,
@@ -744,7 +742,6 @@ fn proof_lines<C: FixtureCycle>(proof: &Proof<C, C::Rank>, lines: &mut Lines) {
     lines.polys("nested_endoscaling_step_rxs", nested_endoscaling_step_rxs);
     lines.polys("nested_extension_circuit_rxs", nested_extension_circuit_rxs);
     lines.polys("nested_extension_stage_rxs", nested_extension_stage_rxs);
-    lines.poly("nested_endoscalar_rx", nested_endoscalar_rx);
     lines.poly("nested_points_rx", nested_points_rx);
     lines.poly("nested_a_poly", nested_a_poly);
     lines.poly("nested_b_poly", nested_b_poly);

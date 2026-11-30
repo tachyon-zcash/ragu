@@ -356,9 +356,9 @@ mod tests {
                 nested_points: 68,
                 nested_steps: 8,
                 nested_step_circuits: 7,
-                nested_rx: 20,
+                nested_rx: 19,
                 nested_online: 0,
-                native_points: 58,
+                native_points: 56,
                 native_steps: 7,
                 native_step_circuits: 6,
                 source_polynomials: 0,
@@ -388,11 +388,11 @@ mod tests {
             Proof::<Pasta, WalletRank>::encoded_len(),
             28 + payload::<WalletRank>()
         );
-        // 52 instance points; 17 instance scalars; per side 6+2R points,
+        // 51 instance points; 17 instance scalars; per side 6+2R points,
         // 21 scalars; plus the circuit index and common envelope.
         assert_eq!(
             CompressedProof::<Pasta>::encoded_len::<WalletRank>(),
-            28 + 4 + (52 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
+            28 + 4 + (51 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
         );
     }
 

@@ -313,7 +313,6 @@ pub(crate) struct ProofBuilder<'params, C: ProfiledCycle, R: Rank, B: Backend> {
     nested_pages: Option<crate::profile::paging::Prover<C::ScalarField, R>>,
     nested_extension_circuit_rxs: Option<Vec<sparse::Polynomial<C::ScalarField, R>>>,
     nested_extension_stage_rxs: Option<Vec<sparse::Polynomial<C::ScalarField, R>>>,
-    nested_endoscalar_rx: Option<sparse::Polynomial<C::ScalarField, R>>,
     nested_points_rx: Option<Arc<sparse::Polynomial<C::ScalarField, R>>>,
 
     // Nested accumulator polynomials
@@ -335,7 +334,6 @@ pub(crate) struct ProofBuilder<'params, C: ProfiledCycle, R: Rank, B: Backend> {
     nested_endoscaling_step_commitments: OnceCell<Vec<C::NestedCurve>>,
     nested_extension_circuit_commitments: OnceCell<Vec<C::NestedCurve>>,
     nested_extension_stage_commitments: OnceCell<Vec<C::NestedCurve>>,
-    nested_endoscalar_commitment: OnceCell<C::NestedCurve>,
     nested_points_commitment: OnceCell<C::NestedCurve>,
 
     // Nested accumulator commitment caches (lazily computed from polynomials)
@@ -629,7 +627,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             nested_pages: None,
             nested_extension_circuit_rxs: None,
             nested_extension_stage_rxs: None,
-            nested_endoscalar_rx: None,
             nested_points_rx: None,
             nested_a_poly: None,
             nested_b_poly: None,
@@ -641,7 +638,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             nested_endoscaling_step_commitments: OnceCell::new(),
             nested_extension_circuit_commitments: OnceCell::new(),
             nested_extension_stage_commitments: OnceCell::new(),
-            nested_endoscalar_commitment: OnceCell::new(),
             nested_points_commitment: OnceCell::new(),
             nested_a_commitment: OnceCell::new(),
             nested_b_commitment: OnceCell::new(),
@@ -1131,7 +1127,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
         nested_endoscaling_step_rxs,
         Vec<sparse::Polynomial<C::ScalarField, R>>
     );
-    setter!(set_nested_endoscalar_rx, nested_endoscalar_rx, sparse::Polynomial<C::ScalarField, R>);
 
     /// Keeps the native pager a paged walk started.
     pub(crate) fn set_native_pages(
@@ -1189,12 +1184,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
         })
     }
 
-    lazy_commitment!(
-        nested,
-        nested_endoscalar_commitment,
-        nested_endoscalar_commitment,
-        nested_endoscalar_rx
-    );
     lazy_commitment!(
         nested,
         nested_points_commitment,
@@ -1378,7 +1367,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
         self.nested_endoscaling_step_commitments();
         self.nested_extension_circuit_commitments();
         self.nested_extension_stage_commitments();
-        self.nested_endoscalar_commitment();
         self.nested_points_commitment();
 
         // Ensure nested accumulator and batch commitment caches are populated.
@@ -1528,7 +1516,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             nested_endoscaling_step_rxs: take!(nested_endoscaling_step_rxs),
             nested_extension_circuit_rxs: take!(nested_extension_circuit_rxs),
             nested_extension_stage_rxs: take!(nested_extension_stage_rxs),
-            nested_endoscalar_rx: take!(nested_endoscalar_rx),
             nested_points_rx: take!(nested_points_rx),
             nested_a_poly: take!(nested_a_poly),
             nested_b_poly: take!(nested_b_poly),
@@ -1559,7 +1546,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
                 .into_iter()
                 .map(Cached)
                 .collect(),
-            nested_endoscalar_commitment: cached!(nested_endoscalar_commitment),
             nested_points_commitment: cached!(nested_points_commitment),
             nested_a_commitment: cached!(nested_a_commitment),
             nested_b_commitment: cached!(nested_b_commitment),

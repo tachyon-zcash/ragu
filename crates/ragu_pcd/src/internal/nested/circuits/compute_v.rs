@@ -24,7 +24,7 @@
 //! ### $v_n$ computation
 //! - Takes $\beta_n$ from the challenge stage: the lift of the endoscalar
 //!   the parent binds through native `collapse`, so no extraction is needed here.
-//!   The endoscalar stage's wires, which the endoscaling steps walk $P$
+//!   The points stage's endoscalar wires, which the endoscaling steps walk $P$
 //!   with and which the collapse circuit constrains to bits, are enforced to
 //!   lift to the same value, which binds them through it.
 //! - Computes $v_n$ as the $\beta_n$-weighted sum of $f_n(u_n)$ and the eval

@@ -1427,7 +1427,6 @@ mod proof_equivalence {
                 nested_endoscaling_step_rxs: _,
                 nested_extension_circuit_rxs: _,
                 nested_extension_stage_rxs: _,
-                nested_endoscalar_rx: _,
                 nested_points_rx: _,
                 nested_a_poly: _,
                 nested_b_poly: _,
@@ -1439,7 +1438,6 @@ mod proof_equivalence {
                 nested_endoscaling_step_commitments: _,
                 nested_extension_circuit_commitments: _,
                 nested_extension_stage_commitments: _,
-                nested_endoscalar_commitment: _,
                 nested_points_commitment: _,
                 nested_a_commitment: _,
                 nested_b_commitment: _,
@@ -1619,7 +1617,6 @@ mod proof_equivalence {
             }
 
             if self.nested_endoscaling_step_commitments != other.nested_endoscaling_step_commitments
-                || self.nested_endoscalar_commitment != other.nested_endoscalar_commitment
                 || self.nested_points_commitment != other.nested_points_commitment
             {
                 return Some("nested commitments");

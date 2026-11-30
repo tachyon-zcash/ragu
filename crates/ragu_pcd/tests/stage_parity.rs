@@ -33,7 +33,7 @@ use ragu_core::{Cycle, pasta::Pasta};
 use udon::field::Field;
 
 use crate::{
-    internal::{endoscalar, native, nested, revdot::Source},
+    internal::{native, nested, revdot::Source},
     profile::{
         Aggregator, Profile, Profiled, ProfiledCycle, paging,
         testing::{AllPaged, Twin, Wider},
@@ -371,7 +371,6 @@ fn nested_before_paging(circuit: paging::Circuit) -> Vec<nested::RxIndex> {
     use paging::Circuit;
     match circuit {
         Circuit::NestedCollapse => vec![
-            EndoscalarStage,
             BridgeHash,
             PointsStage,
             BridgePreamble,
@@ -384,7 +383,7 @@ fn nested_before_paging(circuit: paging::Circuit) -> Vec<nested::RxIndex> {
             BridgeEval,
             ChallengeStage,
         ],
-        Circuit::NestedEndoscalingStep(_) => vec![EndoscalarStage, PointsStage],
+        Circuit::NestedEndoscalingStep(_) => vec![PointsStage],
         _ => unreachable!("a nested circuit"),
     }
 }
@@ -510,7 +509,6 @@ fn nested_stage<C: ProfiledCycle, R: Rank>(rx: nested::RxIndex) -> &'static str 
     type H<C> = <C as Cycle>::HostCurve;
     type P<C> = <C as ProfiledCycle>::Profile;
     match rx {
-        EndoscalarStage => type_name::<endoscalar::EndoscalarStage>(),
         BridgeHash => type_name::<bridge_hash::Stage<H<C>>>(),
         PointsStage => type_name::<nested::PointsStage<H<C>, P<C>>>(),
         BridgePreamble => type_name::<preamble::Stage<H<C>, R, P<C>>>(),

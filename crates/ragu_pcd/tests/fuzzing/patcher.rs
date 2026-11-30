@@ -91,7 +91,6 @@ use super::claims::{NativeFuseProofSource, NestedFuseProofSource};
 use crate::{
     Application, Pcd, RAGU_TAG,
     internal::{
-        endoscalar::EndoscalarStage,
         native::{self, online, stages::points as native_points, total_circuit_counts},
         nested::{self, EndoscalingStep, EndoscalingStepWitness, NumStepCircuits, PointsStage},
         transcript::Transcript,
@@ -1159,9 +1158,11 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         // witness, from `compute_p`.
         let own_o1 = builder.online_commitments()[crate::header::NUM_ONLINE_FP_POLYS - 1];
         let endoscaling_values: Vec<[C::ScalarField; 4]> = [
-            stage_values::<C::ScalarField, R, EndoscalarStage>(beta_endo)?,
             stage_values::<_, R, nested::stages::bridge_hash::Stage<C::HostCurve>>(own_o1)?,
-            stage_values::<_, R, PointsStage<C::HostCurve, C::Profile>>(&points_witness)?,
+            stage_values::<_, R, PointsStage<C::HostCurve, C::Profile>>(EndoscalingStepWitness {
+                endoscalar: beta_endo,
+                points: &points_witness,
+            })?,
         ]
         .concat();
 
@@ -1174,7 +1175,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                     C::ScalarField,
                     R,
                     PointsStage<C::HostCurve, C::Profile>,
-                >(|points| wires_of(&points.interstitials[step]))?
+                >(|walk| wires_of(&walk.points.interstitials[step]))?
                 .into_iter()
                 .map(OutputRef::Stage)
                 .collect(),
@@ -1317,9 +1318,9 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         })?;
         let final_interstitial = if nested::tail_in_collapse::<C::Profile>() {
             stage_wire_indices::<C::ScalarField, R, PointsStage<C::HostCurve, C::Profile>>(
-                |points| {
+                |walk| {
                     wires_of(
-                        points
+                        walk.points
                             .interstitials
                             .last()
                             .expect("the walk has a final step"),

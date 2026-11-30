@@ -90,7 +90,7 @@ fn pageable(circuit: paging::Circuit) -> (RxIndex, Vec<RxIndex>) {
         paging::Circuit::NestedCollapse => (RxIndex::INSTANCE[0], every()),
         paging::Circuit::NestedEndoscalingStep(step) => (
             RxIndex::EndoscalingStep(step),
-            alloc::vec![RxIndex::EndoscalarStage, RxIndex::PointsStage],
+            alloc::vec![RxIndex::PointsStage],
         ),
         _ => unreachable!("a nested circuit"),
     }
@@ -173,12 +173,11 @@ where
                 }
             }
             EndoscalingStep(step) => {
-                for ((step_rx, endo_rx), pts_rx) in source
+                for (step_rx, pts_rx) in source
                     .rx(Rx(RxIndex::EndoscalingStep(step)))
-                    .zip(source.rx(Rx(RxIndex::EndoscalarStage)))
                     .zip(source.rx(Rx(RxIndex::PointsStage)))
                 {
-                    processor.internal_circuit_claim(id, [step_rx, endo_rx, pts_rx].into_iter());
+                    processor.internal_circuit_claim(id, [step_rx, pts_rx].into_iter());
                 }
             }
             // Collapse loads its rx and every nested stage.

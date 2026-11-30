@@ -21,7 +21,7 @@ use crate::{
         CircuitSpec, InternalCircuitVisitor, capture_internal_circuits,
         capture_internal_circuits_bootstrap,
     },
-    internal::{endoscalar::EndoscalarStage, native::stages::points::WalkStage},
+    internal::{native::stages::points::WalkStage, nested},
     profile::ProfiledCycle,
     proof::recursive_propagation_tests::support,
 };
@@ -124,10 +124,11 @@ impl<C: ProfiledCycle> InternalCircuitVisitor<C> for ProductOwners {
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         if spec.name == "nested_collapse" {
-            let indices =
-                stage_wire_indices::<C::ScalarField, WalletRank, EndoscalarStage>(|endo| {
-                    wires_of(&endo)
-                })?;
+            let indices = stage_wire_indices::<
+                C::ScalarField,
+                WalletRank,
+                nested::PointsStage<C::HostCurve, C::Profile>,
+            >(|walk| wires_of(&walk.endoscalar))?;
             let indices = support::packed_endoscalar_wires(&indices);
             check_products(&spec.name, circuit, stage_values, &indices, make_witness)?;
             self.nested += 1;

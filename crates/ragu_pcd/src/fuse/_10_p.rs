@@ -42,7 +42,6 @@ use super::{
 use crate::{
     Application, Proof,
     internal::{
-        endoscalar::EndoscalarStage,
         native::{
             self, RxComponent, RxIndex, online,
             stages::points::{self as native_points, Inputs, WalkWitness},
@@ -283,23 +282,16 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
 
         // Build the PointsStage input vector ([f.commitment, commitments..])
         // and delegate to the shared endoscaling helper, which also
-        // sets `nested_endoscalar_rx`, `nested_points_rx`, and
+        // sets `nested_points_rx` and
         // `nested_endoscaling_step_rxs` on the builder.
         let mut points =
             Vec::with_capacity(crate::internal::native::NumPoints::<C::Profile>::len().max(1));
         points.push(f.commitment);
         points.extend_from_slice(&commitments);
 
-        let endoscalar_alpha = Blind::random(rng);
         let points_alpha = Blind::random(rng);
-        let (p_commitment, points) = self.compute_endoscaling(
-            rng,
-            beta_endo,
-            &points,
-            endoscalar_alpha,
-            points_alpha,
-            builder,
-        )?;
+        let (p_commitment, points) =
+            self.compute_endoscaling(rng, beta_endo, &points, points_alpha, builder)?;
 
         builder.set_native_p_poly(poly, p_commitment);
 
@@ -358,7 +350,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
 
     /// Runs endoscaling over the host-curve commitments that feed
     /// `PointsStage`, in the order `compute_p` (`_10_p.rs`)
-    /// accumulates them. Writes `nested_endoscalar_rx`,
+    /// accumulates them. Writes
     /// `nested_points_rx`, and `nested_endoscaling_step_rxs` onto
     /// `builder`, and returns the accumulated `p` commitment (last
     /// `PointsStage` interstitial) together with the points witness the
@@ -372,7 +364,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         rng: &mut RNG,
         beta_endo: Uendo,
         points: &[C::HostCurve],
-        endoscalar_alpha: Blind<C::ScalarField>,
         points_alpha: Blind<C::ScalarField>,
         builder: &mut ProofBuilder<'_, C, R, B>,
     ) -> Result<(C::HostCurve, PointsWitness<C::HostCurve, C::Profile>)> {
@@ -380,11 +371,12 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
 
         let witness = PointsWitness::<C::HostCurve, C::Profile>::new(beta_endo, points);
 
-        let endoscalar_rx =
-            <EndoscalarStage as StageExt<C::ScalarField, R>>::rx(endoscalar_alpha, beta_endo)?;
         let points_rx = <PointsStage<C::HostCurve, C::Profile> as StageExt<C::ScalarField, R>>::rx(
             points_alpha,
-            &witness,
+            EndoscalingStepWitness {
+                endoscalar: beta_endo,
+                points: &witness,
+            },
         )?;
 
         let num_steps = NumStepCircuits::<C::Profile>::len();
@@ -432,7 +424,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         }
 
         builder.set_nested_endoscaling_step_rxs(step_rxs);
-        builder.set_nested_endoscalar_rx(endoscalar_rx);
         builder.set_nested_points_rx(points_rx);
 
         let p_commitment = *witness

@@ -18,9 +18,10 @@
 //! the curve type, the number of points `N` and the endoscalings per step
 //! `E`, both as [`Len`] types: a profile sets the endoscalings per step to
 //! what its rank's budget fits (see [`Profile`](crate::profile::Profile)).
-//! The step circuit here is the nested walk's, reading the endoscalar and
-//! points stages; the native walk reads its points from several stages and
-//! has its own step in [`native::circuits::endoscaling_step`].
+//! The step circuit here is the nested walk's, reading the one stage that
+//! holds the endoscalar and the points; the native walk reads its points
+//! from several stages and has its own step in
+//! [`native::circuits::endoscaling_step`].
 //!
 //! [`native::circuits::endoscaling_step`]: crate::internal::native::circuits::endoscaling_step
 
@@ -114,46 +115,12 @@ impl<N: Len, E: Len> Len for NumStepsLen<N, E> {
     }
 }
 
-/// Stage for allocating the endoscalar witness: its bits and, hoisted so
-/// that every step selects its digit points in two gates, its per-digit bit
-/// products. The nested collapse circuit re-emits the gadget's contracts
-/// once.
-#[derive(Default)]
-pub struct EndoscalarStage;
-
-impl<F: Field, R: Rank> Stage<F, R> for EndoscalarStage {
-    type Parent = ();
-
-    fn values() -> usize {
-        ENDOSCALAR_BITS + ENDOSCALAR_PRODUCTS
-    }
-
-    fn packed_gates() -> usize {
-        ENDOSCALAR_DIGITS
-    }
-
-    type Witness<'source> = Uendo;
-    type OutputKind = Kind![F; PackedEndoscalar<'_, _>];
-
-    fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = F>>(
-        &self,
-        dr: &mut D,
-        witness: DriverValue<D, Self::Witness<'source>>,
-    ) -> Result<Bound<'dr, D, Self::OutputKind>>
-    where
-        Self: 'dr,
-    {
-        PackedEndoscalar::alloc(dr, witness)
-    }
-}
-
-/// The stage between [`EndoscalarStage`] and [`PointsStage`] when nothing
-/// sits there: no values.
+/// The stage before [`PointsStage`] when nothing sits there: no values.
 #[derive(Default)]
 pub struct NoGap;
 
 impl<F: Field, R: Rank> Stage<F, R> for NoGap {
-    type Parent = EndoscalarStage;
+    type Parent = ();
 
     fn values() -> usize {
         0
@@ -245,8 +212,26 @@ pub struct Points<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, N: Len, E: Len> {
     pub interstitials: FixedVec<Point<'dr, D, C>, NumStepsLen<N, E>>,
 }
 
-/// Stage for allocating all point witnesses (inputs and interstitials). It
-/// follows the gap stage `G`, which follows [`EndoscalarStage`].
+/// Output gadget of [`PointsStage`]: the walk's packed endoscalar and its
+/// points.
+#[derive(Gadget)]
+pub struct Walk<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, N: Len, E: Len> {
+    /// The endoscalar's bits and, so that every step selects its digit
+    /// points in two gates, its per-digit bit products, packed in the
+    /// stage's first gates. The nested collapse circuit re-emits the
+    /// gadget's contracts once.
+    #[ragu(gadget)]
+    pub endoscalar: PackedEndoscalar<'dr, D>,
+    #[ragu(gadget)]
+    pub points: Points<'dr, D, C, N, E>,
+}
+
+/// The walk's stage: the endoscalar witness, then every point witness
+/// (the initial point, the inputs and the interstitials). It follows the
+/// gap stage `G`.
+///
+/// The endoscalar and the points are both fixed after the last challenge,
+/// so one stage and one commitment hold them.
 pub struct PointsStage<C: Affine, N: Len, E: Len, G = NoGap>(
     core::marker::PhantomData<(C, N, E, G)>,
 );
@@ -263,12 +248,19 @@ impl<C: Affine, R: Rank, N: Len, E: Len, G: Stage<C::Base, R>> Stage<C::Base, R>
     type Parent = G;
 
     fn values() -> usize {
-        // (x, y) coordinates for initial + inputs + interstitials.
-        2 * (1 + InputsLen::<N>::len() + NumStepsLen::<N, E>::len())
+        // The endoscalar's bits and hoisted products, then (x, y)
+        // coordinates for initial + inputs + interstitials.
+        ENDOSCALAR_BITS
+            + ENDOSCALAR_PRODUCTS
+            + 2 * (1 + InputsLen::<N>::len() + NumStepsLen::<N, E>::len())
     }
 
-    type Witness<'source> = &'source PointsWitness<C, N, E>;
-    type OutputKind = Kind![C::Base; Points<'_, _, C, N, E>];
+    fn packed_gates() -> usize {
+        ENDOSCALAR_DIGITS
+    }
+
+    type Witness<'source> = WalkWitness<'source, C, N, E>;
+    type OutputKind = Kind![C::Base; Walk<'_, _, C, N, E>];
 
     fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = C::Base>>(
         &self,
@@ -278,16 +270,21 @@ impl<C: Affine, R: Rank, N: Len, E: Len, G: Stage<C::Base, R>> Stage<C::Base, R>
     where
         Self: 'dr,
     {
+        let endoscalar = PackedEndoscalar::alloc(dr, witness.as_ref().map(|w| w.endoscalar))?;
+        let witness = witness.map(|w| w.points);
         let initial = Point::alloc(dr, witness.as_ref().map(|w| w.initial))?;
         let inputs =
             FixedVec::try_from_fn(|i| Point::alloc(dr, witness.as_ref().map(|w| w.inputs[i])))?;
         let interstitials = FixedVec::try_from_fn(|i| {
             Point::alloc(dr, witness.as_ref().map(|w| w.interstitials[i]))
         })?;
-        Ok(Points {
-            initial,
-            inputs,
-            interstitials,
+        Ok(Walk {
+            endoscalar,
+            points: Points {
+                initial,
+                inputs,
+                interstitials,
+            },
         })
     }
 }
@@ -382,18 +379,29 @@ impl<C: Affine, R: Rank, N: Len, E: Len, G> EndoscalingStep<C, R, N, E, G> {
     }
 }
 
-/// Witness for an endoscaling step.
-pub struct EndoscalingStepWitness<'source, C: Affine, N: Len, E: Len> {
+/// Witness of [`PointsStage`]: the endoscalar and the walk's points.
+pub struct WalkWitness<'source, C: Affine, N: Len, E: Len> {
     /// The endoscalar value.
     pub endoscalar: Uendo,
     /// Point witnesses (inputs and interstitials).
     pub points: &'source PointsWitness<C, N, E>,
 }
 
+impl<C: Affine, N: Len, E: Len> Clone for WalkWitness<'_, C, N, E> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<C: Affine, N: Len, E: Len> Copy for WalkWitness<'_, C, N, E> {}
+
+/// Witness for an endoscaling step: its stage's.
+pub type EndoscalingStepWitness<'source, C, N, E> = WalkWitness<'source, C, N, E>;
+
 impl<C: Affine, R: Rank, N: Len, E: Len, G> MultiStageCircuit<C::Base, R>
     for EndoscalingStep<C, R, N, E, G>
 where
-    G: Stage<C::Base, R, Parent = EndoscalarStage> + Default + Send + Sync + 'static,
+    G: Stage<C::Base, R, Parent = ()> + Default + Send + Sync + 'static,
 {
     type Last = PointsStage<C, N, E, G>;
     type Instance<'source> = ();
@@ -414,9 +422,8 @@ where
         dr: StageBuilder<'a, 'dr, D, R, (), Self::Last>,
         witness: DriverValue<D, Self::Witness<'source>>,
     ) -> Result<WithAux<Bound<'dr, D, Self::Output>, DriverValue<D, Self::Aux<'source>>>> {
-        let (endoscalar_guard, dr) = dr.add_stage::<EndoscalarStage>()?;
         let dr = dr.skip_stage::<G>()?;
-        let (points_guard, dr) = dr.add_stage::<PointsStage<C, N, E, G>>()?;
+        let (walk_guard, dr) = dr.add_stage::<PointsStage<C, N, E, G>>()?;
         let dr = dr.finish();
 
         // Stages are loaded unenforced here: the collapse circuit re-emits
@@ -424,10 +431,8 @@ where
         // curve membership and the hoisted endoscalar's, boolean bits with
         // product wires the products of those bits. This only constrains the
         // Horner accumulation relationship between inputs and interstitials.
-        let endoscalar = endoscalar_guard
-            .unenforced(dr, witness.as_ref().map(|w| w.endoscalar))?
-            .unpack(dr)?;
-        let points = points_guard.unenforced(dr, witness.as_ref().map(|w| w.points))?;
+        let Walk { endoscalar, points } = walk_guard.unenforced(dr, witness)?;
+        let endoscalar = endoscalar.unpack(dr)?;
 
         self.enforce(dr, &endoscalar, &points)?;
 
@@ -465,8 +470,8 @@ mod tests {
     type E = ConstLen<4>;
 
     use super::{
-        EndoscalarStage, EndoscalingStep, EndoscalingStepWitness, InputsLen, NumStepsLen,
-        PointsStage, PointsWitness,
+        EndoscalingStep, EndoscalingStepWitness, InputsLen, NumStepsLen, PointsStage,
+        PointsWitness, WalkWitness,
     };
     use crate::{
         internal::{nested, tests::assert_stage_values},
@@ -569,8 +574,6 @@ mod tests {
             let step_circuit = EndoscalingStep::<EpAffine, R, ConstLen<NUM_POINTS>, E>::new(step);
             let mut builder = TestRegistryBuilder::new();
             let staged_h = builder.register_circuit(MultiStage::new(step_circuit.clone()))?;
-            let endo_mask_h =
-                builder.register_mask(<EndoscalarStage as StageExt<Fp, R>>::stage_mask()?);
             let pts_mask_h = builder
                 .register_mask(PointsStage::<EpAffine, ConstLen<NUM_POINTS>, E>::stage_mask()?);
             let final_mask_h =
@@ -580,11 +583,13 @@ mod tests {
 
             let staged = MultiStage::new(step_circuit);
 
-            let endoscalar_rx = <EndoscalarStage as StageExt<Fp, R>>::rx(Fp::ZERO, endoscalar)?;
             let points_rx =
                 <PointsStage<EpAffine, ConstLen<NUM_POINTS>, E> as StageExt<Fp, R>>::rx(
                     Fp::ZERO,
-                    &points,
+                    WalkWitness {
+                        endoscalar,
+                        points: &points,
+                    },
                 )?;
             let final_trace = staged
                 .trace(EndoscalingStepWitness {
@@ -597,13 +602,11 @@ mod tests {
             let y = Fp::random(|bytes| rand::rng().fill_bytes(bytes));
 
             // Verify revdot identities for each stage.
-            assert_eq!(endoscalar_rx.revdot(&registry.y(endo_mask_h, y)), Fp::ZERO);
             assert_eq!(points_rx.revdot(&registry.y(pts_mask_h, y)), Fp::ZERO);
             assert_eq!(final_rx.revdot(&registry.y(final_mask_h, y)), Fp::ZERO);
 
             // Verify combined circuit identity.
             let mut lhs = final_rx.clone();
-            lhs.add_assign(&endoscalar_rx);
             lhs.add_assign(&points_rx);
             assert_eq!(lhs.revdot(&registry.y(staged_h, y)), staged.ky((), y)?);
         }
@@ -649,7 +652,6 @@ mod tests {
             let step_circuit = EndoscalingStep::<EpAffine, R, ConstLen<NUM_POINTS>, E>::new(step);
             let mut builder = TestRegistryBuilder::new();
             let staged_h = builder.register_circuit(MultiStage::new(step_circuit.clone()))?;
-            builder.register_mask(<EndoscalarStage as StageExt<Fp, R>>::stage_mask()?);
             builder.register_mask(PointsStage::<EpAffine, ConstLen<NUM_POINTS>, E>::stage_mask()?);
             builder.register_mask(PointsStage::<EpAffine, ConstLen<NUM_POINTS>, E>::final_mask()?);
             let registry = builder.finalize()?;
@@ -666,16 +668,17 @@ mod tests {
 
             let y = Fp::random(|bytes| rand::rng().fill_bytes(bytes));
 
-            let endoscalar_rx = <EndoscalarStage as StageExt<Fp, R>>::rx(Fp::ZERO, endoscalar)?;
             let points_rx =
                 <PointsStage<EpAffine, ConstLen<NUM_POINTS>, E> as StageExt<Fp, R>>::rx(
                     Fp::ZERO,
-                    &points,
+                    WalkWitness {
+                        endoscalar,
+                        points: &points,
+                    },
                 )?;
 
             // Verify combined circuit identity.
             let mut lhs = final_rx.clone();
-            lhs.add_assign(&endoscalar_rx);
             lhs.add_assign(&points_rx);
             assert_eq!(lhs.revdot(&registry.y(staged_h, y)), staged.ky((), y)?);
         }
@@ -694,7 +697,6 @@ mod tests {
 
         let mut builder = TestRegistryBuilder::new();
         let staged_h = builder.register_circuit(MultiStage::new(step.clone()))?;
-        builder.register_mask(<EndoscalarStage as StageExt<Fp, R>>::stage_mask()?);
         builder.register_mask(PointsStage::<EpAffine, ConstLen<NUM_POINTS>, E>::stage_mask()?);
         builder.register_mask(PointsStage::<EpAffine, ConstLen<NUM_POINTS>, E>::final_mask()?);
         let registry = builder.finalize()?;
@@ -702,7 +704,6 @@ mod tests {
         let y = Fp::from(7);
         let sy = registry.y(staged_h, y);
         let ky = staged.ky((), y)?;
-        let endoscalar_rx = <EndoscalarStage as StageExt<Fp, R>>::rx(Fp::ZERO, endoscalar)?;
 
         // The one-point walk must accept its initial point and reject a
         // different output, even though it performs no endoscalings.
@@ -718,9 +719,11 @@ mod tests {
             let points_rx =
                 <PointsStage<EpAffine, ConstLen<NUM_POINTS>, E> as StageExt<Fp, R>>::rx(
                     Fp::ZERO,
-                    &points,
+                    WalkWitness {
+                        endoscalar,
+                        points: &points,
+                    },
                 )?;
-            rx.add_assign(&endoscalar_rx);
             rx.add_assign(&points_rx);
             assert_eq!(rx.revdot(&sy) == ky, valid);
         }
@@ -870,7 +873,6 @@ mod tests {
 
     #[test]
     fn stage_values_matches_wire_count() {
-        assert_stage_values::<Fq, R, _>(&EndoscalarStage);
         // The nested walk's points stage as registered, then the layouts the
         // tests above use: a single point, whole steps, a partial last step.
         assert_stage_values::<_, R, _>(&nested::PointsStage::<EqAffine, Standard>::default());

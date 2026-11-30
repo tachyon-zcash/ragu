@@ -1032,7 +1032,7 @@ mod endpoints {
 
         let native_endpoint =
             stage_wire_indices::<_, R, nested::PointsStage<EqAffine, crate::profile::Standard>>(
-                |stage| wires_of(stage.interstitials.last().unwrap()),
+                |stage| wires_of(stage.points.interstitials.last().unwrap()),
             )?;
         let nested_endpoint =
             stage_wire_indices::<_, R, WalkStage<EpAffine, crate::profile::Standard>>(|stage| {

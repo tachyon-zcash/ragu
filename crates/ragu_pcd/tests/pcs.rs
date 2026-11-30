@@ -43,7 +43,6 @@ fn expected_rx_order() -> Vec<RxIndex> {
         .map(|step| EndoscalingStep(step.try_into().unwrap()))
         .chain([
             Collapse,
-            EndoscalarStage,
             PointsStage,
             BridgePreamble,
             BridgeHash,
@@ -66,7 +65,6 @@ fn expected_circuit_order() -> Vec<InternalCircuitIndex> {
         .map(|step| EndoscalingStep(step.try_into().unwrap()))
         .chain([
             Collapse,
-            EndoscalarStage,
             PointsStage,
             PointsFinalStaged,
             BridgePreamble,

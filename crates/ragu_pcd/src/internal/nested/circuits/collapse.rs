@@ -14,7 +14,7 @@
 //!   that bridge stage before the challenge (see
 //!   [The walked points](#the-walked-points)).
 //! - **The stage contracts.** Every point of the points stage lies on the
-//!   curve, and the endoscalar stage's
+//!   curve, and the stage's
 //!   [`HoistedEndoscalar`](ragu_primitives::HoistedEndoscalar) holds boolean
 //!   bits and the products of those bits.
 //!

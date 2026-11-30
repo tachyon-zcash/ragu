@@ -252,8 +252,6 @@ pub enum NestedRx {
     Collapse,
     /// The rx polynomial of a circuit of the profile's nested extension.
     ExtensionCircuit(u32),
-    /// EndoscalarStage rx polynomial.
-    EndoscalarStage,
     /// PointsStage rx polynomial.
     PointsStage,
     /// Bridge `preamble` rx polynomial.
@@ -943,7 +941,7 @@ impl NestedRx {
 
     const fn derive_all() -> [Self; Self::NUM] {
         let src = crate::internal::nested::RxIndex::ALL;
-        let mut out = [Self::EndoscalarStage; Self::NUM];
+        let mut out = [Self::PointsStage; Self::NUM];
         let mut i = 0;
         while i < Self::NUM {
             out[i] = Self::from_internal(src[i]);
@@ -959,7 +957,6 @@ impl NestedRx {
             I::ExtensionStage(k) => Self::ExtensionStage(k),
             I::EndoscalingStep(n) => Self::EndoscalingStep(n),
             I::Collapse => Self::Collapse,
-            I::EndoscalarStage => Self::EndoscalarStage,
             I::PointsStage => Self::PointsStage,
             I::BridgePreamble => Self::BridgePreamble,
             I::BridgeHash => Self::BridgeHash,

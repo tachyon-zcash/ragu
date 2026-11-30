@@ -462,7 +462,6 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
                     beta_endo,
                     &points,
                     C::ScalarField::ONE.into(),
-                    C::ScalarField::ONE.into(),
                     &mut builder,
                 )
                 .expect("trivial endoscaling");

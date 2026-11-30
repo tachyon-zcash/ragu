@@ -228,7 +228,6 @@ pub struct Proof<C: Cycle, R: Rank> {
     pub(crate) nested_extension_circuit_rxs: Vec<sparse::Polynomial<C::ScalarField, R>>,
     /// The rx polynomials of the stages of the profile's nested extension.
     pub(crate) nested_extension_stage_rxs: Vec<sparse::Polynomial<C::ScalarField, R>>,
-    pub(crate) nested_endoscalar_rx: sparse::Polynomial<C::ScalarField, R>,
     pub(crate) nested_points_rx: Arc<sparse::Polynomial<C::ScalarField, R>>,
 
     // Nested accumulator polynomials (ScalarField, NestedCurve commitment):
@@ -258,7 +257,6 @@ pub struct Proof<C: Cycle, R: Rank> {
     pub(crate) nested_endoscaling_step_commitments: Vec<Cached<C::NestedCurve>>,
     pub(crate) nested_extension_circuit_commitments: Vec<Cached<C::NestedCurve>>,
     pub(crate) nested_extension_stage_commitments: Vec<Cached<C::NestedCurve>>,
-    pub(crate) nested_endoscalar_commitment: Cached<C::NestedCurve>,
     pub(crate) nested_points_commitment: Cached<C::NestedCurve>,
 
     // Nested accumulator commitment caches
@@ -465,7 +463,6 @@ impl<C: Cycle, R: Rank> core::ops::Index<nested::RxIndex> for Proof<C, R> {
             ExtensionCircuit(k) => &self.nested_extension_circuit_rxs[k as usize],
             ExtensionStage(k) => &self.nested_extension_stage_rxs[k as usize],
             Collapse => &self.nested_collapse_rx,
-            EndoscalarStage => &self.nested_endoscalar_rx,
             PointsStage => self.nested_points_rx.as_ref(),
             BridgePreamble => self.bridge_preamble_rx.as_ref(),
             BridgeHash => self.bridge_hash_rx.as_ref(),
@@ -791,10 +788,6 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
         self.nested_endoscaling_step_commitments[step as usize].0
     }
 
-    pub(crate) fn nested_endoscalar_commitment(&self) -> C::NestedCurve {
-        self.nested_endoscalar_commitment.0
-    }
-
     pub(crate) fn nested_points_commitment(&self) -> C::NestedCurve {
         self.nested_points_commitment.0
     }
@@ -823,7 +816,6 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
             EndoscalingStep(step) => self.nested_endoscaling_step_commitment(step),
             ExtensionCircuit(k) => self.nested_extension_circuit_commitments[k as usize].0,
             ExtensionStage(k) => self.nested_extension_stage_commitments[k as usize].0,
-            EndoscalarStage => self.nested_endoscalar_commitment(),
             PointsStage => self.nested_points_commitment(),
             BridgePreamble => self.bridge_preamble_commitment,
             BridgeHash => self.bridge_hash_commitment,

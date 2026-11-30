@@ -179,16 +179,20 @@ impl<P: Profile> Len for NumInternal<P> {
     }
 }
 
-/// The nested points stage, over the native batch's commitments, for host
-/// curve `C` in profile `P`.
+/// The nested points stage, holding the walk's endoscalar and the native
+/// batch's commitments, for host curve `C` in profile `P`.
 pub type PointsStage<C, P> =
     endoscalar::PointsStage<C, NumPoints<P>, Endoscalings<P>, stages::bridge_hash::Stage<C>>;
 
 /// The nested points stage's witness.
 pub type PointsWitness<C, P> = endoscalar::PointsWitness<C, NumPoints<P>, Endoscalings<P>>;
 
-/// The nested points stage's output gadget.
+/// The points of the nested points stage's output gadget.
 pub type Points<'dr, D, C, P> = endoscalar::Points<'dr, D, C, NumPoints<P>, Endoscalings<P>>;
+
+/// The nested points stage's witness: the endoscalar and the points.
+pub type WalkWitness<'source, C, P> =
+    endoscalar::WalkWitness<'source, C, NumPoints<P>, Endoscalings<P>>;
 
 /// A nested endoscaling step.
 pub type EndoscalingStep<C, R, P> =
@@ -203,9 +207,9 @@ pub type EndoscalingStepWitness<'source, C, P> =
 pub const NUM_INSTANCE_CIRCUITS: usize = 1;
 
 /// The nested rx polynomials that are not endoscaling steps: the instance
-/// circuits', the endoscalar and points stages', the nine bridge stages'
-/// and the challenge stage's.
-pub const NUM_FIXED_RX: usize = NUM_INSTANCE_CIRCUITS + 12;
+/// circuits', the points stage's, the nine bridge stages' and the
+/// challenge stage's.
+pub const NUM_FIXED_RX: usize = NUM_INSTANCE_CIRCUITS + 11;
 
 /// The nested internal circuits that are not endoscaling steps: the rx
 /// polynomials' circuits and stages, and the two final stage masks.
@@ -357,8 +361,6 @@ pub enum InternalCircuitIndex {
     /// A circuit of the profile's nested extension (see
     /// [`Extension`](crate::profile::Extension)).
     ExtensionCircuit(u32),
-    /// `EndoscalarStage` stage mask.
-    EndoscalarStage,
     /// `PointsStage` stage mask.
     PointsStage,
     /// `PointsStage` final staged mask.
@@ -420,7 +422,6 @@ impl InternalCircuitIndex {
             }
         }
         push(&mut slots, &mut c, Self::Collapse);
-        push(&mut slots, &mut c, Self::EndoscalarStage);
         push(&mut slots, &mut c, Self::PointsStage);
         push(&mut slots, &mut c, Self::PointsFinalStaged);
         push(&mut slots, &mut c, Self::BridgePreamble);
@@ -488,20 +489,19 @@ impl InternalCircuitIndex {
             ExtensionCircuit(i) => {
                 steps + NUM_INSTANCE_CIRCUITS + super::checked_index(i, extension.circuits)
             }
-            EndoscalarStage => mask,
-            PointsStage => mask + 1,
-            PointsFinalStaged => mask + 2,
-            BridgePreamble => mask + 3,
-            BridgeHash => mask + 4,
-            BridgeSPrime => mask + 5,
-            BridgeInnerError => mask + 6,
-            BridgeOuterError => mask + 7,
-            BridgeAB => mask + 8,
-            BridgeQuery => mask + 9,
-            BridgeF => mask + 10,
-            BridgeEval => mask + 11,
-            ChallengeStage => mask + 12,
-            ChallengeFinalStaged => mask + 13,
+            PointsStage => mask,
+            PointsFinalStaged => mask + 1,
+            BridgePreamble => mask + 2,
+            BridgeHash => mask + 3,
+            BridgeSPrime => mask + 4,
+            BridgeInnerError => mask + 5,
+            BridgeOuterError => mask + 6,
+            BridgeAB => mask + 7,
+            BridgeQuery => mask + 8,
+            BridgeF => mask + 9,
+            BridgeEval => mask + 10,
+            ChallengeStage => mask + 11,
+            ChallengeFinalStaged => mask + 12,
             ExtensionMask(i) => mask + NUM_FIXED_MASKS + super::checked_index(i, extension.masks),
         };
         CircuitIndex::new(pos)
@@ -511,7 +511,6 @@ impl InternalCircuitIndex {
     /// mask or an extension's mask.
     pub fn stage(self) -> Option<RxIndex> {
         Some(match self {
-            Self::EndoscalarStage => RxIndex::EndoscalarStage,
             Self::PointsStage => RxIndex::PointsStage,
             Self::BridgePreamble => RxIndex::BridgePreamble,
             Self::BridgeHash => RxIndex::BridgeHash,
@@ -534,11 +533,9 @@ impl InternalCircuitIndex {
         use InternalCircuitIndex::*;
         match self {
             EndoscalingStep(_) | Collapse | ExtensionCircuit(_) => false,
-            EndoscalarStage | PointsStage | PointsFinalStaged | BridgePreamble | BridgeHash
-            | BridgeSPrime | BridgeInnerError | BridgeOuterError | BridgeAB | BridgeQuery
-            | BridgeF | BridgeEval | ChallengeStage | ChallengeFinalStaged | ExtensionMask(_) => {
-                true
-            }
+            PointsStage | PointsFinalStaged | BridgePreamble | BridgeHash | BridgeSPrime
+            | BridgeInnerError | BridgeOuterError | BridgeAB | BridgeQuery | BridgeF
+            | BridgeEval | ChallengeStage | ChallengeFinalStaged | ExtensionMask(_) => true,
         }
     }
 }
@@ -556,9 +553,7 @@ pub enum RxIndex {
     Collapse,
     /// The rx polynomial of a circuit of the profile's nested extension.
     ExtensionCircuit(u32),
-    /// EndoscalarStage rx polynomial.
-    EndoscalarStage,
-    /// PointsStage rx polynomial.
+    /// PointsStage rx polynomial: the walk's endoscalar and its points.
     PointsStage,
     /// Bridge `preamble` rx polynomial.
     BridgePreamble,
@@ -592,11 +587,10 @@ impl RxIndex {
     /// The rx polynomials of the instance circuits, in claim order.
     pub const INSTANCE: [Self; NUM_INSTANCE_CIRCUITS] = [Self::Collapse];
 
-    /// The twelve nested stages, in the order of their gates: the chain an
+    /// The eleven nested stages, in the order of their gates: the chain an
     /// instance circuit reserves and loads (see
     /// [`load_all`](circuits::common::load_all)).
-    pub const STAGES: [Self; 12] = [
-        Self::EndoscalarStage,
+    pub const STAGES: [Self; 11] = [
         Self::BridgeHash,
         Self::PointsStage,
         Self::BridgePreamble,
@@ -647,7 +641,6 @@ impl RxIndex {
             }
         }
         push(&mut slots, &mut c, Self::Collapse);
-        push(&mut slots, &mut c, Self::EndoscalarStage);
         push(&mut slots, &mut c, Self::PointsStage);
         push(&mut slots, &mut c, Self::BridgePreamble);
         push(&mut slots, &mut c, Self::BridgeHash);
@@ -699,26 +692,25 @@ impl RxIndex {
         match self {
             EndoscalingStep(i) => super::checked_index(i, steps),
             Collapse => steps,
-            EndoscalarStage => steps + 1,
-            PointsStage => steps + 2,
-            BridgePreamble => steps + 3,
-            BridgeHash => steps + 4,
-            BridgeSPrime => steps + 5,
-            BridgeInnerError => steps + 6,
-            BridgeOuterError => steps + 7,
-            BridgeAB => steps + 8,
-            BridgeQuery => steps + 9,
-            BridgeF => steps + 10,
-            BridgeEval => steps + 11,
-            ChallengeStage => steps + 12,
+            PointsStage => steps + 1,
+            BridgePreamble => steps + 2,
+            BridgeHash => steps + 3,
+            BridgeSPrime => steps + 4,
+            BridgeInnerError => steps + 5,
+            BridgeOuterError => steps + 6,
+            BridgeAB => steps + 7,
+            BridgeQuery => steps + 8,
+            BridgeF => steps + 9,
+            BridgeEval => steps + 10,
+            ChallengeStage => steps + 11,
             ExtensionCircuit(i) => {
                 steps
-                    + 13
+                    + 12
                     + super::checked_index(i, crate::profile::extension_lengths::<P>(true).circuits)
             }
             ExtensionStage(i) => {
                 steps
-                    + 13
+                    + 12
                     + crate::profile::extension_lengths::<P>(true).circuits
                     + super::checked_index(i, crate::profile::extension_lengths::<P>(true).stages)
             }
@@ -815,10 +807,6 @@ pub fn register_all<'params, C: ProfiledCycle, R: Rank>(
                 let circuit = circuits::collapse::Circuit::<C::HostCurve, R, C::Profile>::new();
                 pages.circuit(registry, MultiStage::new(circuit))?
             }
-            EndoscalarStage => registry.register_mask(<endoscalar::EndoscalarStage as StageExt<
-                C::ScalarField,
-                R,
-            >>::stage_mask()?),
             PointsStage => {
                 registry.register_mask(self::PointsStage::<C::HostCurve, C::Profile>::stage_mask()?)
             }

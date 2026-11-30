@@ -646,15 +646,15 @@ fn nested_collapse_holds_every_walked_point_to_another_stage() -> Result<()> {
             .collect::<Vec<_>>()
     };
     let walked = degrees(stage_wire_indices::<Fq, R, Points>(|points| {
-        let mut wires = wires_of(&points.initial)?;
-        for input in points.inputs.iter() {
+        let mut wires = wires_of(&points.points.initial)?;
+        for input in points.points.inputs.iter() {
             wires.extend(wires_of(input)?);
         }
         Ok(wires)
     })?);
     let interstitials = degrees(stage_wire_indices::<Fq, R, Points>(|points| {
         let mut wires = Vec::new();
-        for interstitial in points.interstitials.iter() {
+        for interstitial in points.points.interstitials.iter() {
             wires.extend(wires_of(interstitial)?);
         }
         Ok(wires)
