@@ -1579,10 +1579,18 @@ mod commitments {
             (binding + beta_term).to_affine(),
             "challenge commitment is not the generator combination of the lifts"
         );
+        // A binder that adds beta's term exports the whole commitment.
+        let binder_adds_beta =
+            <crate::profile::Standard as crate::profile::Profile>::MERGE_NATIVE_HASHES_COLLAPSE;
+        let exported = if binder_adds_beta {
+            binding + beta_term
+        } else {
+            binding
+        };
         assert_eq!(
             parent.nested_challenges_binding(),
-            binding.to_affine(),
-            "the exported binding is not the commitment without beta's term"
+            exported.to_affine(),
+            "the exported binding is not the commitment, less beta's term unless the binder adds it"
         );
 
         // 3. The eval stage's partials are the running sums the binders check;
@@ -1608,7 +1616,9 @@ mod commitments {
                 assert_eq!(partials.partials[k], acc.to_affine(), "partial {k}");
             }
         }
-        assert_eq!(parent.nested_challenges_binding(), partials.binding);
+        if !binder_adds_beta {
+            assert_eq!(parent.nested_challenges_binding(), partials.binding);
+        }
 
         Ok(())
     }

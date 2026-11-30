@@ -1424,7 +1424,7 @@ fn test_extension_hooks_register_without_a_prover() {
 
 /// Enough native extension circuits overflow the gate budget, since the
 /// fuse's own circuits grow with every polynomial a proof carries: 160
-/// do, and 128 still fit. Both at a small header, where the challenge
+/// do, and 124 still fit. Both at a small header, where the challenge
 /// binders leave room.
 #[test]
 fn test_extension_overflowing_the_fuse_is_rejected() {
@@ -1433,11 +1433,11 @@ fn test_extension_overflowing_the_fuse_is_rejected() {
     use crate::profile::{NO_NATIVE_EXTENSION_PROVER, Profiled, testing::Hooked};
 
     let params = crate::pasta::baked();
-    let fitting = ApplicationBuilder::<Profiled<Pasta, Hooked<128>>, R, 4>::new().finalize(params);
+    let fitting = ApplicationBuilder::<Profiled<Pasta, Hooked<124>>, R, 4>::new().finalize(params);
     assert!(
         matches!(fitting, Err(Error::Initialization(source))
             if source.to_string() == NO_NATIVE_EXTENSION_PROVER),
-        "128 extension circuits should fit"
+        "124 extension circuits should fit"
     );
     let result = ApplicationBuilder::<Profiled<Pasta, Hooked<160>>, R, 4>::new().finalize(params);
     assert!(

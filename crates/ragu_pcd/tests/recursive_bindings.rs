@@ -111,9 +111,25 @@ mod challenge_binding {
         ))
     }
 
+    /// Whether the challenge binder adds the beta term itself, so that the
+    /// proof's binding is the challenge stage's whole commitment rather than
+    /// the commitment without its beta term.
+    const BINDER_ADDS_BETA: bool =
+        <crate::profile::Standard as crate::profile::Profile>::MERGE_NATIVE_HASHES_COLLAPSE;
+
+    fn beta_generator(app: &support::App) -> EpAffine {
+        C::nested_generators(app.params).g()[crate::internal::native::stages::eval::generator_index::<
+            C,
+            R,
+        >(
+            crate::internal::nested::stages::challenges::BETA_INDEX,
+        )]
+    }
+
     /// Repair the stage, its cache, every running binder partial, the exported
-    /// partial, and the eval bridge's copy of the changed native eval commitment.
-    /// The native transcript challenges deliberately remain the original ones.
+    /// binding, and the eval bridge's copy of the changed native eval
+    /// commitment. The native transcript challenges deliberately remain the
+    /// original ones.
     fn install_lifts(
         app: &support::App,
         proof: &mut Proof<C, R>,
@@ -125,7 +141,11 @@ mod challenge_binding {
         proof.nested_challenges_rx =
             challenges::Stage::<EqAffine, R, crate::profile::Standard>::rx(Fq::ZERO, changed)?;
         proof.nested_challenges_commitment.0 = nested_commit(app, &proof.nested_challenges_rx);
-        proof.nested_challenges_binding = partials.binding;
+        proof.nested_challenges_binding = if BINDER_ADDS_BETA {
+            (partials.binding.to_projective() + beta_generator(app) * changed.beta).to_affine()
+        } else {
+            partials.binding
+        };
         let wires =
             stage_wire_indices::<_, R, native::stages::eval::Stage<C, R, HEADER_SIZE>>(|stage| {
                 wires_of(&stage.partials)
@@ -152,16 +172,17 @@ mod challenge_binding {
         Ok(())
     }
 
-    /// This is precisely the equality the parent completes with pre_beta.
+    /// This is precisely the equality the parent checks: the binding,
+    /// completed with pre_beta unless the binder already added it, is the
+    /// challenge stage's commitment.
     fn assert_complete_binding(app: &support::App, proof: &Proof<C, R>) -> Result<()> {
-        let beta_generator = C::nested_generators(app.params).g()
-            [crate::internal::native::stages::eval::generator_index::<C, R>(
-                crate::internal::nested::stages::challenges::BETA_INDEX,
-            )];
+        let beta_term = if BINDER_ADDS_BETA {
+            Ep::identity()
+        } else {
+            beta_generator(app) * nested::challenge::<C>(proof.pre_beta())?
+        };
         assert_eq!(
-            (proof.nested_challenges_binding.to_projective()
-                + beta_generator * nested::challenge::<C>(proof.pre_beta())?)
-            .to_affine(),
+            (proof.nested_challenges_binding.to_projective() + beta_term).to_affine(),
             proof.nested_challenges_commitment(),
             "the repaired parent beta-binding relation must hold"
         );
@@ -263,10 +284,7 @@ mod challenge_binding {
             reblind_first,
             "honest",
         )?;
-        let beta_generator = C::nested_generators(app.params).g()
-            [crate::internal::native::stages::eval::generator_index::<C, R>(
-                crate::internal::nested::stages::challenges::BETA_INDEX,
-            )];
+        let beta_generator = beta_generator(app);
         let mut mutations = Vec::new();
         for case in ["partial", "pre_beta", "pre_beta_with_compensating_partial"] {
             let (mut proof, data) = honest.clone().into_parts();
@@ -293,12 +311,16 @@ mod challenge_binding {
                 let new_beta = nested::challenge::<C>(proof.pre_beta())?;
                 assert_ne!(new_beta, old_beta);
                 if case == "pre_beta_with_compensating_partial" {
-                    proof.nested_challenges_binding =
-                        (proof.nested_challenges_binding.to_projective()
-                            + beta_generator * (old_beta - new_beta))
-                            .to_affine();
+                    // A binding without the beta term absorbs the change;
+                    // a binding that holds it already agrees unchanged.
+                    if !BINDER_ADDS_BETA {
+                        proof.nested_challenges_binding =
+                            (proof.nested_challenges_binding.to_projective()
+                                + beta_generator * (old_beta - new_beta))
+                                .to_affine();
+                    }
                     // The entire parent binding still agrees, even though the
-                    // partial and pre_beta each differ from the child's trace.
+                    // binding or pre_beta differs from the child's trace.
                     assert_complete_binding(app, &proof)?;
                 }
             }

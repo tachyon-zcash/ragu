@@ -819,7 +819,7 @@ fn solve_finds_a_fixed_point_for_wider_profiles() {
         let shape = Shape::solve(native_extension, nested_extension, 0, 4, 4);
         let again = Shape::with_native_steps(
             shape.native_steps,
-            native_extension,
+            native::DEFAULT_FIXED_RX + native_extension,
             nested_extension,
             0,
             0,

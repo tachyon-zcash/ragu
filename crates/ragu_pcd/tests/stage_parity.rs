@@ -553,16 +553,29 @@ fn check_reservations<C: ProfiledCycle, const HEADER_SIZE: usize>(params: &C::Pa
     let stage = native_stage::<C, R, HEADER_SIZE>;
     let of = |which| typed(&claims, which, stage);
 
-    check_reserved(
-        Circuit::Hashes,
-        circuits::hashes::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params, log2_circuits),
-        &of(Circuit::Hashes),
-    );
-    check_reserved(
-        Circuit::Collapse,
-        circuits::collapse::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params),
-        &of(Circuit::Collapse),
-    );
+    // A profile that merges the hashes circuit with collapse registers the
+    // merged circuit in the hashes slot and has no collapse circuit.
+    if <C::Profile as Profile>::MERGE_NATIVE_HASHES_COLLAPSE {
+        check_reserved(
+            Circuit::Hashes,
+            circuits::collapse::WithHashes::<C, R, HEADER_SIZE, Revdot<C>>::new(
+                params,
+                log2_circuits,
+            ),
+            &of(Circuit::Hashes),
+        );
+    } else {
+        check_reserved(
+            Circuit::Hashes,
+            circuits::hashes::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params, log2_circuits),
+            &of(Circuit::Hashes),
+        );
+        check_reserved(
+            Circuit::Collapse,
+            circuits::collapse::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params),
+            &of(Circuit::Collapse),
+        );
+    }
     check_reserved(
         Circuit::ComputeV,
         circuits::compute_v::Circuit::<C, R, HEADER_SIZE>::new(params),

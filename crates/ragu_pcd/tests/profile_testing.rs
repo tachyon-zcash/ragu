@@ -70,6 +70,12 @@ pub(crate) struct Twin;
 
 impl Profile for Twin {
     const NAME: &'static str = "twin";
+    const NATIVE_COMPUTE_V_CHALLENGES: usize = <Standard as Profile>::NATIVE_COMPUTE_V_CHALLENGES;
+    const NATIVE_ENDOSCALINGS_PER_STEP: usize = <Standard as Profile>::NATIVE_ENDOSCALINGS_PER_STEP;
+    const NESTED_ENDOSCALINGS_PER_STEP: usize = <Standard as Profile>::NESTED_ENDOSCALINGS_PER_STEP;
+    const NATIVE_WALK_CHECKS_IN_BINDER: bool = <Standard as Profile>::NATIVE_WALK_CHECKS_IN_BINDER;
+    const MERGE_NATIVE_HASHES_COLLAPSE: bool = <Standard as Profile>::MERGE_NATIVE_HASHES_COLLAPSE;
+    const NESTED_TAIL_IN_COLLAPSE: bool = <Standard as Profile>::NESTED_TAIL_IN_COLLAPSE;
     const NATIVE_EXTENSION: usize = 0;
     const NESTED_EXTENSION: usize = 0;
 
