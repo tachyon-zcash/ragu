@@ -1,6 +1,6 @@
 //! Stage wire indices and their locations in rx polynomials.
 //!
-//! [`StageExt::rx`](super::StageExt::rx) writes packed multiplication rows
+//! [`StageExt::rx`] writes packed multiplication rows
 //! followed by the linear allocations. These helpers identify the physical
 //! wire of each stage field and read its value from the polynomial.
 

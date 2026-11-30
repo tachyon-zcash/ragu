@@ -562,8 +562,7 @@ impl RxIndex {
     /// equal to the number of entries in [`RxIndex::ALL`].
     pub const NUM: usize = NUM_ENDOSCALING_STEP_CIRCUITS + NUM_FIXED_RX;
 
-    /// The rx polynomials of the instance circuits, in
-    /// [`InternalCircuitIndex::INSTANCE`] order.
+    /// The rx polynomials of the instance circuits, in claim order.
     pub const INSTANCE: [Self; NUM_INSTANCE_CIRCUITS] = [Self::Collapse];
 
     /// The twelve nested stages, in the order of their gates: the chain an
