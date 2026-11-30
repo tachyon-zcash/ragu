@@ -356,9 +356,9 @@ computes the trace `bridge_hash_rx` as a stage polynomial $\in\F_q[X]$, then com
 The prover constructs the `BridgeHash` stage with a zero alpha (most stages take a random alpha), with only $x$ and $y$ of the point as nonzero coefficients.
 The recomputed digest is then the fixed linear combination $x \cdot G_i + y \cdot G_j$ of two generators.
 `BridgeHash` registers the ordinary stage mask, which checks the stage's support but does not by itself require this zero-alpha encoding.
-`BridgeHash` comes directly after the endoscalar stage and before the points stage.
+`BridgeHash` is the first nested stage, before the points stage.
 The digest depends on the stage's position.
-The endoscalar stage has a fixed size (the 143-bit endoscalar encoding), thus the position does not move when the walk or `Preamble` grows.
+No stage precedes it, so the position does not move when the walk or `Preamble` grows.
 Binding follows from the binding of the commitment: two points with the same digest are two openings of one commitment.
 
 `O1` stays in the nested `Preamble`, and `BridgeHash` holds a copy; the nested `collapse` circuit enforces the two to be equal.
@@ -565,6 +565,9 @@ Profile preparation hooks receive only the enclosing challenges available at the
 | Before $x$ | Second auxiliaries | Nested `Ab` | Native `PointsAb` |
 | Before $\alpha$ | Final auxiliaries; query points and values | Nested `Query` | Native `Query`, then `PointsF` |
 
+The table is for a profile that commits all four native points stages, such as the Aggregator.
+A profile that sets `NATIVE_POINTS_PREAMBLE_IN_BINDING` holds the native copy before $w$ in `PointsBinding`.
+A profile that sets `NATIVE_POINTS_DIGESTED`, such as Standard, commits no native points stage between $w$ and `pre_beta`, so it must commit every nested polynomial before $w$.
 The last nested copy is bound to the early native query copy, so its later appearance in `PointsF` cannot move its commitment past $\alpha$. All phase copies are bound to the actual walk points. The quotient is fixed before $u$; `EvalStage` fixes the evaluations before `pre_beta`.
 
 C3 applies to every random identity test. In particular, a decompression consumer must commit the restriction coordinates before outer $w$, then constrain transcript replay to those early wires, as the aggregator's decompression circuits hold the input stage's coordinates to the values they derive from the compressed proof. A separately witnessed late copy does not establish that binding. Inner compression's challenges are the endoscalar lifts of its own transcript's squeezes, as the outer fuse's are of its own, and the two must remain distinct. Using an online commitment as the IPA's folded generator requires the same ordered generator basis as that IPA.

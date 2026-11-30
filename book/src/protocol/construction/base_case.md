@@ -50,15 +50,16 @@ counterpart of a challenge equal to one.
 | $m(W, x, y)$ | $m(W, 1, 1)$, the true restriction |
 | $m_q(W, x_q, y_q)$ | $m_q(W, 1_q, 1_q)$, the true restriction |
 | $o_0$, $o_1$ | the padding polynomial |
-| the polynomials of the five native internal circuits other than the standalone endoscaling steps, and the stages `Preamble`, `InnerError`, `OuterError`, `Query` | $\mathbf{1}$ |
+| the polynomials of the four native internal circuits other than the standalone endoscaling steps, and the stages `Preamble`, `InnerError`, `OuterError`, `Query` | $\mathbf{1}$ |
 | `Eval` stage | a true stage with $\v{a}_0 = 1$: evaluations zero, and the partial sums of the challenge stage commitment |
-| the five native points input stages, `PointsWalk` and the six native `EndoscalingStep` polynomials | a true native walk over placeholder points |
+| `PointsBinding`, `PointsWalk` and the six native `EndoscalingStep` polynomials | a true native walk over placeholder points |
+| `points_digest_y`, `points_digest_x`, `points_digest_u` | the [digests](walks.md#fixing-order) of the placeholder points that `PointsWalk` holds in `own` |
 | $p_q$, $P_q$ | the Horner combination of the polynomials behind those placeholders, and the walk's output |
 | `ChallengeStage` | $\v{a}_0 = 0$, every lift $1_q$, $\sigma = +1$, $\beta_q = 1_q$ |
 | nested `Collapse` | $\mathbf{1}$ |
 | `BridgeHash` | the stage of $O_1$ with $\v{a}_0 = 0$ |
 | the other eight bridge stages | true stages with $\v{a}_0 = 1$ over the commitments above, with every quotient coefficient, target, collapsed value, claimed value and evaluation zero |
-| `EndoscalarStage`, `PointsStage` and the eight nested `EndoscalingStep` polynomials | a true nested walk over placeholder points |
+| `PointsStage` and the six nested `EndoscalingStep` polynomials | a true nested walk over placeholder points |
 | $p$, $P$ | the Horner combination of the polynomials behind those placeholders, and the walk's output |
 
 The placeholder points of each walk are commitments of polynomials that the
@@ -86,7 +87,7 @@ Finalizing an application runs
 $$\pi_{\text{boot}} = \text{fuse}(\texttt{Bootstrap}, (\pi_{\text{dummy}}, \texttt{Dummy}), (\pi_{\text{dummy}}, \texttt{Dummy}))$$
 
 once, with a fixed random seed. `Bootstrap` is an internal step at native
-registry index $56$. Its input headers are both `Dummy`, its output header is
+registry index $23$. Its input headers are both `Dummy`, its output header is
 the unit header, and it has no witness and opens no online slot, so each of its
 output slots is opened at $\zeta$ and constrained to equal one.
 

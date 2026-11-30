@@ -36,14 +36,18 @@ stage polynomials.
 
 | Side | Circuit Polynomials | Stage Polynomials |
 |---|---|---|
-| native, 21 | `Hashes`, `ComputeV`, `BindChallenges(0)`, `BindEndoscalar`, `EndoscalingStep(0..=5)` | `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsPreamble`, `PointsRegistryWx`, `PointsAb`, `PointsF`, `PointsWalk` |
-| nested, 20 | `EndoscalingStep(0..=6)`, `Collapse` | `EndoscalarStage`, `PointsStage`, `BridgePreamble`, `BridgeHash`, `BridgeSPrime`, `BridgeInnerError`, `BridgeOuterError`, `BridgeAB`, `BridgeQuery`, `BridgeF`, `BridgeEval`, `ChallengeStage` |
+| native, 17 | `Hashes`, `ComputeV`, `BindChallenges(0)`, `BindEndoscalar`, `EndoscalingStep(0..=5)` | `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsWalk` |
+| nested, 18 | `EndoscalingStep(0..=5)`, `Collapse` | `PointsStage`, `BridgePreamble`, `BridgeHash`, `BridgeSPrime`, `BridgeInnerError`, `BridgeOuterError`, `BridgeAB`, `BridgeQuery`, `BridgeF`, `BridgeEval`, `ChallengeStage` |
 
 Each polynomial is stored with its commitment, $R[\cdot] \in \E_q$ for a native
 one and $R_q[\cdot] \in \E_p$ for a nested one. A fuse draws the
 [free coefficients](wiring.md#blind-gate) of each uniformly at random, except
 those of the three nested stages that the
-[stage table](stage_contents.md#nested-stages) lists with fixed ones.
+[stage table](stage_contents.md#nested-stages) lists with fixed ones. A profile
+that commits the native stages `points::PreambleStage`,
+`points::RegistryWxStage`, `points::AbStage` and `points::FStage` also stores
+their polynomials, `PointsPreamble`, `PointsRegistryWx`, `PointsAb` and
+`PointsF`.
 
 The [step circuit](setup.md#step-circuit) is not in the frontier. Its trace
 depends on no challenge of the fuse after $w$, so the fuse folds the claim about
@@ -57,6 +61,7 @@ of that trace.
 | `circuit_id` | native registry index of the step's circuit |
 | challenges | $w, y, z, \mu, \mu', x, \alpha, u, \text{pre\_beta} \in \F_p$ |
 | `nested_challenges_binding` | a point of $\E_p$, defined with the [challenge stage](stage_contents.md#challenge-stage) |
+| digests | `points_digest_y`, `points_digest_x`, `points_digest_u` $\in \F_p$, the [digests](walks.md#fixing-order) of the step's own nested commitments |
 | `bridge_alpha` | an element of $\F_q$ whose square is the $\v{a}_0$ of the `BridgeAB` stage |
 
 The proof has no field for a header. Its output header is recomputed from the
@@ -78,8 +83,9 @@ practice, the prover forms some of the commitments without committing.
   computed from $p$ and $p_q$.
 
 One polynomial is derived: $r_q[\texttt{BridgeAB}]$ is the
-[stage polynomial](staging.md#stage-polynomial) over $[A]$, $[B]$ and
-$R[\texttt{PointsAb}]$ with $\v{a}_0 = \texttt{bridge\_alpha}^2$.[^whysquared]
+[stage polynomial](staging.md#stage-polynomial) over $[A]$ and $[B]$ with
+$\v{a}_0 = \texttt{bridge\_alpha}^2$.[^whysquared] In a profile that commits
+`points::AbStage`, the stage also holds $R[\texttt{PointsAb}]$.
 The stage holds nothing but commitments that the proof already has, so storing
 `bridge_alpha` is enough to rebuild its polynomial.
 
@@ -94,13 +100,13 @@ The proof does not store the quotient polynomials $f$ and $f_q$ of the
 trace, or the fuse's [randomizers](claims.md#randomizer). Those exist only
 during the fuse.
 
-A Standard proof holds one `BindChallenges` polynomial, six native and eight
+A Standard proof holds one `BindChallenges` polynomial, six native and six
 nested `EndoscalingStep` polynomials, with matching commitments.
 
 ## Native Unified Instance {#native-unified}
 
 The native internal circuits share one public instance, the native **unified
-instance**, of $25$ **slots** and $39$ wires $U_1, \dots, U_{39}$. A point takes
+instance**, of $28$ **slots** and $42$ wires $U_1, \dots, U_{42}$. A point takes
 two wires. Each slot is covered by exactly one circuit, which computes or
 receives it. Coverage alone does not constrain a received value to the
 commitment it names.
@@ -131,6 +137,9 @@ commitment it names.
 | `nested_a_commitment` | 34, 35 | $[A_q]$ | `bind_endoscalar` |
 | `nested_b_commitment` | 36, 37 | $[B_q]$ | `bind_endoscalar` |
 | `nested_registry_xy_commitment` | 38, 39 | $[m_q(W, x_q, y_q)]$ | `bind_endoscalar` |
+| `points_digest_y` | 40 | the [digest](walks.md#fixing-order) of the points fixed before $y$ | `bind_endoscalar` |
+| `points_digest_x` | 41 | the digest of the points fixed before $x$ | `bind_endoscalar` |
+| `points_digest_u` | 42 | the digest of the points fixed before $u$ | `bind_endoscalar` |
 
 In particular, `hashes` exposes `bridge_hash_commitment` without absorbing
 it. Before $y$, `BridgeSPrime` fixes the native preamble's copy of its
@@ -138,10 +147,14 @@ coordinates. Native `collapse` equates that copy with the unified point. A
 parent's native `collapse`, or the terminal verifier for a root, binds that point to
 the `BridgeHash` stage commitment.
 
+`hashes` reads the three digests and absorbs each of them into its transcript.
+A profile that does not set `NATIVE_POINTS_DIGESTED` sets the digests to zero
+and does not absorb them.
+
 The instance polynomial of a circuit whose public output is this instance alone
 is
 
-$$k_{\text{uni}}(Y) = \text{Horner}_Y[U_1, \dots, U_{39}, 0, 1].$$
+$$k_{\text{uni}}(Y) = \text{Horner}_Y[U_1, \dots, U_{42}, 0, 1].$$
 
 The zero before the trailing one is a suffix. It distinguishes an internal
 circuit from a step circuit, in which the coefficient of $Y^1$ is a header
@@ -151,7 +164,7 @@ One circuit writes more than the instance. The public output of `hashes` also
 carries the output header of its fuse and the domain point
 $\omega_{\text{id}}$ of the fuse's `circuit_id`:
 
-$$k_{\text{bridge}}(Y) = \text{Horner}_Y[U_1, \dots, U_{39}, \text{hdr}_O, \omega_{\text{id}}, 0, 1].$$
+$$k_{\text{bridge}}(Y) = \text{Horner}_Y[U_1, \dots, U_{42}, \text{hdr}_O, \omega_{\text{id}}, 0, 1].$$
 
 These are the header and the index that the fuse's own
 [application claim](claims.md#native-targets) was folded with. A parent has its
@@ -173,14 +186,14 @@ same superscript, as in $w^{(i)}$, $c^{(i)}$ and $v^{(i)}$.
 ## Nested Unified Instance {#nested-unified}
 
 The nested `Collapse` circuit uses the nested
-unified instance, of five scalars and $16$ points of $\E_q$.
+unified instance, of five scalars and $12$ points of $\E_q$.
 
 | Slot | Value | Constrained By |
 |---|---|---|
 | `c` | $c_q$ | `Collapse` |
 | `v` | $v_q$ | `Collapse` |
 | `x`, `y`, `u` | $x_q$, $y_q$, $u_q$ | `Collapse` |
-| `exported` | $E_0, \dots, E_{15}$ | `Collapse` |
+| `exported` | $E_0, \dots, E_{11}$ | `Collapse` |
 
 The exported points are the native commitments that a parent's nested walk
 consumes. The bridge stages of this fuse hold each of them except $P$, which is
@@ -198,18 +211,18 @@ the output of this fuse's own nested walk.
 | 7 | $[m(W, x, y)]$ | `BridgeQuery.registry_xy` |
 | 8 | $P$ | the last interstitial of `PointsStage` |
 | 9 | $R[\texttt{PointsBinding}]$ | `BridgePreamble.native_points_binding` |
-| 10 | $R[\texttt{PointsPreamble}]$ | `BridgePreamble.native_points_preamble` |
-| 11 | $R[\texttt{PointsRegistryWx}]$ | `BridgeSPrime.native_points_registry_wx` |
-| 12 | $R[\texttt{PointsAb}]$ | `BridgeAB.native_points_ab` |
-| 13 | $R[\texttt{PointsF}]$ | `BridgeF.native_points_f` |
-| 14, 15 | $O_0$, $O_1$ | `BridgePreamble.online_commitments` |
+| 10, 11 | $O_0$, $O_1$ | `BridgePreamble.online_commitments` |
+
+A profile that commits more native points stages exports their commitments
+after $R[\texttt{PointsBinding}]$, in [rx order](setup.md#rx-order), and
+before $O_0$ and $O_1$.
 
 With each point written as its two coordinates,
 
-$$k_q(Y) = \text{Horner}_Y[c_q, v_q, x_q, y_q, u_q, E_0, \dots, E_{15}, 1].$$
+$$k_q(Y) = \text{Horner}_Y[c_q, v_q, x_q, y_q, u_q, E_0, \dots, E_{11}, 1].$$
 
 There is no zero suffix, because the nested registry holds no step circuit.
 
 A parent holds each child's nested instance in its `BridgePreamble` stage, as
 $c_q^{(i)}, v_q^{(i)}, x_q^{(i)}, y_q^{(i)}, u_q^{(i)}$ and
-$E^{(i)}_0, \dots, E^{(i)}_{15}$.
+$E^{(i)}_0, \dots, E^{(i)}_{11}$.

@@ -18,28 +18,35 @@ the role of each.
 
 The native stages form a tree rooted at `points::BindingStage`, with three
 chains from the root to a leaf. On the gate axis the chains are as follows,
-where $h = \lceil (3H + 95) / 2 \rceil$ is the number of gates of the
+where $h = \lceil (3H + 101) / 2 \rceil$ is the number of gates of the
 `preamble` stage. Under each stage is the [round](protocol.md#rounds) in which
 the fuse commits it.
 
 ```text
-gate   0       1..28                 29..28+h  29+h..46+h   47+h..99+h
+gate   0       1..44                 45..44+h  45+h..62+h   63+h..115+h
        SYSTEM  points::BindingStage  preamble  outer_error  inner_error
 round          1                     2         4            3
 
-gate   0       1..28                 29..28+h  29+h..69+h   70+h..104+h
+gate   0       1..44                 45..44+h  45+h..79+h   80+h..110+h
        SYSTEM  points::BindingStage  preamble  query        eval
 round          1                     2         6            8
 
-gate   0       1..28                 29..48                 49..52           53..55    56..58    59..137
-       SYSTEM  points::BindingStage  points::PreambleStage  RegistryWxStage  AbStage   FStage    WalkStage
-round          1                     1                      2                5         7         final
+gate   0       1..44                 45..132
+       SYSTEM  points::BindingStage  points::WalkStage
+round          1                     final
 ```
 
 A circuit reserves the gates of one chain, as far as its last stage, and its own
 polynomial begins at the next gate. Two stages that no chain shares, such as
-`preamble` and `points::PreambleStage`, are never reserved by the same circuit,
+`preamble` and `points::WalkStage`, are never reserved by the same circuit,
 so they may occupy the same gates.
+
+The third chain passes through four more stages before `points::WalkStage`:
+`points::PreambleStage`, `points::RegistryWxStage`, `points::AbStage` and
+`points::FStage`. In Standard they hold no values, and a proof carries no
+polynomial for them. A profile without the flags
+`NATIVE_POINTS_PREAMBLE_IN_BINDING` and `NATIVE_POINTS_DIGESTED` commits them
+in rounds 1, 2, 5 and 7.
 
 The order of the gates is the order of the [parents](staging.md#stages), and it
 is not the order of commitment. `points::WalkStage` is committed with the final
@@ -47,17 +54,13 @@ message, after $\text{pre\_beta}$ is drawn.
 
 | Stage | Parent Stage | Values | First Gate |
 |---|---|---|---|
-| `points::BindingStage` | none | 56 | 1 |
-| `preamble` | `points::BindingStage` | $3H + 95$ | 29 |
-| `outer_error` | `preamble` | 35 | $29 + h$ |
-| `inner_error` | `outer_error` | 106 | $47 + h$ |
-| `query` | `preamble` | 82 | $29 + h$ |
-| `eval` | `query` | 69 | $70 + h$ |
-| `points::PreambleStage` | `points::BindingStage` | 40 | 29 |
-| `points::RegistryWxStage` | `points::PreambleStage` | 8 | 49 |
-| `points::AbStage` | `points::RegistryWxStage` | 6 | 53 |
-| `points::FStage` | `points::AbStage` | 6 | 56 |
-| `points::WalkStage` | `points::FStage` | 251 | 59 |
+| `points::BindingStage` | none | 88 | 1 |
+| `preamble` | `points::BindingStage` | $3H + 101$ | 45 |
+| `outer_error` | `preamble` | 35 | $45 + h$ |
+| `inner_error` | `outer_error` | 106 | $63 + h$ |
+| `query` | `preamble` | 70 | $45 + h$ |
+| `eval` | `query` | 61 | $80 + h$ |
+| `points::WalkStage` | `points::FStage` | 269 | 45 |
 
 In gate order, `outer_error` precedes `inner_error`, although it is committed
 later. A circuit whose last stage is `outer_error` therefore does not reserve
@@ -82,6 +85,12 @@ that the parent must check against the child's
 | `registry_xy` | point | 1 | $[m_q(W, x_q^{(i)}, y_q^{(i)})]$ |
 | `p` | point | 1 | $P_q^{(i)}$ |
 
+It then holds the children's other nested commitments, in the field `points`:
+for child $0$ and then child $1$, the $8$ points $R_q^{(i)}[\cdot]$ of
+`EndoscalingStep(0..=5)`, `Collapse` and `PointsStage`. A profile that does
+not set `NATIVE_POINTS_PREAMBLE_IN_BINDING` holds these points in
+`points::PreambleStage`.
+
 ### `preamble` {#native-preamble}
 
 The stage holds what each child exposes to the fuse that consumes it, for
@@ -91,7 +100,7 @@ child $0$ and then for child $1$.
 |---|---|---|---|
 | `output_header` | element | $H$ | the child's output header $\text{hdr}^{(i)}_O$; for child $0$ this is $\text{hdr}_L$, for child $1$ it is $\text{hdr}_R$ |
 | `circuit_id` | element | 1 | $\omega^{(i)}_{\text{id}}$, the domain point of the child's `circuit_id` |
-| `unified` | 14 points, 11 elements | 39 values | $U^{(i)}$ |
+| `unified` | 14 points, 14 elements | 42 values | $U^{(i)}$ |
 
 It then holds the fuse's own step values in the field `own`, followed by its
 bridge-hash commitment.
@@ -149,28 +158,28 @@ The quotients and collapsed values are defined with the
 
 | Field | Type | Count | Value |
 |---|---|---|---|
-| `fixed_registry` | element | 26 | $m(\omega_j, x, y)$ for $j = 0, \dots, 25$ |
+| `fixed_registry` | element | 22 | $m(\omega_j, x, y)$ for $j = 0, \dots, 21$ |
 | `registry_wxy` | element | 1 | $m(w, x, y)$ |
 | `registry_xy_at_circuit_id` | element | 1 | $m(\omega_{\text{id}}, x, y)$ |
 | `application_at_xz`, `application_stage_at_xz` | element | 2 | $r{[\texttt{Application}]}(xz)$, $r{[\texttt{ApplicationStage}]}(xz)$ |
 | `randomizer_a_at_xz`, `randomizer_b_at_x` | element | 2 | $a_\star(xz)$, $b_\star(x)$ |
-| `left.rx`, `right.rx` | element | $2 \cdot 21$ | $r^{(i)}{[\cdot]}(xz)$ in native [rx order](setup.md#rx-order) |
+| `left.rx`, `right.rx` | element | $2 \cdot 17$ | $r^{(i)}{[\cdot]}(xz)$ in native [rx order](setup.md#rx-order) |
 | `a_poly_at_xz` | element | 2 | $A^{(i)}(xz)$ |
 | `b_poly_at_x` | element | 2 | $B^{(i)}(x)$ |
 | `child_registry_xy_at_current_w` | element | 2 | $m(w, x^{(i)}, y^{(i)})$ |
 | `current_registry_wy_at_child_x` | element | 2 | $m(w, x^{(i)}, y)$ |
 
-The fields of each child are consecutive, with its $21$ `rx` values first. All
-$25$ values of child $0$ precede the $25$ values of child $1$.
+The fields of each child are consecutive, with its $17$ `rx` values first. All
+$21$ values of child $0$ precede the $21$ values of child $1$.
 
 ### `eval` {#native-eval}
 
-Every evaluation is at $u$. The first $67$ values are the evaluations of the
+Every evaluation is at $u$. The first $59$ values are the evaluations of the
 polynomials [folded into $p$](batch.md#native-p), in the same order.
 
 | Field | Type | Count | Value |
 |---|---|---|---|
-| `left`, `right` | element | $2 \cdot 25$ | per child: $r^{(i)}{[\cdot]}(u)$ in rx order, then $A^{(i)}(u)$, $B^{(i)}(u)$, $m(u, x^{(i)}, y^{(i)})$, $p^{(i)}(u)$ |
+| `left`, `right` | element | $2 \cdot 21$ | per child: $r^{(i)}{[\cdot]}(u)$ in rx order, then $A^{(i)}(u)$, $B^{(i)}(u)$, $m(u, x^{(i)}, y^{(i)})$, $p^{(i)}(u)$ |
 | `registry_wx0`, `registry_wx1` | element | 2 | $m(w, x^{(0)}, u)$, $m(w, x^{(1)}, u)$ |
 | `application`, `application_stage` | element | 2 | $r{[\texttt{Application}]}(u)$, $r{[\texttt{ApplicationStage}]}(u)$ |
 | `registry_wy` | element | 1 | $m(w, u, y)$ |
@@ -183,20 +192,23 @@ polynomials [folded into $p$](batch.md#native-p), in the same order.
 
 ### Points Stages {#points-stages}
 
-The [native walk](walks.md#native-walk) folds $58$ points.
-`points::BindingStage` holds $28$ of them, and the first four stages of the
-table below hold the other $30$. `points::WalkStage` holds the walk's endoscalar
-and its interstitials.
+The [native walk](walks.md#native-walk) folds $54$ points.
+`points::BindingStage` holds $44$ of them, and `points::WalkStage` holds the
+other $10$ in its field `own`. `points::WalkStage` also holds the walk's
+endoscalar and its interstitials.
 
 | Stage | Field | Value |
 |---|---|---|
-| `points::PreambleStage` | `points` | per child, $10$ points: $R_q^{(i)}[\cdot]$ of `EndoscalingStep(0..=6)`, `Collapse`, `EndoscalarStage`, `PointsStage` |
-| `points::RegistryWxStage` | `registry_wx0`, `registry_wx1` | $[m_q(w_q, x_q^{(0)}, Y)]$, $[m_q(w_q, x_q^{(1)}, Y)]$ |
-| | `randomizer_a`, `randomizer_b` | $[a_{q,\star}]$, $[b_{q,\star}]$ |
-| `points::AbStage` | `registry_wy`, `a`, `b` | $[m_q(w_q, X, y_q)]$, $[A_q]$, $[B_q]$ |
-| `points::FStage` | `registry_xy`, `f`, `mask` | $[m_q(W, x_q, y_q)]$, $[f_q]$, $[p_{q,\star}]$ |
 | `points::WalkStage` | `endoscalar` | the $143$ bits and $94$ products of $\text{endo}(\text{pre\_beta})$ |
-| | `interstitials` | $I_{q,0}, \dots, I_{q,6}$, the walk's $7$ intermediate points |
+| | `interstitials` | $I_{q,0}, \dots, I_{q,5}$, the walk's $6$ intermediate points |
+| | `own.registry_wx` | `registry_wx0`, `registry_wx1`, `randomizer_a`, `randomizer_b`: $[m_q(w_q, x_q^{(0)}, Y)]$, $[m_q(w_q, x_q^{(1)}, Y)]$, $[a_{q,\star}]$, $[b_{q,\star}]$ |
+| | `own.ab` | `registry_wy`, `a`, `b`: $[m_q(w_q, X, y_q)]$, $[A_q]$, $[B_q]$ |
+| | `own.f` | `registry_xy`, `f`, `mask`: $[m_q(W, x_q, y_q)]$, $[f_q]$, $[p_{q,\star}]$ |
+
+The three groups of `own` are fixed before $y$, $x$ and $u$ by their
+[digests](walks.md#fixing-order). A profile that does not set
+`NATIVE_POINTS_DIGESTED` holds each group in a stage of its own:
+`points::RegistryWxStage`, `points::AbStage` and `points::FStage`.
 
 ## Nested Stages {#nested-stages}
 
@@ -204,18 +216,17 @@ The nested stages form one chain.
 
 | Stage | Values | First Gate | Committed In | Free Coefficients |
 |---|---|---|---|---|
-| `EndoscalarStage` | 237 | 1 | final message | random |
-| `BridgeHash` | 2 | 73 | round 1, not absorbed | zero |
-| `PointsStage` | 152 | 74 | final message | random |
-| `BridgePreamble` | 128 | 150 | round 1 | random |
-| `BridgeSPrime` | 14 | 214 | round 2 | random |
-| `BridgeInnerError` | 101 | 221 | round 3 | random |
-| `BridgeOuterError` | 25 | 272 | round 4 | random |
-| `BridgeAB` | 6 | 285 | round 5 | $\v{a}_0 = \texttt{bridge\_alpha}^2$, the blind gate zero |
-| `BridgeQuery` | 77 | 288 | round 6 | random |
-| `BridgeF` | 6 | 327 | round 7 | random |
-| `BridgeEval` | 59 | 330 | round 8 | random, drawn again on each attempt at $\text{pre\_beta}$ |
-| `ChallengeStage` | 20 | 360 | final message | zero |
+| `BridgeHash` | 2 | 1 | round 1, not absorbed | zero |
+| `PointsStage` | 371 | 2 | final message | random |
+| `BridgePreamble` | 110 | 141 | round 1 | random |
+| `BridgeSPrime` | 12 | 196 | round 2 | random |
+| `BridgeInnerError` | 101 | 202 | round 3 | random |
+| `BridgeOuterError` | 25 | 253 | round 4 | random |
+| `BridgeAB` | 4 | 266 | round 5 | $\v{a}_0 = \texttt{bridge\_alpha}^2$, the blind gate zero |
+| `BridgeQuery` | 71 | 268 | round 6 | random |
+| `BridgeF` | 4 | 304 | round 7 | random |
+| `BridgeEval` | 55 | 306 | round 8 | random, drawn again on each attempt at $\text{pre\_beta}$ |
+| `ChallengeStage` | 20 | 334 | final message | zero |
 
 The parent of each stage is the stage above it in the table. The nine stages
 named `Bridge...` are the **bridge stages**. They hold native commitments, and
@@ -223,21 +234,21 @@ the transcript absorbs the commitment of each of them except `BridgeHash`.
 The native `preamble` carries a copy of the `BridgeHash` point, so the
 `BridgeSPrime` absorption fixes that point before the step's $y$.
 
-Here too the gates do not follow the order of commitment. The two stages of the
-nested walk have the first gates of the chain and are committed last, with the
-`ChallengeStage`, after $\text{pre\_beta}$ is drawn.
+Here too the gates do not follow the order of commitment. The stage of the
+nested walk, `PointsStage`, has the gates after `BridgeHash` and is committed
+last, with the `ChallengeStage`, after $\text{pre\_beta}$ is drawn.
 
-### `EndoscalarStage` and `PointsStage` {#nested-points}
+### `PointsStage` {#nested-points}
 
-| Stage | Field | Value |
-|---|---|---|
-| `EndoscalarStage` | `endoscalar` | the $143$ bits and $94$ products of $\text{endo}(\text{pre\_beta})$ |
-| `PointsStage` | `initial` | $C_0 = [f]$ |
-| | `inputs` | $C_1, \dots, C_{67}$ |
-| | `interstitials` | $I_0, \dots, I_7$ |
+| Field | Value |
+|---|---|
+| `endoscalar` | the $143$ bits and $94$ products of $\text{endo}(\text{pre\_beta})$ |
+| `initial` | $C_0 = [f]$ |
+| `inputs` | $C_1, \dots, C_{59}$ |
+| `interstitials` | $I_0, \dots, I_6$ |
 
-Both `EndoscalarStage` and `points::WalkStage` lay out the endoscalar
-using 47 multiplication gates with wires
+Both `PointsStage` and `points::WalkStage` lay out the endoscalar in their
+first gates, using 47 multiplication gates with wires
 $(p, s, q, 1-e_1)$, where $p=e_1 e_2$ and $q=p s$. The $e_2$ bit of each digit
 and the two initial bits occupy 25 linear allocation gates.
 The reader reconstructs $e_1$ by subtracting its stored complement from one.
@@ -249,19 +260,18 @@ The points $C_k$ and $I_s$ belong to the [nested walk](walks.md#nested-walk).
 A step circuit is over $\F_p$, and the coordinates of $O_1$, the commitment of
 the step's own second online polynomial, lie in $\F_q$. The `BridgeHash` stage
 gives the step a digest of $O_1$ in its own field. The stage holds $O_1$ and
-nothing else: the $x$ coordinate of $O_1$ is the wire $\v{a}_{73}$, at degree
-$2n - 74$, and its $y$ coordinate is the wire $\v{d}_{73}$, at degree
-$4n - 74$. The honest prover commits the stage with its free coefficients
+nothing else: the $x$ coordinate of $O_1$ is the wire $\v{a}_1$, at degree
+$2n - 2$, and its $y$ coordinate is the wire $\v{d}_1$, at degree
+$4n - 2$. The honest prover commits the stage with its free coefficients
 zero, so that its commitment is a function of $O_1$ alone,
 
-$$R_q[\texttt{BridgeHash}] = \v{a}_{73} \cdot G_{2n - 74} + \v{d}_{73} \cdot G_{4n - 74},$$
+$$R_q[\texttt{BridgeHash}] = \v{a}_1 \cdot G_{2n - 2} + \v{d}_1 \cdot G_{4n - 2},$$
 
 with $G$ the generators of $\E_p$. This commitment, a point of $\E_p$, is the
 **bridge hash** of $O_1$, and its two coordinates are the wires $(h_x, h_y)$ of
 the [step circuit](setup.md#step-circuit).[^whysecond]
 
-[^whysecond]: The stage sits between the `EndoscalarStage`, whose size the
-    endoscalar encoding fixes, and the `PointsStage`, so that its gates, and
+[^whysecond]: The stage is the first of the chain, so that its gates, and
     with them the two generators, do not move when the walk or the preamble
     grows.
 
@@ -273,10 +283,9 @@ commitment binds $O_1$ without having to be this canonical one.
 | Field | Type | Count | Value |
 |---|---|---|---|
 | `native_points_binding` | point | 1 | $R[\texttt{PointsBinding}]$ |
-| `native_points_preamble` | point | 1 | $R[\texttt{PointsPreamble}]$ |
 | `online_commitments` | point | 2 | $O_0$, $O_1$ |
 | `application_stage` | point | 1 | $R[\texttt{ApplicationStage}]$ |
-| `left`, `right` | 27 points, 5 elements each | 2 | the two children, below |
+| `left`, `right` | 23 points, 5 elements each | 2 | the two children, below |
 
 For child $i$:
 
@@ -287,12 +296,12 @@ For child $i$:
 | `bind_endoscalar` | point | 1 | $R^{(i)}[\texttt{BindEndoscalar}]$ |
 | `endoscaling_steps` | point | 6 | $R^{(i)}[\texttt{EndoscalingStep}(s)]$ |
 | `points_walk` | point | 1 | $R^{(i)}[\texttt{PointsWalk}]$ |
-| `stashed_preamble` to `stashed_online_commitments` | point | 16 | $E^{(i)}_0, \dots, E^{(i)}_{15}$ in the order `preamble`, `inner_error`, `outer_error`, `query`, `eval`, `ab_a`, `ab_b`, `registry_xy`, `p`, `points_binding`, `points_preamble`, `points_registry_wx`, `points_ab`, `points_f`, `online_commitments` |
+| `stashed_preamble` to `stashed_online_commitments` | point | 12 | $E^{(i)}_0, \dots, E^{(i)}_{11}$ in the order `preamble`, `inner_error`, `outer_error`, `query`, `eval`, `ab_a`, `ab_b`, `registry_xy`, `p`, `points_binding`, `online_commitments` |
 | `nested` | element | 5 | $c_q^{(i)}, v_q^{(i)}, x_q^{(i)}, y_q^{(i)}, u_q^{(i)}$ |
 
-The $16$ stashed points and the five scalars are the child's
+The $12$ stashed points and the five scalars are the child's
 [nested unified instance](proof.md#nested-unified). Together, the other $11$
-points and the $16$ stashed ones are the child's $21$ native rx commitments,
+points and the $12$ stashed ones are the child's $17$ native rx commitments,
 $[A^{(i)}]$, $[B^{(i)}]$, $[m(W, x^{(i)}, y^{(i)})]$, $P^{(i)}$, $O^{(i)}_0$ and
 $O^{(i)}_1$.
 
@@ -307,7 +316,6 @@ run.
 | `BridgeSPrime` | `registry_wx0`, `registry_wx1` | point | 2 | $[m(w, x^{(0)}, Y)]$, $[m(w, x^{(1)}, Y)]$ |
 | | `native_preamble` | point | 1 | $R[\texttt{Preamble}]$ |
 | | `native_application` | point | 1 | $R[\texttt{Application}]$ |
-| | `native_points_registry_wx` | point | 1 | $R[\texttt{PointsRegistryWx}]$ |
 | | `randomizer_a`, `randomizer_b` | point | 2 | $[a_\star]$, $[b_\star]$ |
 | `BridgeInnerError` | `native_inner_error` | point | 1 | $R[\texttt{InnerError}]$ |
 | | `registry_wy` | point | 1 | $[m(w, X, y)]$ |
@@ -317,9 +325,7 @@ run.
 | | `error_terms` | element | 11 | $\text{quo}'_{q,k}$, the nested layer-2 quotient coefficients |
 | | `collapsed` | element | 12 | $\text{col}_{q,g}$ |
 | `BridgeAB` | `a`, `b` | point | 2 | $[A]$, $[B]$ |
-| | `native_points_ab` | point | 1 | $R[\texttt{PointsAb}]$ |
 | `BridgeF` | `native_f` | point | 1 | $[f]$ |
-| | `native_points_f` | point | 1 | $R[\texttt{PointsF}]$ |
 | | `native_mask` | point | 1 | $[p_\star]$ |
 
 `BridgeSPrime` carries the two commitments that the step circuit's run
@@ -327,16 +333,25 @@ produces: that of the circuit's own polynomial, and that of the native
 `preamble` stage. The transcript absorbs the stage before $y$ and $z$, the
 challenges at which the claim of the step circuit is folded.
 
+After `BridgeSPrime`, `BridgeAB` and `BridgeF`, the transcript also absorbs a
+[digest](walks.md#fixing-order) of the step's own nested commitments. A
+profile that does not set `NATIVE_POINTS_DIGESTED` has no digests. Its
+`BridgeSPrime`, `BridgeAB` and `BridgeF` stages each hold one more point:
+$R[\texttt{PointsRegistryWx}]$, $R[\texttt{PointsAb}]$ and
+$R[\texttt{PointsF}]$. A profile that does not set
+`NATIVE_POINTS_PREAMBLE_IN_BINDING` holds $R[\texttt{PointsPreamble}]$ in
+`BridgePreamble`, after $R[\texttt{PointsBinding}]$.
+
 ### `BridgeQuery` {#bridge-query}
 
 | Field | Type | Count | Value |
 |---|---|---|---|
 | `native_query` | point | 1 | $R[\texttt{Query}]$ |
 | `registry_xy` | point | 1 | $[m(W, x, y)]$ |
-| `fixed_registry` | element | 22 | $m_q(\omega_{q,j}, x_q, y_q)$ for $j = 0, \dots, 21$ |
+| `fixed_registry` | element | 20 | $m_q(\omega_{q,j}, x_q, y_q)$ for $j = 0, \dots, 19$ |
 | `registry_wxy` | element | 1 | $m_q(w_q, x_q, y_q)$ |
 | `randomizer_a_at_xz`, `randomizer_b_at_x` | element | 2 | $a_{q,\star}(x_q z_q)$, $b_{q,\star}(x_q)$ |
-| `left.rx`, `right.rx` | element | $2 \cdot 20$ | $r_q^{(i)}{[\cdot]}(x_q z_q)$ in nested rx order |
+| `left.rx`, `right.rx` | element | $2 \cdot 18$ | $r_q^{(i)}{[\cdot]}(x_q z_q)$ in nested rx order |
 | `a_poly_at_xz` | element | 2 | $A_q^{(i)}(x_q z_q)$ |
 | `b_poly_at_x` | element | 2 | $B_q^{(i)}(x_q)$ |
 | `child_registry_xy_at_current_w` | element | 2 | $m_q(w_q, x_q^{(i)}, y_q^{(i)})$ |
@@ -347,14 +362,14 @@ values first.
 
 ### `BridgeEval` {#bridge-eval}
 
-Every evaluation is at $u_q$. The $57$ values after the first field are the
+Every evaluation is at $u_q$. The $53$ values after the first field are the
 evaluations of the polynomials [folded into $p_q$](batch.md#nested-p), in the
 same order.
 
 | Field | Type | Count | Value |
 |---|---|---|---|
 | `native_eval` | point | 1 | $R[\texttt{Eval}]$ |
-| `left`, `right` | element | $2 \cdot 24$ | per child: $r_q^{(i)}{[\cdot]}(u_q)$ in rx order, then $A_q^{(i)}(u_q)$, $B_q^{(i)}(u_q)$, $m_q(u_q, x_q^{(i)}, y_q^{(i)})$, $p_q^{(i)}(u_q)$ |
+| `left`, `right` | element | $2 \cdot 22$ | per child: $r_q^{(i)}{[\cdot]}(u_q)$ in rx order, then $A_q^{(i)}(u_q)$, $B_q^{(i)}(u_q)$, $m_q(u_q, x_q^{(i)}, y_q^{(i)})$, $p_q^{(i)}(u_q)$ |
 | `registry_wx0`, `registry_wx1` | element | 2 | $m_q(w_q, x_q^{(0)}, u_q)$, $m_q(w_q, x_q^{(1)}, u_q)$ |
 | `registry_wy` | element | 1 | $m_q(w_q, u_q, y_q)$ |
 | `a_poly`, `b_poly` | element | 2 | $A_q(u_q)$, $B_q(u_q)$ |
@@ -382,9 +397,9 @@ lifts of the transcript's challenges by recomputing its commitment.
 The stage is committed with its free coefficients zero, so that its commitment
 is a function of its ten values alone and a native circuit can recompute it.
 The value at [position](#challenge-stage-layout) $\iota$ of the stage is the
-wire $\v{a}_{360 + \iota}$, at the coefficient of degree
-$2n - 1 - (360 + \iota) = 2n - 361 - \iota$. With $G$ the generators of $\E_p$,
-we write $\Gamma_\iota = G_{2n - 361 - \iota}$ for the generator of position
+wire $\v{a}_{334 + \iota}$, at the coefficient of degree
+$2n - 1 - (334 + \iota) = 2n - 335 - \iota$. With $G$ the generators of $\E_p$,
+we write $\Gamma_\iota = G_{2n - 335 - \iota}$ for the generator of position
 $\iota$. Then, with
 $(\chi_0, \dots, \chi_7) = (w, y, z, \mu, \mu', x, \alpha, u)$,
 

@@ -41,9 +41,10 @@ curves, see the [detailed Fuse PIOP](../iop.md).
    coefficients, or if the step stages other than the number of values it
    declares. Set $r[\texttt{ApplicationStage}]$ to the stage of the staged
    values.
-5. Set $r[\texttt{PointsBinding}]$ and $r[\texttt{PointsPreamble}]$ to the
-   stages of the children's nested commitments: $14$ per child in the first and
-   $35$ per child in the second.
+5. Set $r[\texttt{PointsBinding}]$ to the stage of the children's nested
+   commitments, $22$ per child. A profile that commits `points::PreambleStage`
+   places $14$ per child in $r[\texttt{PointsBinding}]$ and the rest in
+   $r[\texttt{PointsPreamble}]$.
 6. Set $r_q[\texttt{BridgePreamble}]$ to the
    [stage](stage_contents.md#bridge-preamble) of this fuse's native commitments
    so far and of the two children. Set $r_q[\texttt{BridgeHash}]$ to the stage
@@ -60,17 +61,23 @@ curves, see the [detailed Fuse PIOP](../iop.md).
    openings and `BridgeHash` commitment coordinates.
 10. Compute $m(w, x^{(i)}, Y)$ and $m_q(w_q, x_q^{(i)}, Y)$ for both children,
     with their commitments.
-11. Set $r[\texttt{PointsRegistryWx}]$ to the stage of the two nested
-    commitments, $[a_{q,\star}]$ and $[b_{q,\star}]$. Set
+11. Compute `points_digest_y`, the [digest](walks.md#fixing-order) of the two
+    nested commitments, $[a_{q,\star}]$ and $[b_{q,\star}]$. Set
     $r_q[\texttt{BridgeSPrime}]$ to the stage of the two native commitments,
-    $R[\texttt{Preamble}]$, $R[\texttt{Application}]$,
-    $R[\texttt{PointsRegistryWx}]$, $[a_\star]$ and $[b_\star]$.
-12. Absorb $R_q[\texttt{BridgeSPrime}]$ and squeeze $y$, then $z$.
+    $R[\texttt{Preamble}]$, $R[\texttt{Application}]$, $[a_\star]$ and
+    $[b_\star]$.
+12. Absorb $R_q[\texttt{BridgeSPrime}]$ and `points_digest_y`, and squeeze $y$,
+    then $z$.
+
+A profile that does not set `NATIVE_POINTS_DIGESTED` computes no digests in
+items 11, 25 and 32. It sets $r[\texttt{PointsRegistryWx}]$,
+$r[\texttt{PointsAb}]$ and $r[\texttt{PointsF}]$ to the stages of those
+nested commitments, and the bridge stage of the item holds the commitment.
 
 ### Round 3 {#fuse-round-3}
 
-13. Build the $42$ [native claims](claims.md#native-claims) at $(y, z)$ and the
-    $34$ [nested claims](claims.md#nested-claims) at $(y_q, z_q)$, and lay each
+13. Build the $35$ [native claims](claims.md#native-claims) at $(y, z)$ and the
+    $29$ [nested claims](claims.md#nested-claims) at $(y_q, z_q)$, and lay each
     list out over its [grid](claims.md#randomizer) with the randomizer claim
     and the half-claim.
 14. Compute the [first-layer quotients](claims.md#fold-layer-1)
@@ -104,10 +111,10 @@ curves, see the [detailed Fuse PIOP](../iop.md).
     $R[\texttt{Application}]$, $R[\texttt{ApplicationStage}]$ and
     $[a_\star]$.
 24. Compute $A_q$ and $B_q$.
-25. Set $r[\texttt{PointsAb}]$ to the stage of $[m_q(w_q, X, y_q)]$, $[A_q]$ and
-    $[B_q]$. Set $r_q[\texttt{BridgeAB}]$ to the stage of $[A]$, $[B]$ and
-    $R[\texttt{PointsAb}]$ with $\v{a}_0 = \texttt{bridge\_alpha}^2$.
-26. Absorb $R_q[\texttt{BridgeAB}]$ and squeeze $x$.
+25. Compute `points_digest_x`, the digest of $[m_q(w_q, X, y_q)]$, $[A_q]$ and
+    $[B_q]$. Set $r_q[\texttt{BridgeAB}]$ to the stage of $[A]$ and $[B]$ with
+    $\v{a}_0 = \texttt{bridge\_alpha}^2$.
+26. Absorb $R_q[\texttt{BridgeAB}]$ and `points_digest_x`, and squeeze $x$.
 
 ### Round 6 {#fuse-round-6}
 
@@ -124,20 +131,20 @@ curves, see the [detailed Fuse PIOP](../iop.md).
 
 ### Round 7 {#fuse-round-7}
 
-31. Compute $f$ over the $101$ [native openings](batch.md#native-openings) and
-    $f_q$ over the $85$ [nested openings](batch.md#nested-openings), with $[f]$
+31. Compute $f$ over the $85$ [native openings](batch.md#native-openings) and
+    $f_q$ over the $76$ [nested openings](batch.md#nested-openings), with $[f]$
     and $[f_q]$.
-32. Set $r[\texttt{PointsF}]$ to the stage of $[m_q(W, x_q, y_q)]$, $[f_q]$ and
-    $[p_{q,\star}]$. Set $r_q[\texttt{BridgeF}]$ to the stage of $[f]$,
-    $R[\texttt{PointsF}]$ and $[p_\star]$.
-33. Absorb $R_q[\texttt{BridgeF}]$ and squeeze $u$.
+32. Compute `points_digest_u`, the digest of $[m_q(W, x_q, y_q)]$, $[f_q]$ and
+    $[p_{q,\star}]$. Set $r_q[\texttt{BridgeF}]$ to the stage of $[f]$ and
+    $[p_\star]$.
+33. Absorb $R_q[\texttt{BridgeF}]$ and `points_digest_u`, and squeeze $u$.
 
 ### Round 8 {#fuse-round-8}
 
 34. Lift the eight challenges so far. Compute the sign $\sigma$ from
     $\text{hdr}_L$ and $\text{hdr}_R$. Compute the first group’s partial sum for the
     [challenge stage commitment](stage_contents.md#challenge-stage).
-35. Evaluate the $67$ native batched polynomials at $u$ and the $57$ nested
+35. Evaluate the $59$ native batched polynomials at $u$ and the $53$ nested
     ones at $u_q$.
 36. Repeat until $\text{pre\_beta} < 2^{254}$: set $r[\texttt{Eval}]$ to the
     stage of the native evaluations and the partial sums; set
@@ -150,13 +157,14 @@ curves, see the [detailed Fuse PIOP](../iop.md).
 
 ### Final Message {#fuse-final}
 
-38. Compute $p$. Run the [nested walk](walks.md#nested-walk) over the $68$
-    native commitments: set $r_q[\texttt{EndoscalarStage}]$ and
-    $r_q[\texttt{PointsStage}]$ to their stages and
+38. Compute $p$. Run the [nested walk](walks.md#nested-walk) over the $60$
+    native commitments: set $r_q[\texttt{PointsStage}]$ to the stage of the
+    endoscalar and the walk's points, and
     $r_q[\texttt{EndoscalingStep}(s)]$ to the trace of each standalone step. Nested `Collapse` checks the final step.
     Set $P$ to the last interstitial.
-39. Compute $p_q$. Run the [native walk](walks.md#native-walk) over the $58$
-    nested commitments: set $r[\texttt{PointsWalk}]$ to its stage and
+39. Compute $p_q$. Run the [native walk](walks.md#native-walk) over the $54$
+    nested commitments: set $r[\texttt{PointsWalk}]$ to its stage, which also
+    holds the ten nested commitments of items 11, 25 and 32, and
     $r[\texttt{EndoscalingStep}(s)]$ to the trace of each standalone step. Set $P_q$ to the last
     interstitial, which `bind_endoscalar` checks.
 40. Assemble the [native unified instance](proof.md#native-unified) with
@@ -210,7 +218,7 @@ and the table names them by path inside it.
 | claim lists and targets | [Claims and Fold](claims.md#native-claims) | `internal::native::claims`, `internal::nested::claims`, the shared `internal::revdot::Builder`, and `internal::ky` for the targets |
 | fold, quotients and grid | [Fold](claims.md#fold), [Randomizer](claims.md#randomizer) | `internal::revdot`: `randomized`, `fold_inner`, `fold_outer`, and the in-circuit `ClaimFolder` and `EvaluationFolder`; `fuse::randomizer` |
 | opening lists and batch | [Batched Opening](batch.md) | `internal::native::circuits::compute_v`, `internal::nested::pcs`, `fuse::_08_f` |
-| walks | [Walks](walks.md) | `internal::endoscalar`, `internal::native::circuits::endoscaling_step` and `bind_endoscalar`, `fuse::_10_p` |
+| walks | [Walks](walks.md) | `internal::endoscalar`, `internal::native::circuits::endoscaling_step` and `bind_endoscalar`, `internal::native::digest`, `fuse::_10_p` |
 | stages of a fuse | [Stage Contents](stage_contents.md) | `internal::native::stages`, `internal::nested::stages` |
 | transcript and challenge binding | [Transcript](cycle.md#transcript), [Challenge Stage Commitment](stage_contents.md#challenge-stage) | `internal::transcript`, and `hashes`, `bind_challenges` and `collapse` in `internal::native::circuits` |
 | procedure | [Procedure](#procedure) | `fuse`, one file per phase from `_01_application` to `_11_circuits` |

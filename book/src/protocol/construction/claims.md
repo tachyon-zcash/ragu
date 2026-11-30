@@ -251,13 +251,16 @@ registry, and a position is a claim's place in its list.
 The native list has the raw claim of each child, then the claim of the fuse's
 own step circuit, then one circuit claim for each of the $10$ internal circuits
 of each child's [frontier](proof.md#frontier). It ends with one mask claim
-for each of the $16$ native masks. Fourteen of these cover both
+for each of the $12$ native masks. Ten of these cover both
 children, and the two of the application stage cover the fuse's own polynomials.
 
 In each row, $i$ ranges over the children, left before right. We abbreviate the
-sum of a child's six points stages as
+sum of a child's two points stages as
 
-$$r^{(i)}[\text{points}] = r^{(i)}[\texttt{PointsBinding}] + r^{(i)}[\texttt{PointsPreamble}] + r^{(i)}[\texttt{PointsRegistryWx}] + r^{(i)}[\texttt{PointsAb}] + r^{(i)}[\texttt{PointsF}] + r^{(i)}[\texttt{PointsWalk}].$$
+$$r^{(i)}[\text{points}] = r^{(i)}[\texttt{PointsBinding}] + r^{(i)}[\texttt{PointsWalk}].$$
+
+A profile that commits the other four points stages adds their polynomials to
+this sum, and claims a mask for each of them.
 
 | Position $k$ | Kind | Registry Index | $a$ Side | Target |
 |---|---|---|---|---|
@@ -268,27 +271,27 @@ $$r^{(i)}[\text{points}] = r^{(i)}[\texttt{PointsBinding}] + r^{(i)}[\texttt{Poi
 | $7 + i$ | circuit | 2 | $r^{(i)}[\texttt{BindChallenges}(0)] + r^{(i)}[\texttt{Preamble}] + r^{(i)}[\texttt{Query}] + r^{(i)}[\texttt{Eval}]$ | $k^{(i)}_{\text{uni}}(y)$ |
 | $9 + i$ | circuit | 3 | $r^{(i)}[\texttt{BindEndoscalar}] + r^{(i)}[\text{points}]$ | $k^{(i)}_{\text{uni}}(y)$ |
 | $11 + 2s + i$, $s < 6$ | circuit | $4 + s$ | $r^{(i)}[\texttt{EndoscalingStep}(s)] + r^{(i)}[\text{points}]$ | $1$ |
-| $23, \dots, 33$ | mask | $10, \dots, 20$ | $z \, r^{(0)}[S] + r^{(1)}[S]$ for the stage $S$ of the mask: `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsPreamble`, `PointsRegistryWx`, `PointsAb`, `PointsF`, `PointsWalk` | $0$ |
-| 34 | mask | 21 | $z \, r^{(0)}[\texttt{Hashes}] + r^{(1)}[\texttt{Hashes}]$ | $0$ |
-| 35 | mask | 22 | $\text{Horner}_z$ of `ComputeV`, then `BindChallenges(0)` | $0$ |
-| 36 | mask | 23 | $\text{Horner}_z$ of `BindEndoscalar`, then `EndoscalingStep(0..=5)` | $0$ |
-| 37 | mask | 24 | $r[\texttt{ApplicationStage}]$ | $0$ |
-| 38 | mask | 25 | $r[\texttt{Application}]$ | $0$ |
-| $39, \dots, 97$ | padding | | $0$ | $0$ |
+| $23, \dots, 29$ | mask | $10, \dots, 16$ | $z \, r^{(0)}[S] + r^{(1)}[S]$ for the stage $S$ of the mask: `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsWalk` | $0$ |
+| 30 | mask | 17 | $z \, r^{(0)}[\texttt{Hashes}] + r^{(1)}[\texttt{Hashes}]$ | $0$ |
+| 31 | mask | 18 | $\text{Horner}_z$ of `ComputeV`, then `BindChallenges(0)` | $0$ |
+| 32 | mask | 19 | $\text{Horner}_z$ of `BindEndoscalar`, then `EndoscalingStep(0..=5)` | $0$ |
+| 33 | mask | 20 | $r[\texttt{ApplicationStage}]$ | $0$ |
+| 34 | mask | 21 | $r[\texttt{Application}]$ | $0$ |
+| $35, \dots, 97$ | padding | | $0$ | $0$ |
 
 In the Horner lists, each named polynomial contributes its left and then its
-right instance. Rows $34$ to $36$ and $38$ are the [final masks](staging.md#masks).
+right instance. Rows $30$ to $32$ and $34$ are the [final masks](staging.md#masks).
 Each is claimed over the own polynomials of the circuits whose last stage is
 the mask's stage.
 
-Rows $2$, $37$ and $38$ are the three claims of the fuse's own step: the circuit
+Rows $2$, $33$ and $34$ are the three claims of the fuse's own step: the circuit
 claim of its trace, and the two masks that keep the application stage and the
 step circuit's own polynomial apart. No child brings a claim of this kind,
 because each child folded its own.
 
 The target of an `endoscaling_step` claim is $1$, because the instance
 polynomial of that circuit is the
-[constant one](internal_circuits.md#native-endoscaling-step). Rows $39$ to $97$
+[constant one](internal_circuits.md#native-endoscaling-step). Rows $35$ to $97$
 pad the list to the $14 \cdot 7 = 98$ claims that the [fold](#randomizer) has
 room for.
 
@@ -307,7 +310,7 @@ $k^{(i)}_{\text{cv}}(y)$ are the polynomials of the
 The second belongs to the child's `hashes`, whose output carries the child's
 own output header and index,
 
-$$k^{(i)}_{\text{bridge}}(y) = \text{Horner}_y[U^{(i)}_1, \dots, U^{(i)}_{39}, \text{hdr}^{(i)}_O, \omega^{(i)}_{\text{id}}, 0, 1],$$
+$$k^{(i)}_{\text{bridge}}(y) = \text{Horner}_y[U^{(i)}_1, \dots, U^{(i)}_{42}, \text{hdr}^{(i)}_O, \omega^{(i)}_{\text{id}}, 0, 1],$$
 
 and the third is equal to the first for Standard. The Standard walk binder
 also uses the unified target.
@@ -332,28 +335,28 @@ parent to bind in the same way.
 ## Nested Claims {#nested-claims}
 
 The nested list has the same shape: for each child, the raw claim and one
-circuit claim for each of the $8$ nested circuits, and then one mask claim
-for each of the $14$ nested masks.
+circuit claim for each of the $7$ nested circuits, and then one mask claim
+for each of the $13$ nested masks.
 
 Here the challenges are $y_q$ and $z_q$ and the registry is $m_q$. We abbreviate
 the sum of a child's stage polynomials.
 
-$$r_q^{(i)}[\text{all}] = \sum_{S} r_q^{(i)}[S] \quad \text{over all twelve nested stages } S.$$
+$$r_q^{(i)}[\text{all}] = \sum_{S} r_q^{(i)}[S] \quad \text{over all eleven nested stages } S.$$
 
 | Position $k$ | Kind | Registry Index | $a$ Side | Target |
 |---|---|---|---|---|
 | $i$ | raw | | $A_q^{(i)}$, with $b$ side $B_q^{(i)}$ | $c_q^{(i)}$ |
-| $2 + 2s + i$, $s < 7$ | circuit | $s$ | $r_q^{(i)}[\texttt{EndoscalingStep}(s)] + r_q^{(i)}[\texttt{EndoscalarStage}] + r_q^{(i)}[\texttt{PointsStage}]$ | $1$ |
-| $16 + i$ | circuit | 7 | $r_q^{(i)}[\texttt{Collapse}] + r_q^{(i)}[\text{all}]$ | $k^{(i)}_{q}(y_q)$ |
-| 18, 19 | mask | 8, 9 | $z_q \, r_q^{(0)}[S] + r_q^{(1)}[S]$ for `EndoscalarStage`, `PointsStage` | $0$ |
-| 20 | mask | 10 | $\text{Horner}_{z_q}$ of `EndoscalingStep(0..=6)` | $0$ |
-| $21, \dots, 30$ | mask | $11, \dots, 20$ | $z_q \, r_q^{(0)}[S] + r_q^{(1)}[S]$ for the nine bridge stages in registry order, then `ChallengeStage` | $0$ |
-| 31 | mask | 21 | $z_q \, r_q^{(0)}[\texttt{Collapse}] + r_q^{(1)}[\texttt{Collapse}] | $0$ |
-| $32, \dots, 87$ | padding | | $0$ | $0$ |
+| $2 + 2s + i$, $s < 6$ | circuit | $s$ | $r_q^{(i)}[\texttt{EndoscalingStep}(s)] + r_q^{(i)}[\texttt{PointsStage}]$ | $1$ |
+| $14 + i$ | circuit | 6 | $r_q^{(i)}[\texttt{Collapse}] + r_q^{(i)}[\text{all}]$ | $k^{(i)}_{q}(y_q)$ |
+| 16 | mask | 7 | $z_q \, r_q^{(0)}[\texttt{PointsStage}] + r_q^{(1)}[\texttt{PointsStage}]$ | $0$ |
+| 17 | mask | 8 | $\text{Horner}_{z_q}$ of `EndoscalingStep(0..=5)` | $0$ |
+| $18, \dots, 27$ | mask | $9, \dots, 18$ | $z_q \, r_q^{(0)}[S] + r_q^{(1)}[S]$ for the nine bridge stages in registry order, then `ChallengeStage` | $0$ |
+| 28 | mask | 19 | $z_q \, r_q^{(0)}[\texttt{Collapse}] + r_q^{(1)}[\texttt{Collapse}]$ | $0$ |
+| $29, \dots, 87$ | padding | | $0$ | $0$ |
 
 As on the native side, a Horner list takes the left and then the right instance
-of each named polynomial. Row $20$ is the final mask of the endoscaling steps,
-and row $31$ is the final mask of `Collapse`. Rows $32$ to $87$
+of each named polynomial. Row $17$ is the final mask of the endoscaling steps,
+and row $28$ is the final mask of `Collapse`. Rows $29$ to $87$
 pad the list to $11 \cdot 8 = 88$ claims.
 
 ### Nested Targets {#nested-targets}
@@ -363,7 +366,7 @@ target of `Collapse` is the child's
 [nested instance polynomial](proof.md#nested-unified) at $y_q$, over the copies
 in that stage:
 
-$$k^{(i)}_{q}(y_q) = \text{Horner}_{y_q}[c_q^{(i)}, v_q^{(i)}, x_q^{(i)}, y_q^{(i)}, u_q^{(i)}, E^{(i)}_0, \dots, E^{(i)}_{15}, 1].$$
+$$k^{(i)}_{q}(y_q) = \text{Horner}_{y_q}[c_q^{(i)}, v_q^{(i)}, x_q^{(i)}, y_q^{(i)}, u_q^{(i)}, E^{(i)}_0, \dots, E^{(i)}_{11}, 1].$$
 
 ## Groups {#fold-groups}
 
@@ -374,8 +377,8 @@ which is claimed once for each child: the first cell is the claim of child $0$
 and the second that of child $1$, as the two cells marked raw are the raw
 claims of child $0$ and of child $1$. The step circuit and each mask
 polynomial appear once. The circuits are the indices $0$ to $9$ of the native
-grid and $0$ to $7$ of the nested grid. The masks are the
-indices $10$ to $25$ and $8$ to $21$. A cell marked $\star$ holds the
+grid and $0$ to $6$ of the nested grid. The masks are the
+indices $10$ to $21$ and $7$ to $19$. A cell marked $\star$ holds the
 randomizer claim, the cell marked half holds the half-claim, and a cell marked
 pad holds the zero claim.
 
@@ -388,7 +391,7 @@ The native grid has $15$ groups of $8$.
 | $g = 2$ | $5$ | $6$ | $6$ | $7$ | $7$ | $8$ | $8$ | $\star$ |
 | $g = 3$ | $9$ | $9$ | $10$ | $11$ | $12$ | $13$ | $14$ | $\star$ |
 | $g = 4$ | $15$ | $16$ | $17$ | $18$ | $19$ | $20$ | $21$ | $\star$ |
-| $g = 5$ | $22$ | $23$ | $24$ | $25$ | pad | pad | pad | $\star$ |
+| $g = 5$ | pad | pad | pad | pad | pad | pad | pad | $\star$ |
 | $g = 6$ | pad | pad | pad | pad | pad | pad | pad | $\star$ |
 | $g = 7$ | pad | pad | pad | pad | pad | pad | pad | $\star$ |
 | $g = 8$ | pad | pad | pad | pad | pad | pad | pad | $\star$ |
@@ -405,8 +408,8 @@ The nested grid has $12$ groups of $9$.
 |:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|:--:|
 | $g = 0$ | raw | raw | $0$ | $0$ | $1$ | $1$ | $2$ | $2$ | $\star$ |
 | $g = 1$ | $3$ | $3$ | $4$ | $4$ | $5$ | $5$ | $6$ | $6$ | $\star$ |
-| $g = 2$ | $7$ | $7$ | $8$ | $9$ | $10$ | $11$ | $12$ | $13$ | $\star$ |
-| $g = 3$ | $14$ | $15$ | $16$ | $17$ | $18$ | $19$ | $20$ | $21$ | $\star$ |
+| $g = 2$ | $7$ | $8$ | $9$ | $10$ | $11$ | $12$ | $13$ | $14$ | $\star$ |
+| $g = 3$ | $15$ | $16$ | $17$ | $18$ | $19$ | pad | pad | pad | $\star$ |
 | $g = 4$ | pad | pad | pad | pad | pad | pad | pad | pad | $\star$ |
 | $g = 5$ | pad | pad | pad | pad | pad | pad | pad | pad | $\star$ |
 | $g = 6$ | pad | pad | pad | pad | pad | pad | pad | pad | $\star$ |
@@ -423,16 +426,18 @@ the last mask claim and fills the remaining slots that the randomizer does not u
 
 Each object of the fold is fixed before the challenge that follows it. The
 commitments $[a_\star]$ and $[b_\star]$ are held in the `BridgeSPrime` stage,
-and $[a_{q,\star}]$ and $[b_{q,\star}]$ in the native `points::RegistryWxStage`,
-before $y$ and $z$. The first-layer coefficients $\text{quo}_{g,k}$ and the
+and $[a_{q,\star}]$ and $[b_{q,\star}]$ are fixed by the native digest
+`points_digest_y`, before $y$ and $z$. The first-layer coefficients $\text{quo}_{g,k}$ and the
 target $c_\star$ are held in the `inner_error` stage, and the nested ones in the
 `BridgeInnerError` stage, before $\mu$. The second-layer coefficients
 $\text{quo}'_k$ and the collapsed values $\text{col}_g$ are held in the
 `outer_error` stage, and the nested ones in the `BridgeOuterError` stage, before
 $\mu'$. The commitments of the folded polynomials are fixed before $x$, and each
 is held by a stage of the other side: $[A]$ and $[B]$ are points of $\E_q$, so
-the nested `BridgeAB` stage holds them, and the native `points::AbStage` holds
-$[A_q]$ and $[B_q]$.
+the nested `BridgeAB` stage holds them, and the native digest
+`points_digest_x` fixes $[A_q]$ and $[B_q]$. A profile without the digests
+holds these nested commitments in `points::RegistryWxStage` and
+`points::AbStage` (see the [fixing order](walks.md#fixing-order)).
 
 In practice, the native $[A]$ is not computed by committing $A$. Every $a_k$ is
 a linear combination of the children's stored polynomials and the two
@@ -441,7 +446,7 @@ to a power of $z$, so
 
 $$[A] = \sum_{i \in \{0, 1\}} \sum_{\phi} \text{wt}_{i, \phi} \cdot [\phi^{(i)}] + \text{wt}_{\texttt{Application}} \cdot R[\texttt{Application}] + \text{wt}_{\texttt{ApplicationStage}} \cdot R[\texttt{ApplicationStage}] + \left( \text{wt}_\star + \text{wt}_{N-1, 0} \right) \cdot [a_\star],$$
 
-where $\phi$ ranges over $A$ and the $21$ native rx polynomials, and the
+where $\phi$ ranges over $A$ and the $17$ native rx polynomials, and the
 aggregate weight of a polynomial is the sum over $k$ of $\text{wt}_k$ times the
 coefficient of that polynomial in $a_k$. The commitments $[B]$, $[A_q]$ and
 $[B_q]$ are computed from their polynomials.

@@ -160,7 +160,10 @@ sequenceDiagram
     Note over V: Hold each lift to [lifts]<br/>Native side recomputes this [lifts]<br/>from the squeezed bits
 ```
 
-1. **Native replay.** Replay wallet Fuse over its eight bridge commitments.
+1. **Native replay.** Replay wallet Fuse over its eight bridge commitments,
+   with each of the instance's three
+   [digests](../construction/walks.md#fixing-order) absorbed after the bridge
+   commitment of its round.
    For [wallet compression](compression.md#compression-protocol), read the
    instance fields, the encoded output header and the compression messages
    in that order.
@@ -231,9 +234,9 @@ another, and the output on the last page.
    are zero. The other
    side uses the digits for its point scalings and recomputes the stage
    commitment. Native digits also carry the decompression flag. Nested
-   digits also carry both coordinates of $[A]$, $[B]$ and the `PointsAb`
-   commitment, and $\texttt{bridge\_alpha}^2$. The native circuit uses these
-   seven values to rebuild `BridgeAB` and check both `BridgeAB` and
+   digits also carry both coordinates of $[A]$ and $[B]$, and
+   $\texttt{bridge\_alpha}^2$. The native circuit uses these five values to
+   rebuild `BridgeAB` and check both `BridgeAB` and
    `ChallengeStage` against the wallet instance.
 
 #### Registry evaluations {#registry-evaluations-and-g}

@@ -12,24 +12,27 @@ absorbs one point of $\E_p$ that commits to all of them: the commitment of a
 commitments of the native objects of the round. It holds the round's nested
 objects directly when they are scalars. When they are commitments, it holds the
 commitment of the native points stage that carries them. One absorbed point
-therefore fixes both sides.
+therefore fixes both sides. In Standard, in rounds 2, 5 and 7, the step's own
+nested commitments are fixed by a [digest](walks.md#fixing-order) instead, and
+the transcript absorbs the digest after the point. A profile without the
+digests holds them in a native points stage.
 
 ## Rounds {#rounds}
 
 | Round | Native Objects Fixed | Nested Objects Fixed | Absorbed | Challenge |
 |---|---|---|---|---|
-| 1 | $o_0$, $o_1$; `ApplicationStage` | every nested commitment of both children, in `PointsBinding` and `PointsPreamble`; the children's native commitments and nested instances, in `BridgePreamble` | $R_q[\texttt{BridgePreamble}]$ | $w$ |
-| 2 | the step circuit's polynomial `Application`; `Preamble`: the children's instances, output headers and indices, and the fuse's own output header, index and openings; $m(w, x^{(i)}, Y)$; $a_\star$, $b_\star$ | $m_q(w_q, x_q^{(i)}, Y)$, $a_{q,\star}$, $b_{q,\star}$, in `PointsRegistryWx` | $R_q[\texttt{BridgeSPrime}]$ | $y$, $z$ |
+| 1 | $o_0$, $o_1$; `ApplicationStage` | every nested commitment of both children, in `PointsBinding`; the children's native commitments and nested instances, in `BridgePreamble` | $R_q[\texttt{BridgePreamble}]$ | $w$ |
+| 2 | the step circuit's polynomial `Application`; `Preamble`: the children's instances, output headers and indices, and the fuse's own output header, index and openings; $m(w, x^{(i)}, Y)$; $a_\star$, $b_\star$ | $m_q(w_q, x_q^{(i)}, Y)$, $a_{q,\star}$, $b_{q,\star}$, by `points_digest_y` | $R_q[\texttt{BridgeSPrime}]$, `points_digest_y` | $y$, $z$ |
 | 3 | $\text{quo}_{g,k}$, $c_\star$, in `InnerError`; $m(w, X, y)$ | $\text{quo}_{q,g,k}$, $c_{q,\star}$, in `BridgeInnerError` | $R_q[\texttt{BridgeInnerError}]$ | $\mu$ |
 | 4 | $\text{quo}'_k$, $\text{col}_g$, the child targets and the saved transcript state, in `OuterError` | $\text{quo}'_{q,k}$, $\text{col}_{q,g}$, in `BridgeOuterError` | $R_q[\texttt{BridgeOuterError}]$ | $\mu'$ |
-| 5 | $A$, $B$ | $A_q$, $B_q$, $m_q(w_q, X, y_q)$, in `PointsAb` | $R_q[\texttt{BridgeAB}]$ | $x$ |
+| 5 | $A$, $B$ | $A_q$, $B_q$, $m_q(w_q, X, y_q)$, by `points_digest_x` | $R_q[\texttt{BridgeAB}]$, `points_digest_x` | $x$ |
 | 6 | the claimed values, in `Query`; $m(W, x, y)$ | the nested claimed values, in `BridgeQuery` | $R_q[\texttt{BridgeQuery}]$ | $\alpha$ |
-| 7 | $f$, $p_\star$ | $f_q$, $m_q(W, x_q, y_q)$, $p_{q,\star}$, in `PointsF` | $R_q[\texttt{BridgeF}]$ | $u$ |
+| 7 | $f$, $p_\star$ | $f_q$, $m_q(W, x_q, y_q)$, $p_{q,\star}$, by `points_digest_u` | $R_q[\texttt{BridgeF}]$, `points_digest_u` | $u$ |
 | 8 | the evaluations at $u$ and the partial sum of the [challenge stage](stage_contents.md#challenge-stage) commitment, in `Eval` | the evaluations at $u_q$, in `BridgeEval` | $R_q[\texttt{BridgeEval}]$ | $\text{pre\_beta}$ |
 
 A row gives three things that should be kept apart. The objects of its second
 and third columns are fixed before its challenge is drawn. The transcript
-absorbs the one point of its fourth column and nothing else. Whether an object
+absorbs what its fourth column lists and nothing else. Whether an object
 is still in the proof afterwards is a separate question, which the
 [proof page](proof.md#stored-derived) answers: a fuse discards the two
 polynomials of its step circuit's trace, the restrictions in $Y$ and in $X$,
@@ -38,12 +41,13 @@ $f$, $f_q$ and its randomizers.
 After the last challenge the prover sends a final message, which no challenge
 follows:
 
-- $p$ and $P$, with the nested walk that computes $P$: the `EndoscalarStage`,
-  the `PointsStage` and the $31$ `EndoscalingStep` polynomials;
-- $p_q$ and $P_q$, with the native walk: the `PointsWalk` stage and the $27$
-  `EndoscalingStep` polynomials;
+- $p$ and $P$, with the nested walk that computes $P$: the `PointsStage` and
+  the six `EndoscalingStep` polynomials;
+- $p_q$ and $P_q$, with the native walk: the `PointsWalk` stage, which also
+  holds the step's own nested commitments, and the six `EndoscalingStep`
+  polynomials;
 - the `ChallengeStage`;
-- the polynomials of the ten native internal circuits other than the
+- the polynomials of the four native internal circuits other than the
   endoscaling steps, and of the nested `Collapse`.
 
 The prover computes the commitment of the `BridgeHash` stage in round 1,
@@ -89,9 +93,10 @@ retried. If one of them is $2^{254}$ or more, the fuse fails.[^large]
 
 The nested side uses the lift of each challenge for the same purpose. Two of its
 commitments are fixed later than their native counterparts.
-$[m_q(w_q, X, y_q)]$ is held in `PointsAb`, so it follows $\mu$ and $\mu'$. It
-still precedes $x$, and it is opened at $x_q$. $[m_q(W, x_q, y_q)]$ is
-held in `PointsF`, so it follows $\alpha$ and precedes $u$. Only its claimed
+$[m_q(w_q, X, y_q)]$ is fixed by `points_digest_x`, so it follows $\mu$ and
+$\mu'$. It still precedes $x$, and it is opened at $x_q$.
+$[m_q(W, x_q, y_q)]$ is fixed by `points_digest_u`, so it follows $\alpha$ and
+precedes $u$. Only its claimed
 values, in `BridgeQuery`, precede $\alpha$, and the
 [batched opening](batch.md#batch-structure) accounts for that.
 

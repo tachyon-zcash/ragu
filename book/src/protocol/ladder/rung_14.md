@@ -66,15 +66,17 @@ the same native circuits that bind the challenges.
 determine its inputs. For a walk $\sum_{i=0}^{J} \beta^{J-i} C_i$ over points
 $C_0, \ldots, C_J$, replacing $C_j$ by $C_j + \Delta$ and $C_0$ by
 $C_0 - \beta^{-j} \Delta$ leaves the result unchanged. So every point entering a
-walk is committed in a stage that the transcript absorbs before $u$ is drawn,
+walk is fixed before $u$ is drawn, by a stage or a
+[digest](../construction/walks.md#fixing-order) that the transcript absorbs,
 and the circuits compare the walked points with their sources.
 
 For the walk that produces $P$, the nested `Collapse` circuit holds each walked
 point equal to its copy in the bridge stages. It also enforces that the walked
 points lie on the curve and that the walk's bits are bits, and the nested
 `ComputeV` circuit ties those bits to $\beta_q$. For the walk that produces
-$P_q$, the walked points sit in native stages whose commitments the bridges
-carry, so there is no second copy to compare. The native `bind_endoscalar`
+$P_q$, the walked points sit in native stages. The bridges carry the
+commitments of those stages, or the transcript absorbs digests of their points,
+so there is no second copy to compare. The native `bind_endoscalar`
 circuit enforces curve membership, ties the walk's bits to `pre_beta` and
 exports the endpoint.
 

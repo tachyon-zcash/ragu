@@ -98,7 +98,9 @@ absorbs the instance fields and the encoded output header in this order.
    [rx order](../construction/setup.md#rx-order), $[\widehat m_F]$, $P_F$ and
    the step's two commitments $O_0,O_1$.
 4. The native scalars $c_F,v_F$, the left child's $x^{(0)},y^{(0)}$, the right
-   child's $x^{(1)},y^{(1)}$, then $A_F(u_F),B_F(u_F)$.
+   child's $x^{(1)},y^{(1)}$, then $A_F(u_F),B_F(u_F)$, then the Fuse's three
+   [digests](../construction/walks.md#fixing-order) `points_digest_y`,
+   `points_digest_x` and `points_digest_u`.
 5. For an aggregator proof, the coordinates of the profile's nested online
    commitments.
 6. The nested commitments $[A_{F,q}],[B_{F,q}]$, the nested proof commitments
@@ -135,9 +137,11 @@ value of the Fuse, at the Fuse's challenges.
   $m(w_F,x^{(1)},y^{(1)}),m(w_F,x^{(1)},y_F)$.
 - `Eval` holds $m(w_F,x^{(0)},u_F)$, $m(w_F,x^{(1)},u_F)$, $m(w_F,u_F,y_F)$,
   $A_F(u_F)$, $B_F(u_F)$ and $m(u_F,x_F,y_F)$.
-- `PointsAb` holds the coordinates of $[A_{F,q}]$, then $[B_{F,q}]$, each $x$
-  then $y$. `PointsF` holds the coordinates of the nested registry
-  candidate's commitment.
+- `PointsWalk` holds the coordinates of $[A_{F,q}]$, then $[B_{F,q}]$, each
+  $x$ then $y$, in `own.ab`. It also holds the coordinates of the nested
+  registry candidate's commitment, in `own.f`. Each of these two lists is a
+  claim of its own. A profile that commits `points::AbStage` and
+  `points::FStage` selects the two lists in `PointsAb` and `PointsF`.
 - `BridgePreamble` holds the children's nested $x,y$ in the same order.
   `BridgeQuery` follows `Query` over the nested registry, going directly
   from the value at $w_{F,q}$ to the four child values. `BridgeEval` follows
@@ -325,14 +329,16 @@ nested counterparts contribute three.
 
 1. **Instance and transcripts.** Check the instance and message lengths
    against the profile and rank, and the circuit index against the native
-   registry domain. Replay and range-check the nine Fuse squeezes. Rebuild
+   registry domain. Replay and range-check the nine Fuse squeezes, with each digest of the
+   instance absorbed after the bridge commitment of its round. Rebuild
    `ChallengeStage` with its free coefficients zero, the nested lifts and
    the sign $\sigma_F$, which is $+1$ for `Bootstrap` and $-1$ otherwise.
    Fuse derives this sign from its
    [input headers](../construction/base_case.md). Rebuild `BridgeAB`
    from the host $[A_F],[B_F]$,
-   the `PointsAb` commitment, any native online commitments at that stage,
-   and $\texttt{bridge\_alpha}^2$. Match both commitments to the instance.
+   any native online commitments at that stage, and
+   $\texttt{bridge\_alpha}^2$. A profile that commits `points::AbStage` also
+   includes its commitment. Match both commitments to the instance.
    Reject an identity point on either transcript, including the commitment
    to an absorbed run.
 2. **Split, on each curve.** Weight the public parts of $a_i,b_i$ by

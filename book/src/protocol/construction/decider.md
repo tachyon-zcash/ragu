@@ -38,23 +38,25 @@ following hold.
    $(w_q, y_q, z_q, \mu_q, \mu'_q, x_q, \alpha_q, u_q)$, the sign $\sigma$
    and $\beta_q$. The sign is $+1$ when `circuit_id` is the index of
    `Bootstrap` and $-1$ otherwise.
-8. For the $29$ pairs $(\phi_i, \Phi_i)$ of a native polynomial and its stored
+8. For the $23$ pairs $(\phi_i, \Phi_i)$ of a native polynomial and its stored
    commitment,
 
-   $$\sum_{i=0}^{28} \tau_r^{28-i} \cdot \Phi_i = \Big[ \sum_{i=0}^{28} \tau_r^{28-i} \, \phi_i \Big].$$
+   $$\sum_{i=0}^{22} \tau_r^{22-i} \cdot \Phi_i = \Big[ \sum_{i=0}^{22} \tau_r^{22-i} \, \phi_i \Big].$$
 
-   The polynomials are the $22$ rx polynomials, $A$, $B$, $m(W, x, y)$, $p$,
+   The polynomials are the $17$ rx polynomials, $A$, $B$, $m(W, x, y)$, $p$,
    $o_0$ and $o_1$.
-9. The same holds with $\tau_{q,r}$ for the $25$ nested pairs: the $21$ rx
+9. The same holds with $\tau_{q,r}$ for the $22$ nested pairs: the $18$ rx
    polynomials, $A_q$, $B_q$, $m_q(W, x_q, y_q)$ and $p_q$.
-10. The values `a` and `b` read from $r[\texttt{PointsAb}]$ and `registry_xy`
-    read from $r[\texttt{PointsF}]$ are the coordinates of $[A_q]$, $[B_q]$ and
-    $[m_q(W, x_q, y_q)]$.
+10. The values `a` and `b` of `own.ab` and `registry_xy` of `own.f`, read from
+    $r[\texttt{PointsWalk}]$, are the coordinates of $[A_q]$, $[B_q]$ and
+    $[m_q(W, x_q, y_q)]$. A profile that commits `points::AbStage` and
+    `points::FStage` reads them from $r[\texttt{PointsAb}]$ and
+    $r[\texttt{PointsF}]$.
 11. Replaying the eight absorptions of the [rounds](protocol.md#rounds) over the
-    stored bridge commitments yields the nine stored challenges. A bridge
-    commitment equal to the identity is rejected.
+    stored bridge commitments and the three stored digests yields the nine
+    stored challenges. A bridge commitment equal to the identity is rejected.
 12. $r_q[\texttt{BridgeAB}]$ equals, coefficient by coefficient, the stage
-    polynomial over $[A]$, $[B]$ and $R[\texttt{PointsAb}]$ with
+    polynomial over $[A]$ and $[B]$ with
     $\v{a}_0 = \texttt{bridge\_alpha}^2$.
 13. The [registry values and current-fuse evaluations](#stage-values) that the
     query and evaluation stages claim are correct.
@@ -70,19 +72,19 @@ that is bounded as follows.
   the field of the side.
 - A mask claim over a list of $L$ polynomials, one of which violates a
   constraint, holds with probability at most
-  [$(4n - 2 + L)/|\F|$](claims.md#claims). The longest list has $9$ entries on
-  the native side and $10$ on the nested side.
+  [$(4n - 2 + L)/|\F|$](claims.md#claims). The longest list has $7$ entries on
+  the native side and $6$ on the nested side.
 - A stored restriction that is not that of the registry passes check 6 with
   probability at most $(4n - 1)/|\F|$, since the two differ by a polynomial of
   degree at most $4n - 1$.
 - A stored commitment that is not the commitment of its polynomial passes
-  check 8 with probability at most $30/|\F_p|$, and check 9 with probability
-  at most $27/|\F_q|$.[^rlc]
+  check 8 with probability at most $22/|\F_p|$, and check 9 with probability
+  at most $21/|\F_q|$.[^rlc]
 
 [^rlc]: By the linearity of the commitment, check 8 says that
-    $\sum_i \tau_r^{28-i} \cdot (\Phi_i - [\phi_i])$ is the identity. The group
+    $\sum_i \tau_r^{22-i} \cdot (\Phi_i - [\phi_i])$ is the identity. The group
     has prime order, so this is a polynomial in $\tau_r$ of degree at most
-    $30$, and it is nonzero when some $\Phi_i$ differs from $[\phi_i]$.
+    $22$, and it is nonzero when some $\Phi_i$ differs from $[\phi_i]$.
 
 ## Claims of a Single Proof {#single-proof}
 
@@ -90,27 +92,27 @@ The single-proof lists are the [claim lists](claims.md) with one proof in place
 of two children. A sum on an $a$ side is unchanged, and a Horner list has one
 entry per named polynomial instead of two.
 
-The native list has $27$ claims, covering $12$ internal circuits and $15$ of the
-$17$ masks. It has no claim for the step circuit and none for the two
+The native list has $20$ claims, covering $10$ internal circuits and $10$ of the
+$12$ masks. It has no claim for the step circuit and none for the two
 masks of the application stage. The proof's own fuse folded those
 three claims, and the proof does not hold their polynomials. The same is true
 of the fuse's [randomizer claims](claims.md#randomizer) on both sides. The
 native raw claim is omitted as well, because its target $c$ is derived from
 the polynomials that it would test. The targets are computed from $\pi$, with
-$U$ assembled from the stored commitments, the stored challenges,
+$U$ assembled from the stored commitments, the stored challenges and digests,
 `nested_challenges_binding` and the derived $c$ and $v$.
 
 The target of `hashes` is
 [$k_{\text{bridge}}(\tau_y)$](proof.md#native-unified) over $U$, the output
 header that the decider was given, and the domain point of `circuit_id`:
 
-$$\text{Horner}_{\tau_y}[U_1, \dots, U_{39}, \text{hdr}(\delta), \omega_{\text{id}}, 0, 1].$$
+$$\text{Horner}_{\tau_y}[U_1, \dots, U_{42}, \text{hdr}(\delta), \omega_{\text{id}}, 0, 1].$$
 
 This claim is what holds the proof to $\delta$. The root's `hashes` exports
 the header and the index that the root's step-circuit claim was folded with, and
 the decider stands where a parent would, with its own copy of each.
 
-The target of each of the other five circuits with the
+The target of each of the other three circuits with the
 [unified instance](proof.md#native-unified), `compute_v` among them, is
 $k_{\text{uni}}(\tau_y)$. The target of each `endoscaling_step` is $1$, and the
 target of each mask claim is $0$.
@@ -119,11 +121,11 @@ Check 2 keeps the index that the decider reads, here and in the
 [stage values](#stage-values), inside the domain in which the root's `hashes`
 placed its own copy.
 
-The nested list has $24$ claims, covering the raw claim, the $8$ endoscaling steps,
-`Collapse` and the $14$ masks. The raw claim is included and
+The nested list has $21$ claims, covering the raw claim, the $6$ endoscaling steps,
+`Collapse` and the $13$ masks. The raw claim is included and
 holds by construction. The target of `Collapse` is
 $k_q(\tau_{q,y})$ over the proof's own
-[nested instance](proof.md#nested-unified), with $E_0, \dots, E_{15}$ read from
+[nested instance](proof.md#nested-unified), with $E_0, \dots, E_{11}$ read from
 the stored native commitments.
 
 ## Stage Values {#stage-values}
