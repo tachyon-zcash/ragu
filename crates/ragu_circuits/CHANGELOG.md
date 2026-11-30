@@ -64,6 +64,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `MaskObject` is a concrete type over the rank alone, `MaskObject<R>`,
   where it boxed a wiring polynomial over a field and a lifetime. The
   functions that return one lose those two parameters.
+- A routine's `DeepFingerprint` binds, for each routine it calls, the wires
+  it passes to that routine. Two routines that call the same routine on
+  different wires of their own no longer share a deep fingerprint.
 
 ## [0.0.0] - 2025-07-29
 

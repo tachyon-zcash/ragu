@@ -394,32 +394,44 @@ nested sub-routines. Identical deep fingerprints indicate matching shapes
 (gate and constraint counts) and matching polynomial contributions when all
 nested sub-routines are _flattened and inlined_.
 
-The gap from the [base fingerprint](#base-fingerprint) lies in how output
-gadgets of child sub-routines are handled. In the base fingerprint, output wires
-are remapped into the parent's context. This remapping erases their positions
-relative to the start of the parent routine, which matters when testing
-equivalence of the inlined routine.[^swapped] The deep fingerprint must
-therefore capture the positional values of these output wires.
+The gap from the [base fingerprint](#base-fingerprint) lies in how the gadgets
+that cross a child sub-routine's boundary are handled. In the base fingerprint,
+a child's output wires are remapped into the parent's context. This remapping
+erases their positions relative to the start of the parent routine, which
+matters when testing equivalence of the inlined routine.[^swapped] The deep
+fingerprint must therefore capture the positional values of these output wires.
+
+A child's input wires are remapped too, on entry to the child, so the child's
+fingerprints do not record which of the parent's wires it was given. Nor does
+the parent's base fingerprint: passing a wire, or a linear combination of
+wires, to a child emits no constraint. A routine that squares its first input
+in a nested call and one that squares its second have the same base
+fingerprint and the same child. The deep fingerprint must therefore also
+capture, for each child, the values of the wires passed to it in the parent's
+context. Like the parent's own wires, these values depend only on positions
+within the parent, not on where the parent itself is invoked.
 
 ```rust
 struct DeepFingerprint {
     base: BaseFingerprint,
     /// deep hash:
-    /// H(self.base, output_len, output_gadget,
-    ///   children_len, child_deep_hashes)
+    /// H(self.base, output_len, output_gadget, children_len,
+    ///   for each child: input_len, child_input, child_deep_hash)
     deep: u64,
 }
 ```
 
 Ragu augments the base fingerprint with the output gadget's length, its wire
-values, the number of child invocations, and the deep fingerprints of all
-child invocations (one level deeper). Both lengths delimit the streams that
-follow them, so that two routines whose output wires or child lists differ in
-length hash different inputs. The monomial evaluation of output wires already
-encodes their positions relative to the start of the sub-routine, and thus
-transitively relative to the start of the parent routine. Because the parent's
-deep fingerprint recursively folds in the deep hashes of all children, the
-final hash binds the entire invocation tree.
+values, the number of child invocations, and for each child invocation the
+length of its input, the values of its input wires in the parent's context,
+and its deep fingerprint (one level deeper). Each length delimits the stream
+that follows it, so that two routines whose output wires, child lists or child
+inputs differ in length hash different inputs. The monomial evaluation of
+output wires already encodes their positions relative to the start of the
+sub-routine, and thus transitively relative to the start of the parent
+routine. Because the parent's deep fingerprint recursively folds in the deep
+hashes of all children, together with the wires each is given, the final hash
+binds the entire invocation tree.
 
 Composition is via hashing rather than algebraic combination: combining
 fingerprints across tree levels with field arithmetic would risk interference
