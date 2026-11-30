@@ -31,17 +31,13 @@ use crate::{Circuit, polynomials::Rank, staging::MultiStage};
 /// at most one candidate, alongside the beginning and end of the circuit.
 pub(super) const GRID: usize = 1024;
 
-/// The linear combinations a cut would carry, each named once.
+/// The linear combinations a cut would carry in one direction.
 ///
-/// A constraint homed past a cut names, of the gates before it, a linear
-/// combination of their wires, which one carry slot holds for every
-/// constraint that names a multiple of it ([`normalized`]). With a
-/// constraint's terms in the order their gates are placed in, what it names
-/// before a cut is what it names before an earlier cut and more terms. So a
-/// combination is kept as the one before it and its last term, scaled so
-/// that the first term's coefficient is one: a constraint finds every one
-/// it names in one pass over its terms, and two constraints that name the
-/// same one find the same.
+/// A read across a cut needs a linear combination of wires from the other
+/// side. A carry slot can serve every read that names a multiple of that
+/// combination ([`normalized`]). In gate order, each prefix is the
+/// preceding prefix plus one term. Store it that way, scaled so its
+/// first coefficient is one, to share equal prefixes across reads.
 struct Carried {
     /// The scaled coefficients met, by their bytes: one is the first.
     coeffs: BTreeMap<Vec<u8>, u32>,
@@ -49,9 +45,9 @@ struct Carried {
     /// wire's scaled coefficient.
     combinations: BTreeMap<(u32, u32, u32), u32>,
     /// For each combination, the cuts that carry it, each cut as the gates
-    /// before it: from the first past its last gate to the last before a
-    /// constraint that names it names another gate, or is homed. Nothing
-    /// carries one whose last is before its first.
+    /// before it. The first cut is past its last gate. The last cut is
+    /// before the next gate in the read, or before the read's home.
+    /// An interval can be empty.
     cuts: Vec<(usize, usize)>,
 }
 
@@ -67,9 +63,8 @@ impl Carried {
         }
     }
 
-    /// Names what a constraint homed at gate `home` names before each cut
-    /// it is past: `terms` are its terms over the circuit's own gates, each
-    /// with its gate's place, in the order of the places.
+    /// Records the prefix of `terms` needed at each cut before `home`.
+    /// The terms are over the circuit's own gates, in placement order.
     fn name<F: Field>(&mut self, terms: &[(usize, u32, F)], home: usize) {
         let Some(&(_, _, scale)) = terms.first() else {
             return;
@@ -100,8 +95,7 @@ impl Carried {
                 }
                 Entry::Occupied(entry) => *entry.get(),
             };
-            // The constraint names this much and no more before every cut
-            // up to the next gate it names, or to its home.
+            // This prefix is needed up to the next named gate or the home.
             let until = terms.get(index + 1).map_or(home, |&(next, _, _)| next);
             let (_, last) = &mut self.cuts[combination as usize];
             *last = (*last).max(until);
@@ -117,8 +111,8 @@ struct Costs {
     /// those that split no routine, then all of them.
     places: Vec<usize>,
     /// For each place, what a cut there carries: the distinct linear
-    /// combinations, up to scale, that the constraints past it name of the
-    /// circuit's own gates before it.
+    /// combinations, up to scale, that one side of the cut reads from
+    /// the circuit's own gates on the other.
     carried: Vec<i64>,
 }
 
@@ -129,10 +123,10 @@ impl Costs {
         let own = recording.num_gates.saturating_sub(own_start);
         let place = |gate: usize| placement.place(gate).map(|place| place - own_start);
 
-        // What each constraint names of the circuit's own gates before
-        // each cut it is past. Its home is the page of the last gate it
-        // names; one that names a stage's wires alone carries nothing.
-        let mut carried = Carried::new::<F>();
+        // Price each read against the gate whose page performs it.
+        // Routine inputs can be read in either direction after placement.
+        let mut forward = Carried::new::<F>();
+        let mut backward = Carried::new::<F>();
         let mut named = Vec::new();
         let mut name = |terms: &[(u32, F)], home: Option<usize>| {
             named.clear();
@@ -143,10 +137,36 @@ impl Costs {
             );
             named.sort_unstable_by_key(|&(place, wire, _)| (place, wire));
             if let Some(&(last, _, _)) = named.last() {
-                carried.name(&named, home.unwrap_or(last));
+                let home = home.unwrap_or(last);
+                let before = named.partition_point(|&(place, _, _)| place < home);
+                forward.name(&named[..before], home);
+                let after = named.partition_point(|&(place, _, _)| place <= home);
+                let later = &mut named[after..];
+                if !later.is_empty() {
+                    // The backward sweep is the same calculation in reverse.
+                    later.reverse();
+                    for (place, _, _) in later.iter_mut() {
+                        *place = own - 1 - *place;
+                    }
+                    backward.name(later, own - 1 - home);
+                }
             }
         };
-        for (_, terms) in &recording.constraints {
+        let mut root_start = 0;
+        for invocation in &recording.invocations {
+            for (_, terms) in &recording.constraints[root_start..invocation.constraints.start] {
+                name(terms, None);
+            }
+            // The invocation's constraints read these inputs locally.
+            // Count the inputs once here, including unconstrained inputs.
+            root_start = invocation.constraints.end;
+            if let Some(home) = invocation.caller_gate().and_then(place) {
+                for terms in recording.invocation_inputs(invocation) {
+                    name(&terms, Some(home));
+                }
+            }
+        }
+        for (_, terms) in &recording.constraints[root_start..] {
             name(terms, None);
         }
         // The public output is the last page's (see `arrange`), so each of
@@ -160,7 +180,12 @@ impl Costs {
         // whether it splits a routine: falls after one of its gates and
         // not after all of them.
         let mut across = vec![0i64; own + 2];
-        for &(first, last) in &carried.cuts {
+        for (first, last) in forward.cuts.into_iter().chain(
+            backward
+                .cuts
+                .into_iter()
+                .map(|(first, last)| (own - last, own - first)),
+        ) {
             if first <= last {
                 across[first] += 1;
                 across[last + 1] -= 1;
@@ -1106,7 +1131,7 @@ impl<F: Field> Arranger<'_, F> {
         );
     }
 
-    /// The page that invocations a routine, and the slots it reads for each wire
+    /// The page that calls a routine, and the slots it reads for each wire
     /// of the routine's input, which are added to `invocations`.
     fn invoke(
         &mut self,
@@ -1114,19 +1139,13 @@ impl<F: Field> Arranger<'_, F> {
         invocation: &Invocation,
         invocations: &mut Vec<(u32, Vec<Vec<Link<F>>>)>,
     ) -> usize {
-        let on = if invocation.gates.is_empty() {
-            invocation.gates.start.checked_sub(1)
-        } else {
-            Some(invocation.gates.start)
-        };
-        let caller = on.and_then(|gate| self.page_of(gate)).unwrap_or(0);
-        let links = invocation
-            .inputs
-            .clone()
-            .map(|name| {
-                let wire = recording.expand(vec![(VIRTUAL | name as u32, F::ONE)]);
-                self.read(&wire, Some(caller), invocation.gates.start).1
-            })
+        let caller = invocation
+            .caller_gate()
+            .and_then(|gate| self.page_of(gate))
+            .unwrap_or(0);
+        let links = recording
+            .invocation_inputs(invocation)
+            .map(|wire| self.read(&wire, Some(caller), invocation.gates.start).1)
             .collect();
         invocations.push((u32::try_from(caller).expect("pages fit a u32"), links));
         caller

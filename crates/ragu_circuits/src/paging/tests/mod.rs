@@ -1272,6 +1272,79 @@ fn a_routine_is_not_cut() -> Result<()> {
     Ok(())
 }
 
+/// The routine uses a wire from the caller's third gate and has a gate
+/// of its own. The constraint mentions only the caller's wire.
+#[derive(Clone)]
+struct CheckInput;
+
+impl Routine<Fp> for CheckInput {
+    type Input = Kind![Fp; Element<'_, _>];
+    type Output = ();
+    type Aux<'dr> = ();
+
+    fn execute<'dr, D: Driver<'dr, F = Fp>>(
+        &self,
+        dr: &mut D,
+        input: Bound<'dr, D, Self::Input>,
+        _: DriverValue<D, ()>,
+    ) -> Result<()> {
+        dr.mul(|| Ok((Coeff::Zero, Coeff::Zero, Coeff::Zero)))?;
+        input.enforce_zero(dr)
+    }
+
+    fn predict<'dr, D: Driver<'dr, F = Fp, Wire = ()>>(
+        &self,
+        _: &mut D,
+        _: &Bound<'dr, D, Self::Input>,
+    ) -> Result<Prediction<(), DriverValue<D, ()>>> {
+        Ok(Prediction::Unknown(D::unit()))
+    }
+}
+
+struct GateThenCheck;
+
+impl Circuit<Fp> for GateThenCheck {
+    type Instance<'source> = ();
+    type Witness<'source> = ();
+    type Output = ();
+    type Aux<'source> = ();
+
+    fn instance<'dr, 'source: 'dr, D: Driver<'dr, F = Fp>>(
+        &self,
+        _: &mut D,
+        _: DriverValue<D, ()>,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = Fp>>(
+        &self,
+        dr: &mut D,
+        _: DriverValue<D, ()>,
+    ) -> Result<WithAux<(), DriverValue<D, ()>>> {
+        let zero_gate = || Ok((Coeff::Zero, Coeff::Zero, Coeff::Zero));
+        dr.mul(zero_gate)?;
+        dr.mul(zero_gate)?;
+        let (wire, _, _) = dr.mul(zero_gate)?;
+        dr.routine(CheckInput, Element::promote(wire, D::just(|| Fp::from(0))))?;
+        Ok(WithAux::new((), D::unit()))
+    }
+}
+
+#[test]
+fn a_cut_accounts_for_the_routine_input() -> Result<()> {
+    let circuit = Arc::new(MultiStage::<Fp, R, _>::new(Flat::<_, 0>(GateThenCheck)));
+    let stage_end = Stages::of::<Fp, R, Flat<GateThenCheck, 0>>()
+        .carry_gates()
+        .end;
+    for room in 2..=4 {
+        let pages = Pages::cut_within(circuit.clone(), 2, stage_end + room)?;
+        check::check(&pages)?;
+        assert_eq!(pages.report().slots, 0);
+    }
+    Ok(())
+}
+
 /// The check holds the pages to the routines the circuit calls, whatever
 /// chose the cuts: a plan that parts a routine's gates is refused though
 /// its pages' constraints are the circuit's.

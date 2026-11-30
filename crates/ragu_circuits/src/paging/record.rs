@@ -103,6 +103,18 @@ pub(super) struct Invocation {
     pub(super) invocations: Vec<Invocation>,
 }
 
+impl Invocation {
+    /// The gate whose page replays this call. A call with no gates uses
+    /// the page reached just before the call, or the first page.
+    pub(super) fn caller_gate(&self) -> Option<usize> {
+        if self.gates.is_empty() {
+            self.gates.start.checked_sub(1)
+        } else {
+            Some(self.gates.start)
+        }
+    }
+}
+
 /// What one walk of a circuit emits: as emitted, over the gates' wires and
 /// the virtual wires the circuit makes of them, and with every wire
 /// followed back to the gates' wires.
@@ -213,6 +225,17 @@ impl<F: Field> Recording<F> {
         self.constraints = constraints;
         self.outputs = outputs;
         self
+    }
+
+    /// Expands each input of a page-level routine to its gate wires.
+    pub(super) fn invocation_inputs(
+        &self,
+        invocation: &Invocation,
+    ) -> impl Iterator<Item = Vec<(u32, F)>> {
+        invocation
+            .inputs
+            .clone()
+            .map(|name| self.expand(vec![(VIRTUAL | name as u32, F::ONE)]))
     }
 
     /// Expands raw terms into a linear combination of gates' wires, in

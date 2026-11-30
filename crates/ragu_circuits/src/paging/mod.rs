@@ -25,11 +25,11 @@
 //! [Invariants](#invariants)).
 //!
 //! It weighs a cut by what the cut would carry were it the only one: the
-//! distinct linear combinations, up to scale, that the constraints past it
-//! name of the gates before it, the public output's among them, which the
-//! last page holds. A carry slot holds one such combination, however many
-//! wires it is of, so the weight follows the slots a cut takes and not the
-//! wires named across it. It cuts the gates in the order the circuit
+//! distinct linear combinations, up to scale, that a page reads from the
+//! gates on the other side. The reads come from root constraints, routine
+//! inputs, and the last page's public output. A carry slot holds one such
+//! combination. The weight therefore estimates the number of slots a cut
+//! takes. It cuts the gates in the order the circuit
 //! allocates them first, and takes that cut if the slots its pages
 //! actually take fit the carry stage. Only where they do not does it look
 //! for a cut in the orders that put a gate beside the gates it feeds, and
@@ -72,8 +72,9 @@
 //!
 //! # Carrying
 //!
-//! A constraint is *homed* on the last page it names a wire of. What it
-//! names on an earlier page is a linear combination of that page's wires:
+//! A constraint outside a routine is *homed* on the last page it names a
+//! wire of. What it names on an earlier page is a linear combination of
+//! that page's wires:
 //! that page holds a slot of the carry stage equal to the combination, and
 //! the home page reads the slot in its place. Every page loads the same
 //! carry polynomial, so the two agree. A stage's wires are on every page
