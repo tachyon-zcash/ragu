@@ -1,11 +1,11 @@
-verifier.transcript = 315c9a9bc634d14861320cea2b95561ea5bd7112d126ffcdae15c21b0e5a9c99
-verifier.absorbed = 9155273ba5e2702a8b5c18d27409d5b1dffc0bdacca15c909c614d476dde5571
-verifier.absorbed.points = 54
-verifier.absorbed.scalars = 34
-verifier.squeezed = a6296370fe8073f32062a3c8d119ace0750ee45a2d7d13d1b008707f4ba62b7e
+verifier.transcript = ddfca6c526b8f5aa0482fe55038f7879f20d4fe45befff45e8ca9bb66d332b41
+verifier.absorbed = c23e82094f11e1dd2f5672b6d93ce40be23e6f867f70ce9d0b901435e230673b
+verifier.absorbed.points = 52
+verifier.absorbed.scalars = 40
+verifier.squeezed = 74f26b8d2bcfe6b0dd26d93e59641dfd0bc3bac5d59fadc0d07009a5438bb6f7
 verifier.squeezed.challenges = 42
 verifier.msms = 1
-verifier.msm.native = 3a8e707f9fb75975bae04d836d42cb1099db787669173b7a55a62cc730b5cba5
+verifier.msm.native = 5a0773dfba0451b48e094ffcffc1c615c25935898e3c89d24df14499fb07d0ed
 verifier.msm.native.scalars = 16415
 verifier.msm.native.bases = 30
 verifier.msm.native.identity = false
