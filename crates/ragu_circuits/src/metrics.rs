@@ -31,7 +31,8 @@
 //! This lets a replayed routine match its typed original. A driver
 //! reconstructing a typed output gadget uses the kind of the routine it
 //! was asked to run. The public `Gadget` contract fixes the wire layout
-//! for that kind.
+//! for ordinary gadgets. A driver running [pages](crate::paging#routines)
+//! reads the wire count from each private replay gadget instance.
 //!
 //! Fingerprints are wrapped in [`RoutineIdentity`], an enum that distinguishes
 //! the root circuit body ([`Root`](RoutineIdentity::Root)) from actual routine
@@ -126,7 +127,8 @@ impl BaseFingerprint {
 /// folds in the raw values of the routine's output-gadget wires (which carry
 /// positional information relative to the routine's own scope) and the deep
 /// fingerprints of every direct child routine. The digest omits Rust
-/// type identity and the mapping from parent wires to a child's inputs.
+/// type identity and the mapping from parent wires to a child's inputs
+/// ([#1048](https://github.com/tachyon-zcash/ragu/issues/1048)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct DeepFingerprint {
     base: BaseFingerprint,
@@ -195,7 +197,6 @@ impl DeepFingerprint {
     }
 
     /// Returns the raw constraint evaluation scalar.
-    #[cfg(test)]
     pub(crate) fn eval(&self) -> u64 {
         self.base.eval
     }

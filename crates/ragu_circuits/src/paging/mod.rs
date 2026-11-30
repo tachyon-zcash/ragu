@@ -120,8 +120,8 @@
 //! depart from the `Gadget` contract because their lengths come from the
 //! recording. The same replay gadget kind can therefore have different
 //! wire counts. A driver running pages must get the count from each
-//! instance it is given. The public output still has the circuit's own
-//! gadget type.
+//! instance it is given. Replay always reports an unknown prediction.
+//! The public output still has the circuit's own gadget type.
 //!
 //! What a routine emits names its inputs, its own gates and what the
 //! routines it calls give, and no other wire, so nothing in it reads a

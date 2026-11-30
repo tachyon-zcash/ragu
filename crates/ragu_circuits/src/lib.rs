@@ -6,6 +6,8 @@
 //! internally by Ragu.
 
 #![no_std]
+// The hand-written `GadgetKind` for `paging::wire_stream` is the sole
+// exception to this lint.
 #![deny(unsafe_code)]
 #![allow(clippy::type_complexity)]
 #![deny(rustdoc::broken_intra_doc_links)]

@@ -1,10 +1,13 @@
 //! What a page runs: the steps that a plan compiles for a page and for the
 //! routines it calls, and the replay of those steps on a driver.
 //!
-//! The pager writes the steps, and nothing of them is trusted. The replay
-//! is part of what a page's soundness rests on: it gives each name of a
-//! step its wire, refuses a name that the page does not hold, and calls a
-//! routine through [`Driver::routine`].
+//! The recorded steps fix the gates and constraints the replay emits on
+//! every driver, with or without a witness. [`Pages::check`] compares
+//! what the planning driver sees with the circuit. Registration and
+//! proving replay the same steps on the wiring and trace drivers. The
+//! replay reports an unknown wire where it first tries to use it.
+//!
+//! [`Pages::check`]: super::Pages::check
 //!
 //! "Replay" here is of a recording: every gate is allocated and every
 //! constraint is enforced again, on the driver the page is run on. It is
@@ -283,18 +286,9 @@ impl<W: Clone> Scope<'_, W> {
     }
 }
 
-/// The input gadget of a [`Replayed`] routine: the wires of the input of
-/// the routine it replays, in the order that routine's input gadget gives
-/// them, and with a witness the values of the gates the routine allocates.
-///
-/// The circuit's routines take gadgets of their own types, which a page
-/// does not have: it replays a recording and does not run the circuit's
-/// code. A routine's fingerprint is of the wires it takes and gives and of
-/// what it emits, and not of their types, so the wires in the same order
-/// are the same input to every driver. Their number is the routine's, and
-/// is known only once the circuit is cut, so they are a [`WireStream`]. It
-/// is the one stream this gadget holds, and its length is the recording's:
-/// no witness changes it.
+/// A replayed routine's inputs in the circuit's traversal order, with
+/// the values of the gates it allocates as witness data. The recording
+/// gives the number and order of the wires.
 #[derive(Gadget)]
 struct InputWires<'dr, D: Driver<'dr>> {
     #[ragu(gadget)]
@@ -306,17 +300,12 @@ struct InputWires<'dr, D: Driver<'dr>> {
 /// A routine the circuit calls, as a routine of the page that holds it: it
 /// replays the routine's recorded [`Body`] on any driver.
 ///
-/// It is the same routine to a driver as the one the circuit calls: it
-/// takes the same wires, allocates the same gates, enforces the same
-/// constraints and calls the same routines, in the same order, and gives
-/// the same wires. Its output is not predicted.
+/// It preserves the original routine's segment and fingerprint by
+/// replaying the same gates, constraints and child calls over the same
+/// wires. The pager supplies private input and output kinds, and
+/// [`Routine::predict`] always returns [`Prediction::Unknown`].
+#[derive(Clone)]
 struct Replayed<F: Field>(Arc<Body<F>>);
-
-impl<F: Field> Clone for Replayed<F> {
-    fn clone(&self) -> Self {
-        Replayed(self.0.clone())
-    }
-}
 
 impl<F: Field> Routine<F> for Replayed<F> {
     type Input = Kind![F; InputWires<'_, _>];

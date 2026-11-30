@@ -304,58 +304,43 @@ fn routines<F: Field, C: Circuit<F>>(circuit: &C) -> Result<Vec<DeepFingerprint>
 /// (#503) will key on them, and will then find on a page the routines it
 /// finds in the circuit.
 fn check_routines<F: Field, R: Rank, S: Pageable<F, R>>(paged: &Pages<F, R, S>) -> Result<()> {
-    let mut called = routines(&*paged.circuit)?;
+    let called = routines(&*paged.circuit)?;
     let last = paged.plan.pages() - 1;
     let mut found = routines(&paged.last())?;
     for page in 0..last {
         found.extend(routines(&paged.page(page))?);
     }
-    // A fingerprint has no order of its own. This one brings equal ones
-    // together, and the comparison below is of the fingerprints whole.
-    let key = |routine: &DeepFingerprint| {
-        let base = routine.base();
-        (routine.deep(), base.num_gates(), base.num_constraints())
-    };
-    let describe = |routine: &DeepFingerprint| {
-        let base = routine.base();
-        format!(
-            "its own segment has {} gates and {} constraints, and its deep fingerprint is \
-             {:#018x}",
-            base.num_gates(),
-            base.num_constraints(),
-            routine.deep(),
-        )
-    };
-    called.sort_unstable_by_key(key);
-    found.sort_unstable_by_key(key);
-    // The first routine that one side calls more times than the other.
-    let mut found = found.iter().peekable();
-    for routine in &called {
-        match found.peek() {
-            Some(&other) if other == routine => {
-                found.next();
-            }
-            Some(&other) if key(other) < key(routine) => {
-                return refuse(format!(
-                    "the pages call a routine more times than the circuit does: {}",
-                    describe(other)
-                ));
-            }
-            _ => {
-                return refuse(format!(
-                    "the circuit calls a routine more times than the pages do: {}",
-                    describe(routine)
-                ));
-            }
+
+    // Count the complete fingerprint. The deep hash alone is truncated.
+    let mut calls = BTreeMap::new();
+    for (routines, delta) in [(called, 1isize), (found, -1)] {
+        for routine in routines {
+            let base = routine.base();
+            let key = (
+                routine.deep(),
+                base.num_gates(),
+                base.num_constraints(),
+                routine.eval(),
+            );
+            calls.entry(key).or_insert((0, routine)).0 += delta;
         }
     }
-    if let Some(other) = found.next() {
-        return refuse(format!(
-            "the pages call a routine more times than the circuit does: {}",
-            describe(other)
-        ));
-    }
-    Ok(())
+    let Some((delta, routine)) = calls.into_values().find(|(delta, _)| *delta != 0) else {
+        return Ok(());
+    };
+    let base = routine.base();
+    let (more, fewer) = if delta > 0 {
+        ("circuit calls", "pages do")
+    } else {
+        ("pages call", "circuit does")
+    };
+    refuse(format!(
+        "the {more} a routine more times than the {fewer}: its own segment has {} gates and {} \
+         constraints, and its deep fingerprint is {:#018x}",
+        base.num_gates(),
+        base.num_constraints(),
+        routine.deep(),
+    ))
 }
 
 /// Checks the complete emitted relations, treating carry slots as
