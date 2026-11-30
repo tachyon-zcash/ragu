@@ -55,7 +55,7 @@ pub(crate) struct Nested;
 /// What the scalar-field side's targets derive from: the nested
 /// unified instance.
 pub(crate) struct NestedExtra<C: Cycle> {
-    pub unified: nested_unified::Instance<C::HostCurve>,
+    pub unified: nested_unified::Instance<C::HostCurve, crate::profile::Standard>,
 }
 
 /// The nested targets as elements.

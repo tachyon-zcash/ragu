@@ -16,7 +16,11 @@
 //!   extension stages, fixed before $w$ and carried by the `preamble`
 //!   bridge.
 //! - [`PreambleStage`] holds the rest of the children's nested commitments,
-//!   fixed before $w$ and carried by the `preamble` bridge.
+//!   fixed before $w$ and carried by the `preamble` bridge. A profile can
+//!   hold these in [`BindingStage`] instead
+//!   ([`Profile::NATIVE_POINTS_PREAMBLE_IN_BINDING`]): both are fixed
+//!   before $w$, so one commitment then serves, and the preamble stage is
+//!   empty.
 //! - [`RegistryWxStage`] holds $m_n(w_n, x_{i,n}, Y)$, fixed before $y$ and
 //!   carried by the `s_prime` bridge.
 //! - [`AbStage`] holds $m_n(w_n, X, y_n)$, $A_n$ and $B_n$, fixed before $x$
@@ -125,6 +129,35 @@ pub struct ChildrenLen<P: Profile>(PhantomData<P>);
 impl<P: Profile> Len for ChildrenLen<P> {
     fn len() -> usize {
         num_children_points::<P>()
+    }
+}
+
+/// Length `L` in a profile whose [`PreambleStage`] holds its own points,
+/// and zero in one whose [`BindingStage`] holds them
+/// ([`Profile::NATIVE_POINTS_PREAMBLE_IN_BINDING`]).
+pub struct InPreamble<P: Profile, L: Len>(PhantomData<(P, L)>);
+
+impl<P: Profile, L: Len> Len for InPreamble<P, L> {
+    fn len() -> usize {
+        if P::NATIVE_POINTS_PREAMBLE_IN_BINDING {
+            0
+        } else {
+            L::len()
+        }
+    }
+}
+
+/// Length `L` in a profile whose [`BindingStage`] holds the points of
+/// [`PreambleStage`], and zero otherwise: the complement of [`InPreamble`].
+pub struct InBinding<P: Profile, L: Len>(PhantomData<(P, L)>);
+
+impl<P: Profile, L: Len> Len for InBinding<P, L> {
+    fn len() -> usize {
+        if P::NATIVE_POINTS_PREAMBLE_IN_BINDING {
+            L::len()
+        } else {
+            0
+        }
     }
 }
 
@@ -292,15 +325,20 @@ pub struct BindingWitness<C: Affine, P: Profile> {
     pub online_input: FixedVec<C, Present<P, Nested, 1>>,
     pub left: ChildBindingWitness<C, P>,
     pub right: ChildBindingWitness<C, P>,
+    /// The points of [`PreambleWitness`], in a profile that holds them
+    /// here.
+    pub points: FixedVec<C, InBinding<P, ChildrenLen<P>>>,
+    /// The online points of [`PreambleWitness`], likewise.
+    pub online_points: FixedVec<C, InBinding<P, PhaseLen<P, Nested, 0>>>,
 }
 
 /// Witness of [`PreambleStage`].
 #[derive(Clone)]
 pub struct PreambleWitness<C: Affine, P: Profile> {
-    pub points: FixedVec<C, ChildrenLen<P>>,
+    pub points: FixedVec<C, InPreamble<P, ChildrenLen<P>>>,
     /// The commitments of the step's nested online polynomials fixed
     /// before $w$.
-    pub online_points: FixedVec<C, PhaseLen<P, Nested, 0>>,
+    pub online_points: FixedVec<C, InPreamble<P, PhaseLen<P, Nested, 0>>>,
 }
 
 /// Witness of [`RegistryWxStage`].
@@ -406,16 +444,28 @@ pub fn preamble_witnesses<C: Affine, P: Profile>(
     };
     let mut points = rest(left);
     points.extend(rest(right));
+    let online_points = online_points.to_vec();
+    assert_eq!(points.len(), num_children_points::<P>());
+    assert_eq!(online_points.len(), PhaseLen::<P, Nested, 0>::len());
+    // The stage that holds these points takes them all, and the other none.
+    let (in_binding, in_preamble) = if P::NATIVE_POINTS_PREAMBLE_IN_BINDING {
+        ((points, online_points), (Vec::new(), Vec::new()))
+    } else {
+        ((Vec::new(), Vec::new()), (points, online_points))
+    };
     (
         BindingWitness {
             online_input,
             left: bound(left),
             right: bound(right),
+            points: FixedVec::new(in_binding.0).expect("the binding stage's child points"),
+            online_points: FixedVec::new(in_binding.1)
+                .expect("the binding stage's nested online commitments"),
         },
         PreambleWitness {
-            points: FixedVec::new(points).expect("num_children_points points"),
-            online_points: FixedVec::new(online_points.to_vec())
-                .expect("the nested online commitments fixed before w"),
+            points: FixedVec::new(in_preamble.0).expect("the preamble stage's child points"),
+            online_points: FixedVec::new(in_preamble.1)
+                .expect("the preamble stage's nested online commitments"),
         },
     )
 }
@@ -486,6 +536,9 @@ impl<C: Affine, P: Profile> Inputs<C, P> {
             InputSource::ChildB(side) => child(side).b,
             InputSource::ChildRegistryXy(side) => child(side).registry_xy,
             InputSource::Extension(side, j) => child(side).extension[j],
+            InputSource::Children(k) if P::NATIVE_POINTS_PREAMBLE_IN_BINDING => {
+                self.binding.points[k]
+            }
             InputSource::Children(k) => self.preamble.points[k],
             InputSource::RegistryWx(0) => self.registry_wx.registry_wx0,
             InputSource::RegistryWx(_) => self.registry_wx.registry_wx1,
@@ -496,6 +549,9 @@ impl<C: Affine, P: Profile> Inputs<C, P> {
             InputSource::RandomizerA => self.registry_wx.randomizer_a,
             InputSource::RandomizerB => self.registry_wx.randomizer_b,
             InputSource::Mask => self.f.mask,
+            InputSource::Online(j) if P::NATIVE_POINTS_PREAMBLE_IN_BINDING => {
+                self.binding.online_points[j]
+            }
             InputSource::Online(j) => self.preamble.online_points[j],
             InputSource::Auxiliary(phase, j) => match phase {
                 Phase::BeforeW => unreachable!("early points use Online"),
@@ -564,17 +620,23 @@ pub struct Binding<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
     pub left: ChildBinding<'dr, D, C, P>,
     #[ragu(gadget)]
     pub right: ChildBinding<'dr, D, C, P>,
+    /// The points of [`Preamble`], in a profile that holds them here.
+    #[ragu(gadget)]
+    pub points: FixedVec<Point<'dr, D, C>, InBinding<P, ChildrenLen<P>>>,
+    /// The online points of [`Preamble`], likewise.
+    #[ragu(gadget)]
+    pub online_points: FixedVec<Point<'dr, D, C>, InBinding<P, PhaseLen<P, Nested, 0>>>,
 }
 
 /// Output gadget of [`PreambleStage`].
 #[derive(Gadget, Consistent)]
 pub struct Preamble<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
     #[ragu(gadget)]
-    pub points: FixedVec<Point<'dr, D, C>, ChildrenLen<P>>,
+    pub points: FixedVec<Point<'dr, D, C>, InPreamble<P, ChildrenLen<P>>>,
     /// The commitments of the step's nested online polynomials fixed
     /// before $w$.
     #[ragu(gadget)]
-    pub online_points: FixedVec<Point<'dr, D, C>, PhaseLen<P, Nested, 0>>,
+    pub online_points: FixedVec<Point<'dr, D, C>, InPreamble<P, PhaseLen<P, Nested, 0>>>,
 }
 
 /// Output gadget of [`RegistryWxStage`].
@@ -668,6 +730,9 @@ impl<'a, 'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> WalkInputs<'a,
             InputSource::ChildB(side) => &child(side).b,
             InputSource::ChildRegistryXy(side) => &child(side).registry_xy,
             InputSource::Extension(side, j) => &child(side).extension[j],
+            InputSource::Children(k) if P::NATIVE_POINTS_PREAMBLE_IN_BINDING => {
+                &self.binding.points[k]
+            }
             InputSource::Children(k) => &self.preamble.points[k],
             InputSource::RegistryWx(0) => &self.registry_wx.registry_wx0,
             InputSource::RegistryWx(_) => &self.registry_wx.registry_wx1,
@@ -678,6 +743,9 @@ impl<'a, 'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> WalkInputs<'a,
             InputSource::RandomizerA => &self.registry_wx.randomizer_a,
             InputSource::RandomizerB => &self.registry_wx.randomizer_b,
             InputSource::Mask => &self.f.mask,
+            InputSource::Online(j) if P::NATIVE_POINTS_PREAMBLE_IN_BINDING => {
+                &self.binding.online_points[j]
+            }
             InputSource::Online(j) => &self.preamble.online_points[j],
             InputSource::Auxiliary(phase, j) => match phase {
                 Phase::BeforeW => unreachable!("early points use Online"),
@@ -741,8 +809,12 @@ impl<C: Affine, R: Rank, P: Profile> staging::Stage<C::Base, R> for BindingStage
 
     fn values() -> usize {
         // (x, y) per point, of each child's walked points; then this
-        // step's nested online input stage.
-        4 * num_child_bindings::<P>() + 2 * Present::<P, Nested, 1>::len()
+        // step's nested online input stage; then the preamble stage's
+        // points, in a profile that holds them here.
+        4 * num_child_bindings::<P>()
+            + 2 * Present::<P, Nested, 1>::len()
+            + 2 * InBinding::<P, ChildrenLen<P>>::len()
+            + 2 * InBinding::<P, PhaseLen<P, Nested, 0>>::len()
     }
 
     fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = C::Base>>(
@@ -759,6 +831,12 @@ impl<C: Affine, R: Rank, P: Profile> staging::Stage<C::Base, R> for BindingStage
             })?,
             left: ChildBinding::alloc(dr, witness.as_ref().map(|w| &w.left))?,
             right: ChildBinding::alloc(dr, witness.as_ref().map(|w| &w.right))?,
+            points: FixedVec::try_from_fn(|i| {
+                Point::alloc(dr, witness.as_ref().map(|w| w.points[i]))
+            })?,
+            online_points: FixedVec::try_from_fn(|i| {
+                Point::alloc(dr, witness.as_ref().map(|w| w.online_points[i]))
+            })?,
         })
     }
 }
@@ -775,7 +853,8 @@ impl<C: Affine, R: Rank, P: Profile> staging::Stage<C::Base, R> for PreambleStag
     type OutputKind = Kind![C::Base; Preamble<'_, _, C, P>];
 
     fn values() -> usize {
-        2 * (num_children_points::<P>() + PhaseLen::<P, Nested, 0>::len())
+        2 * (InPreamble::<P, ChildrenLen<P>>::len()
+            + InPreamble::<P, PhaseLen<P, Nested, 0>>::len())
     }
 
     fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = C::Base>>(
@@ -944,7 +1023,12 @@ mod tests {
                     assert_eq!(i, first_online + j);
                     assert_eq!(P::NESTED_ONLINE.polynomials[j], Phase::BeforeW);
                     // Input `i` is point `1 + i`: the initial point is first.
-                    assert_eq!(inputs.preamble.online_points[j], points[1 + i]);
+                    let staged = if P::NATIVE_POINTS_PREAMBLE_IN_BINDING {
+                        inputs.binding.online_points[j]
+                    } else {
+                        inputs.preamble.online_points[j]
+                    };
+                    assert_eq!(staged, points[1 + i]);
                     online += 1;
                 }
                 InputSource::Auxiliary(phase, j) => {

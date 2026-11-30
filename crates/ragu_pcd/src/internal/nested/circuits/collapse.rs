@@ -220,10 +220,10 @@ impl<C: Affine, R: Rank, P: Profile> Circuit<C, R, P> {
 
 impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C, R, P> {
     type Last = stages::challenges::Stage<C, R, P>;
-    type Instance<'source> = &'source unified::Instance<C>;
+    type Instance<'source> = &'source unified::Instance<C, P>;
     type Witness<'source> = common::Witness<'source, C, P>;
     type Output = Kind![C::Base; compute_v::Output<'_, _, C, P>];
-    type Aux<'source> = unified::Instance<C>;
+    type Aux<'source> = unified::Instance<C, P>;
 
     fn instance<'dr, 'source: 'dr, D: Driver<'dr, F = C::Base>>(
         &self,
@@ -291,24 +291,29 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
             .interstitials
             .last()
             .expect("every walk has at least one interstitial");
-        let held = [
-            &stages.s_prime.native_preamble,
-            &stages.inner_error.native_inner_error,
-            &stages.outer_error.native_outer_error,
-            &stages.query.native_query,
-            &stages.eval.native_eval,
-            &stages.ab.a,
-            &stages.ab.b,
-            &stages.query.registry_xy,
-            last_interstitial,
-            &stages.preamble.native_points_binding,
-            &stages.preamble.native_points_preamble,
-            &stages.s_prime.native_points_registry_wx,
-            &stages.ab.native_points_ab,
-            &stages.f.native_points_f,
-            &stages.preamble.online_commitments[0],
-            &stages.preamble.online_commitments[1],
-        ];
+        let held = unified::exported::<P>().into_iter().map(|slot| {
+            use crate::internal::native::RxIndex::*;
+            match slot {
+                unified::Exported::Rx(Preamble) => &stages.s_prime.native_preamble,
+                unified::Exported::Rx(InnerError) => &stages.inner_error.native_inner_error,
+                unified::Exported::Rx(OuterError) => &stages.outer_error.native_outer_error,
+                unified::Exported::Rx(Query) => &stages.query.native_query,
+                unified::Exported::Rx(Eval) => &stages.eval.native_eval,
+                unified::Exported::AbA => &stages.ab.a,
+                unified::Exported::AbB => &stages.ab.b,
+                unified::Exported::RegistryXy => &stages.query.registry_xy,
+                unified::Exported::P => last_interstitial,
+                unified::Exported::Rx(PointsBinding) => &stages.preamble.native_points_binding,
+                unified::Exported::Rx(PointsPreamble) => &stages.preamble.native_points_preamble[0],
+                unified::Exported::Rx(PointsRegistryWx) => {
+                    &stages.s_prime.native_points_registry_wx
+                }
+                unified::Exported::Rx(PointsAb) => &stages.ab.native_points_ab,
+                unified::Exported::Rx(PointsF) => &stages.f.native_points_f,
+                unified::Exported::Online(slot) => &stages.preamble.online_commitments[slot],
+                unified::Exported::Rx(rx) => unreachable!("{rx:?} is not exported"),
+            }
+        });
         // The bridge-hash stage holds the step's own last online commitment,
         // the one the preamble holds and w absorbed.
         stages.bridge_hash.o1.enforce_equal(

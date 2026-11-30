@@ -779,6 +779,40 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
         native_bind_endoscalar_commitment,
         native_bind_endoscalar_rx
     );
+    /// The host-curve commitments this step's nested unified instance
+    /// exports, in the profile's order
+    /// ([`exported`](nested::unified::exported)).
+    pub(crate) fn nested_exported(
+        &self,
+    ) -> ragu_primitives::vec::FixedVec<C::HostCurve, nested::unified::ExportedLen<C::Profile>>
+    {
+        use nested::unified::Exported;
+
+        use crate::internal::native::RxIndex::*;
+        let exported = nested::unified::exported::<C::Profile>()
+            .into_iter()
+            .map(|slot| match slot {
+                Exported::Rx(Preamble) => self.native_preamble_commitment(),
+                Exported::Rx(InnerError) => self.native_inner_error_commitment(),
+                Exported::Rx(OuterError) => self.native_outer_error_commitment(),
+                Exported::Rx(Query) => self.native_query_commitment(),
+                Exported::Rx(Eval) => self.native_eval_commitment(),
+                Exported::AbA => self.native_a_commitment(),
+                Exported::AbB => self.native_b_commitment(),
+                Exported::RegistryXy => self.native_registry_xy_commitment(),
+                Exported::P => self.native_p_commitment(),
+                Exported::Rx(PointsBinding) => self.native_points_binding_commitment(),
+                Exported::Rx(PointsPreamble) => self.native_points_preamble_commitment(),
+                Exported::Rx(PointsRegistryWx) => self.native_points_registry_wx_commitment(),
+                Exported::Rx(PointsAb) => self.native_points_ab_commitment(),
+                Exported::Rx(PointsF) => self.native_points_f_commitment(),
+                Exported::Online(slot) => self.online_commitments()[slot],
+                Exported::Rx(rx) => unreachable!("{rx:?} is not exported"),
+            })
+            .collect();
+        ragu_primitives::vec::FixedVec::new(exported).expect("the profile's exported commitments")
+    }
+
     native_setter!(set_native_points_binding_rx, native_points_binding_rx);
     lazy_commitment!(
         native,
@@ -1353,7 +1387,9 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
         self.native_extension_circuit_commitments();
         self.native_extension_stage_commitments();
         self.native_points_binding_commitment();
-        self.native_points_preamble_commitment();
+        if crate::internal::native::num_points_preamble::<C::Profile>() == 1 {
+            self.native_points_preamble_commitment();
+        }
         self.native_points_registry_wx_commitment();
         self.native_points_ab_commitment();
         self.native_points_f_commitment();
@@ -1485,7 +1521,7 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             native_extension_circuit_rxs: take!(native_extension_circuit_rxs),
             native_extension_stage_rxs: take!(native_extension_stage_rxs),
             native_points_binding_rx: take!(native_points_binding_rx),
-            native_points_preamble_rx: take!(native_points_preamble_rx),
+            native_points_preamble_rx: self.native_points_preamble_rx.into_iter().collect(),
             native_points_registry_wx_rx: take!(native_points_registry_wx_rx),
             native_points_ab_rx: take!(native_points_ab_rx),
             native_points_f_rx: take!(native_points_f_rx),
@@ -1611,7 +1647,12 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
                 .map(Cached)
                 .collect(),
             native_points_binding_commitment: cached!(native_points_binding_commitment),
-            native_points_preamble_commitment: cached!(native_points_preamble_commitment),
+            native_points_preamble_commitment: self
+                .native_points_preamble_commitment
+                .take()
+                .into_iter()
+                .map(Cached)
+                .collect(),
             native_points_registry_wx_commitment: cached!(native_points_registry_wx_commitment),
             native_points_ab_commitment: cached!(native_points_ab_commitment),
             native_points_f_commitment: cached!(native_points_f_commitment),

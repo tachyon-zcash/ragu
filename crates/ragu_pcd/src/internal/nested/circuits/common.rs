@@ -32,7 +32,7 @@ use crate::{
 /// The witnesses of every stage a nested circuit reserves, and the nested
 /// unified instance the circuit outputs.
 pub struct Witness<'a, C: Affine, P: Profile> {
-    pub instance: unified::Instance<C>,
+    pub instance: unified::Instance<C, P>,
     /// The online helper's two sums, exported by compute-v to the same targets.
     pub online_fold: FixedVec<C::Base, Present<P, Nested, 2>>,
     pub endoscalar: Uendo,

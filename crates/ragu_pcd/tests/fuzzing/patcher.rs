@@ -906,11 +906,19 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                     .map(OutputRef::Stage),
                 )
                 .chain(
+                    // The children's bindings, which collapse pins; not the
+                    // other points the stage holds in a profile that keeps
+                    // the points preamble there.
                     stage_wire_indices::<
                         _,
                         R,
                         native_points::BindingStage<C::NestedCurve, C::Profile>,
-                    >(|stage| wires_of(&stage))?
+                    >(|stage| {
+                        let mut wires = wires_of(&stage.online_input)?;
+                        wires.extend(wires_of(&stage.left)?);
+                        wires.extend(wires_of(&stage.right)?);
+                        Ok(wires)
+                    })?
                     .into_iter()
                     .map(OutputRef::Stage),
                 )
@@ -1269,24 +1277,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                     x: nested::challenge::<C>(builder.x())?,
                     y: nested::challenge::<C>(builder.y())?,
                     u: nested::challenge::<C>(builder.u())?,
-                    exported: [
-                        builder.native_preamble_commitment(),
-                        builder.native_inner_error_commitment(),
-                        builder.native_outer_error_commitment(),
-                        builder.native_query_commitment(),
-                        builder.native_eval_commitment(),
-                        builder.native_a_commitment(),
-                        builder.native_b_commitment(),
-                        builder.native_registry_xy_commitment(),
-                        builder.native_p_commitment(),
-                        builder.native_points_binding_commitment(),
-                        builder.native_points_preamble_commitment(),
-                        builder.native_points_registry_wx_commitment(),
-                        builder.native_points_ab_commitment(),
-                        builder.native_points_f_commitment(),
-                        builder.online_commitments()[0],
-                        builder.online_commitments()[1],
-                    ],
+                    exported: builder.nested_exported(),
                     coverage: Default::default(),
                 },
                 endoscalar: beta_endo,
@@ -1312,7 +1303,11 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         >::new());
         let collapse_covered = covered_outputs(&collapse, nested_witness()?, |instance| {
             covered_positions(
-                |f| instance.coverage.for_each_slot(f),
+                |f| {
+                    instance
+                        .coverage
+                        .for_each_slot(nested::unified::num_exported::<C::Profile>(), f)
+                },
                 if base_case { &["c"] } else { &[] },
             )
         })?;

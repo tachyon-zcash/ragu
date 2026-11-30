@@ -495,7 +495,9 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
                 stashed_registry_xy: registry_xy_commitment,
                 stashed_p: p_commitment,
                 stashed_points_binding: host_commitment,
-                stashed_points_preamble: host_commitment,
+                stashed_points_preamble: ragu_primitives::vec::FixedVec::from_fn(|_| {
+                    host_commitment
+                }),
                 stashed_points_registry_wx: host_commitment,
                 stashed_points_ab: host_commitment,
                 stashed_points_f: host_commitment,
@@ -537,7 +539,9 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
                         builder.native_online_stage_commitment(0)
                     }),
                     native_points_binding: builder.native_points_binding_commitment(),
-                    native_points_preamble: builder.native_points_preamble_commitment(),
+                    native_points_preamble: ragu_primitives::vec::FixedVec::from_fn(|_| {
+                        builder.native_points_preamble_commitment()
+                    }),
                     online_commitments: builder.online_commitments(),
                     application_stage: host_commitment,
                     left: trivial_child_witness.clone(),
@@ -584,12 +588,14 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         > as StageExt<C::CircuitField, R>>::rx(
             Blind::random(rng), &inputs.binding
         )?);
-        builder.set_native_points_preamble_rx(<native_points::PreambleStage<
-            C::NestedCurve,
-            C::Profile,
-        > as StageExt<C::CircuitField, R>>::rx(
-            Blind::random(rng), &inputs.preamble
-        )?);
+        if native::num_points_preamble::<C::Profile>() == 1 {
+            builder.set_native_points_preamble_rx(<native_points::PreambleStage<
+                C::NestedCurve,
+                C::Profile,
+            > as StageExt<C::CircuitField, R>>::rx(
+                Blind::random(rng), &inputs.preamble
+            )?);
+        }
         self.commit_native_points_registry_wx(
             rng,
             inputs.registry_wx.registry_wx0,

@@ -35,7 +35,10 @@ use crate::{
 /// child every native rx commitment, its $a$, $b$, `registry_xy` and $P$,
 /// and its exported online commitments.
 pub fn num_points<P: Profile>() -> usize {
-    2 + NUM_ONLINE_FP_POLYS + 1 + 2 * (RxIndex::num::<P>() + 4 + NUM_ONLINE_FP_POLYS)
+    1 + crate::internal::native::num_points_preamble::<P>()
+        + NUM_ONLINE_FP_POLYS
+        + 1
+        + 2 * (RxIndex::num::<P>() + 4 + NUM_ONLINE_FP_POLYS)
         + 2 * P::NATIVE_ONLINE.polynomials.len()
         + <PhaseLen<P, Native, 0> as ragu_primitives::vec::Len>::len()
         + <crate::profile::online::stages::Present<P, crate::profile::online::stages::Native, 1> as ragu_primitives::vec::Len>::len()
@@ -96,8 +99,9 @@ pub struct ChildWitness<C: Affine, P: Profile> {
     pub stashed_p: C,
     /// Stashed commitment from the child's native points binding stage.
     pub stashed_points_binding: C,
-    /// Stashed commitment from the child's native points preamble stage.
-    pub stashed_points_preamble: C,
+    /// Stashed commitment from the child's native points preamble stage,
+    /// in a profile that commits the stage.
+    pub stashed_points_preamble: FixedVec<C, crate::internal::native::NumPointsPreamble<P>>,
     /// Stashed commitment from the child's native `registry_wx` points stage.
     pub stashed_points_registry_wx: C,
     /// Stashed commitment from the child's native `ab` points stage.
@@ -175,7 +179,9 @@ impl<C: Affine, P: Profile> ChildWitness<C, P> {
             stashed_registry_xy: proof.native_registry_xy_commitment(),
             stashed_p: proof.native_p_commitment(),
             stashed_points_binding: proof.native_rx_commitment(RxIndex::PointsBinding),
-            stashed_points_preamble: proof.native_rx_commitment(RxIndex::PointsPreamble),
+            stashed_points_preamble: FixedVec::from_fn(|_| {
+                proof.native_rx_commitment(RxIndex::PointsPreamble)
+            }),
             stashed_points_registry_wx: proof.native_rx_commitment(RxIndex::PointsRegistryWx),
             stashed_points_ab: proof.native_rx_commitment(RxIndex::PointsAb),
             stashed_points_f: proof.native_rx_commitment(RxIndex::PointsF),
@@ -211,8 +217,8 @@ pub struct Witness<C: Affine, P: Profile> {
     /// $w$ is squeezed.
     pub native_points_binding: C,
     /// Commitment of the native points preamble stage, fixed here before
-    /// $w$ is squeezed.
-    pub native_points_preamble: C,
+    /// $w$ is squeezed, in a profile that commits the stage.
+    pub native_points_preamble: FixedVec<C, crate::internal::native::NumPointsPreamble<P>>,
     /// Commitments to this step's output polynomials.
     /// Nested collapse binds their exported instance values to the points
     /// in this step's prechallenge Preamble. The parent uses those same
@@ -295,7 +301,8 @@ pub struct ChildOutput<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> 
     pub stashed_points_binding: Point<'dr, D, C>,
     /// Stashed commitment from the child's native points preamble stage.
     #[ragu(gadget)]
-    pub stashed_points_preamble: Point<'dr, D, C>,
+    pub stashed_points_preamble:
+        FixedVec<Point<'dr, D, C>, crate::internal::native::NumPointsPreamble<P>>,
     /// Stashed commitment from the child's native `registry_wx` points stage.
     #[ragu(gadget)]
     pub stashed_points_registry_wx: Point<'dr, D, C>,
@@ -356,32 +363,36 @@ impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> ChildOutput<'dr, D
 
     /// The child's nested unified instance, assembled from the values this
     /// stage holds, in the order the child's circuits serialize it.
-    pub fn nested_instance(&self) -> unified::Output<'dr, D, C> {
+    pub fn nested_instance(&self) -> unified::Output<'dr, D, C, P> {
+        use crate::internal::native::RxIndex::*;
+        let exported = unified::exported::<P>()
+            .into_iter()
+            .map(|slot| match slot {
+                unified::Exported::Rx(Preamble) => self.stashed_preamble.clone(),
+                unified::Exported::Rx(InnerError) => self.stashed_inner_error.clone(),
+                unified::Exported::Rx(OuterError) => self.stashed_outer_error.clone(),
+                unified::Exported::Rx(Query) => self.stashed_query.clone(),
+                unified::Exported::Rx(Eval) => self.stashed_eval.clone(),
+                unified::Exported::AbA => self.stashed_ab_a.clone(),
+                unified::Exported::AbB => self.stashed_ab_b.clone(),
+                unified::Exported::RegistryXy => self.stashed_registry_xy.clone(),
+                unified::Exported::P => self.stashed_p.clone(),
+                unified::Exported::Rx(PointsBinding) => self.stashed_points_binding.clone(),
+                unified::Exported::Rx(PointsPreamble) => self.stashed_points_preamble[0].clone(),
+                unified::Exported::Rx(PointsRegistryWx) => self.stashed_points_registry_wx.clone(),
+                unified::Exported::Rx(PointsAb) => self.stashed_points_ab.clone(),
+                unified::Exported::Rx(PointsF) => self.stashed_points_f.clone(),
+                unified::Exported::Online(slot) => self.stashed_online_commitments[slot].clone(),
+                unified::Exported::Rx(rx) => unreachable!("{rx:?} is not exported"),
+            })
+            .collect();
         unified::Output {
             c: self.nested.c.clone(),
             v: self.nested.v.clone(),
             x: self.nested.x.clone(),
             y: self.nested.y.clone(),
             u: self.nested.u.clone(),
-            exported: FixedVec::new(alloc::vec![
-                self.stashed_preamble.clone(),
-                self.stashed_inner_error.clone(),
-                self.stashed_outer_error.clone(),
-                self.stashed_query.clone(),
-                self.stashed_eval.clone(),
-                self.stashed_ab_a.clone(),
-                self.stashed_ab_b.clone(),
-                self.stashed_registry_xy.clone(),
-                self.stashed_p.clone(),
-                self.stashed_points_binding.clone(),
-                self.stashed_points_preamble.clone(),
-                self.stashed_points_registry_wx.clone(),
-                self.stashed_points_ab.clone(),
-                self.stashed_points_f.clone(),
-                self.stashed_online_commitments[0].clone(),
-                self.stashed_online_commitments[1].clone(),
-            ])
-            .expect("NUM_EXPORTED commitments"),
+            exported: FixedVec::new(exported).expect("the profile's exported commitments"),
         }
     }
 }
@@ -408,7 +419,7 @@ impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> core::ops::Index<R
             Query => &self.stashed_query,
             Eval => &self.stashed_eval,
             PointsBinding => &self.stashed_points_binding,
-            PointsPreamble => &self.stashed_points_preamble,
+            PointsPreamble => &self.stashed_points_preamble[0],
             PointsRegistryWx => &self.stashed_points_registry_wx,
             PointsAb => &self.stashed_points_ab,
             PointsF => &self.stashed_points_f,
@@ -455,10 +466,9 @@ impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> ChildOutput<'dr, D
                 dr,
                 witness.as_ref().map(|w| w.stashed_points_binding),
             )?,
-            stashed_points_preamble: Point::alloc(
-                dr,
-                witness.as_ref().map(|w| w.stashed_points_preamble),
-            )?,
+            stashed_points_preamble: FixedVec::try_from_fn(|i| {
+                Point::alloc(dr, witness.as_ref().map(|w| w.stashed_points_preamble[i]))
+            })?,
             stashed_points_registry_wx: Point::alloc(
                 dr,
                 witness.as_ref().map(|w| w.stashed_points_registry_wx),
@@ -512,7 +522,8 @@ pub struct Output<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
     pub native_points_binding: Point<'dr, D, C>,
     /// Point commitment from the native points preamble stage.
     #[ragu(gadget)]
-    pub native_points_preamble: Point<'dr, D, C>,
+    pub native_points_preamble:
+        FixedVec<Point<'dr, D, C>, crate::internal::native::NumPointsPreamble<P>>,
     /// The step's polynomial-query commitments, bound to the nested unified
     /// instance's exported commitments by nested collapse.
     #[ragu(gadget)]
@@ -567,10 +578,9 @@ impl<C: Affine, R: Rank, P: Profile> ragu_circuits::staging::Stage<C::Base, R> f
                 dr,
                 witness.as_ref().map(|w| w.native_points_binding),
             )?,
-            native_points_preamble: Point::alloc(
-                dr,
-                witness.as_ref().map(|w| w.native_points_preamble),
-            )?,
+            native_points_preamble: FixedVec::try_from_fn(|i| {
+                Point::alloc(dr, witness.as_ref().map(|w| w.native_points_preamble[i]))
+            })?,
             online_commitments: FixedVec::try_from_fn(|i| {
                 Point::alloc(dr, witness.as_ref().map(|w| w.online_commitments[i]))
             })?,

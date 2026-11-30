@@ -450,32 +450,28 @@ impl<C: ProfiledCycle> Instance<C> {
     pub(crate) fn nested_unified(
         &self,
         challenges: &nested::Challenges<C::CircuitField>,
-    ) -> Result<nested_unified::Instance<C::HostCurve>> {
-        use native::{RxComponent::*, RxIndex::*};
+    ) -> Result<nested_unified::Instance<C::HostCurve, C::Profile>> {
+        use native::RxComponent::*;
+        use nested_unified::Exported;
+        let exported = nested_unified::exported::<C::Profile>()
+            .into_iter()
+            .map(|slot| match slot {
+                Exported::Rx(rx) => self.native_commitment(Rx(rx)),
+                Exported::AbA => self.native_commitment(AbA),
+                Exported::AbB => self.native_commitment(AbB),
+                Exported::RegistryXy => self.native_registry_xy,
+                Exported::P => self.native_p,
+                Exported::Online(slot) => self.online_commitments[slot],
+            })
+            .collect();
         Ok(nested_unified::Instance {
             c: self.nested_c,
             v: self.nested_v,
             x: nested_challenge::<C>(challenges.x)?,
             y: nested_challenge::<C>(challenges.y)?,
             u: nested_challenge::<C>(challenges.u)?,
-            exported: [
-                self.native_commitment(Rx(Preamble)),
-                self.native_commitment(Rx(InnerError)),
-                self.native_commitment(Rx(OuterError)),
-                self.native_commitment(Rx(Query)),
-                self.native_commitment(Rx(Eval)),
-                self.native_commitment(AbA),
-                self.native_commitment(AbB),
-                self.native_registry_xy,
-                self.native_p,
-                self.native_commitment(Rx(PointsBinding)),
-                self.native_commitment(Rx(PointsPreamble)),
-                self.native_commitment(Rx(PointsRegistryWx)),
-                self.native_commitment(Rx(PointsAb)),
-                self.native_commitment(Rx(PointsF)),
-                self.online_commitments[0],
-                self.online_commitments[1],
-            ],
+            exported: ragu_primitives::vec::FixedVec::new(exported)
+                .expect("the profile's exported commitments"),
             coverage: Default::default(),
         })
     }

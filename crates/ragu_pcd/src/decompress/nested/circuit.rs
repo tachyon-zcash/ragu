@@ -329,7 +329,7 @@ where
     C: IpaCycle + ProfiledCycle<Profile = Standard>,
     K: Rank,
 {
-    let output = nested_unified::Output::<D, C::HostCurve>::alloc(
+    let output = nested_unified::Output::<D, C::HostCurve, Standard>::alloc(
         dr,
         &mut (),
         run.witness.as_ref().map(|w| &w.extra.unified),
@@ -343,27 +343,21 @@ where
     output.c.enforce_equal(dr, &run.scalar(nested_scalars::C))?;
     output.v.enforce_equal(dr, &run.scalar(nested_scalars::V))?;
     let listed = native_components::<Standard>().count();
-    let exported: [usize; nested_unified::NUM_EXPORTED] = {
-        use native::{RxComponent::*, RxIndex::*};
-        [
-            native_position::<Standard>(Rx(Preamble)),
-            native_position::<Standard>(Rx(InnerError)),
-            native_position::<Standard>(Rx(OuterError)),
-            native_position::<Standard>(Rx(Query)),
-            native_position::<Standard>(Rx(Eval)),
-            native_position::<Standard>(AbA),
-            native_position::<Standard>(AbB),
-            listed,
-            listed + 1,
-            native_position::<Standard>(Rx(PointsBinding)),
-            native_position::<Standard>(Rx(PointsPreamble)),
-            native_position::<Standard>(Rx(PointsRegistryWx)),
-            native_position::<Standard>(Rx(PointsAb)),
-            native_position::<Standard>(Rx(PointsF)),
-            listed + 2,
-            listed + 3,
-        ]
-    };
+    let exported: Vec<usize> = nested_unified::exported::<Standard>()
+        .into_iter()
+        .map(|slot| {
+            use native::RxComponent::*;
+            use nested_unified::Exported;
+            match slot {
+                Exported::Rx(rx) => native_position::<Standard>(Rx(rx)),
+                Exported::AbA => native_position::<Standard>(AbA),
+                Exported::AbB => native_position::<Standard>(AbB),
+                Exported::RegistryXy => listed,
+                Exported::P => listed + 1,
+                Exported::Online(slot) => listed + 2 + slot,
+            }
+        })
+        .collect();
     for (position, theirs) in exported.iter().zip(output.exported.iter()) {
         run.commitment(*position).enforce_equal(dr, theirs)?;
     }

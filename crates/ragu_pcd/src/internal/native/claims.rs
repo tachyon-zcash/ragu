@@ -213,6 +213,9 @@ fn loaded<P: Profile>(circuit: paging::Circuit) -> Vec<RxIndex> {
         paging::Circuit::BindEndoscalar | paging::Circuit::EndoscalingStep(_) => {
             POINTS_INPUT_STAGES
                 .into_iter()
+                // A profile that holds the preamble stage's points in the
+                // binding stage has no preamble stage polynomial.
+                .filter(|&stage| stage != PointsPreamble || super::num_points_preamble::<P>() == 1)
                 .chain([PointsWalk])
                 .collect()
         }

@@ -447,13 +447,13 @@ fn nested_online_targets_bind_the_actual_helper_output_and_claim_order() -> Resu
 
     type C = <Pasta as Cycle>::HostCurve;
     type S = stages::Nested;
-    let unified = nested::unified::Instance::<C> {
+    let unified = nested::unified::Instance::<C, NestedOnly> {
         c: Fq::from(2),
         v: Fq::from(3),
         x: Fq::from(5),
         y: Fq::from(7),
         u: Fq::from(11),
-        exported: [C::generator(); nested::unified::NUM_EXPORTED],
+        exported: ragu_primitives::vec::FixedVec::from_fn(|_| C::generator()),
         coverage: Default::default(),
     };
     let online_values = [13, 17, 19, 23, 29].map(Fq::from);
@@ -473,7 +473,8 @@ fn nested_online_targets_bind_the_actual_helper_output_and_claim_order() -> Resu
     Emulator::emulate_wireless((unified, helper, online_values), |dr, witness| {
         let (unified, helper, online_values) = witness.cast();
         let y = Element::constant(dr, Fq::from(31));
-        let unified = nested::unified::Output::<_, C>::alloc(dr, &mut (), unified.as_ref())?;
+        let unified =
+            nested::unified::Output::<_, C, NestedOnly>::alloc(dr, &mut (), unified.as_ref())?;
         let online_values = FixedVec::<_, stages::Present<NestedOnly, S, 5>>::try_from_fn(|i| {
             Element::alloc(dr, &mut (), online_values.as_ref().map(|p| p[i]))
         })?;
@@ -859,19 +860,19 @@ fn native_online_stage_targets_use_actual_extension_commitments() -> Result<()> 
             .collect::<alloc::vec::Vec<_>>()
     );
     assert!(ky::native_online_stages::<NestedOnly, _>(|index| index).is_empty());
-    let unified = nested::unified::Instance::<C> {
+    let unified = nested::unified::Instance::<C, P> {
         c: Fq::from(2),
         v: Fq::from(3),
         x: Fq::from(5),
         y: Fq::from(7),
         u: Fq::from(11),
-        exported: [C::generator(); nested::unified::NUM_EXPORTED],
+        exported: ragu_primitives::vec::FixedVec::from_fn(|_| C::generator()),
         coverage: Default::default(),
     };
     Emulator::emulate_wireless((unified, [C::generator(); 3]), |dr, witness| {
         let (unified, points) = witness.cast();
         let y = Element::constant(dr, Fq::from(31));
-        let unified = nested::unified::Output::<_, C>::alloc(dr, &mut (), unified.as_ref())?;
+        let unified = nested::unified::Output::<_, C, P>::alloc(dr, &mut (), unified.as_ref())?;
         let stages = FixedVec::<_, stages::Present<P, stages::Native, 3>>::try_from_fn(|i| {
             CurvePoint::alloc(dr, points.as_ref().map(|p| p[i]))
         })?;
@@ -932,13 +933,13 @@ fn nested_online_targets_share_the_actual_foreign_commitments() -> Result<()> {
     type C = EqAffine;
     type P = Batched;
     type S = stages::Nested;
-    let unified = nested::unified::Instance::<C> {
+    let unified = nested::unified::Instance::<C, P> {
         c: Fq::from(2),
         v: Fq::from(3),
         x: Fq::from(5),
         y: Fq::from(7),
         u: Fq::from(11),
-        exported: [C::generator(); nested::unified::NUM_EXPORTED],
+        exported: ragu_primitives::vec::FixedVec::from_fn(|_| C::generator()),
         coverage: Default::default(),
     };
     let online_values = [13, 17, 19, 23, 29].map(Fq::from);
@@ -969,7 +970,7 @@ fn nested_online_targets_share_the_actual_foreign_commitments() -> Result<()> {
         |dr, witness| {
             let (unified, helper, online_values, generator, negated) = witness.cast();
             let y = Element::constant(dr, Fq::from(31));
-            let unified = nested::unified::Output::<_, C>::alloc(dr, &mut (), unified.as_ref())?;
+            let unified = nested::unified::Output::<_, C, P>::alloc(dr, &mut (), unified.as_ref())?;
             let online_values = FixedVec::<_, stages::Present<P, S, 5>>::try_from_fn(|i| {
                 Element::alloc(dr, &mut (), online_values.as_ref().map(|p| p[i]))
             })?;

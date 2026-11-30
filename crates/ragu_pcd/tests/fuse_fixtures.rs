@@ -717,7 +717,9 @@ fn proof_lines<C: FixtureCycle>(proof: &Proof<C, C::Rank>, lines: &mut Lines) {
     lines.polys("native_extension_circuit_rxs", native_extension_circuit_rxs);
     lines.polys("native_extension_stage_rxs", native_extension_stage_rxs);
     lines.poly("native_points_binding_rx", native_points_binding_rx);
-    lines.poly("native_points_preamble_rx", native_points_preamble_rx);
+    if let Some(rx) = native_points_preamble_rx.first() {
+        lines.poly("native_points_preamble_rx", rx);
+    }
     lines.poly("native_points_registry_wx_rx", native_points_registry_wx_rx);
     lines.poly("native_points_ab_rx", native_points_ab_rx);
     lines.poly("native_points_f_rx", native_points_f_rx);

@@ -1696,9 +1696,11 @@ mod aggregator {
     fn the_fuse_fits_at_the_aggregator_rank() {
         let standard = Shape::of::<Standard>();
         let shape = Shape::of::<P>();
-        // The extension's polynomials, the online batch's three stages and its
-        // helper's, the pages' and their carry stages', and the walk's, each
-        // step with its pages.
+        // The fixed polynomials, with the points preamble stage's, which
+        // the Standard profile folds into the binding stage; the extension's
+        // polynomials, the online batch's three stages and its helper's, the
+        // pages' and their carry stages', and the walk's, each step with its
+        // pages.
         use crate::profile::paging::{added, rxs};
         assert_eq!(
             shape.native_rx,

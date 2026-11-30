@@ -81,7 +81,7 @@ use crate::{
 #[derive(Gadget, Write)]
 pub struct Output<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
     #[ragu(gadget)]
-    pub unified: unified::Output<'dr, D, C>,
+    pub unified: unified::Output<'dr, D, C, P>,
     /// Lifted w, alpha and beta, then the helper's quotient and evaluation sums.
     #[ragu(gadget)]
     pub online_values: FixedVec<Element<'dr, D>, Present<P, Nested, 5>>,
@@ -107,13 +107,13 @@ pub struct Output<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
 pub(super) fn complete<'dr, D, C, P, R>(
     dr: &mut D,
     stages: &common::Loaded<'dr, D, C, P>,
-    mut unified: unified::OutputBuilder<'dr, D, Standard<D::Extra>, C>,
+    mut unified: unified::OutputBuilder<'dr, D, Standard<D::Extra>, C, P>,
     online_fold: FixedVec<Element<'dr, D>, Present<P, Nested, 2>>,
     allocator: &mut Standard<D::Extra>,
 ) -> Result<
     WithAux<
         Bound<'dr, D, Kind![C::Base; Output<'_, _, C, P>]>,
-        DriverValue<D, unified::Instance<C>>,
+        DriverValue<D, unified::Instance<C, P>>,
     >,
 >
 where

@@ -1656,7 +1656,12 @@ mod commitments {
         let binding = StageReader::<ragu_core::pasta::Fp, R>::new(&parent[RxIndex::PointsBinding]);
         let wires =
             stage_wire_indices::<_, R, BindingStage<Nested, crate::profile::Standard>>(|stage| {
-                wires_of(&stage)
+                // The children's bindings; not the other points the stage
+                // holds in a profile that keeps the points preamble there.
+                let mut wires = wires_of(&stage.online_input)?;
+                wires.extend(wires_of(&stage.left)?);
+                wires.extend(wires_of(&stage.right)?);
+                Ok(wires)
             })?;
         let held: alloc::vec::Vec<ragu_core::pasta::Fp> =
             wires.iter().map(|&i| binding.read(i)).collect();

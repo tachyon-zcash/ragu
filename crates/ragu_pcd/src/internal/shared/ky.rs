@@ -370,15 +370,18 @@ pub fn native_ky_from_header<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize
 /// The nested unified instance's $k(y)$ of `proof` at the nested `y`, with
 /// $c_n$ and $v_n$ derived from the proof's polynomials.
 #[cfg(test)]
-pub fn nested_ky<C: Cycle, R: Rank>(
+pub fn nested_ky<C: ProfiledCycle, R: Rank>(
     proof: &Proof<C, R>,
     y: C::ScalarField,
 ) -> Result<C::ScalarField> {
     Emulator::emulate_wireless((proof.nested_instance()?, y), |dr, witness| {
         let (instance, y) = witness.cast();
         let y = Element::alloc(dr, &mut (), y)?;
-        let output =
-            nested_unified::Output::<_, C::HostCurve>::alloc(dr, &mut (), instance.as_ref())?;
+        let output = nested_unified::Output::<_, C::HostCurve, C::Profile>::alloc(
+            dr,
+            &mut (),
+            instance.as_ref(),
+        )?;
         Ok(*output.ky(dr, &y)?.value().take())
     })
 }
@@ -500,7 +503,7 @@ pub fn nested_online_values<C: ProfiledCycle>(
 pub fn nested_online_ky<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile>(
     dr: &mut D,
     y: &Element<'dr, D>,
-    unified: &nested_unified::Output<'dr, D, C>,
+    unified: &nested_unified::Output<'dr, D, C, P>,
     unified_ky: &Element<'dr, D>,
     online_values: &[Element<'dr, D>],
     online_stages: &[Point<'dr, D, C>],
@@ -561,7 +564,7 @@ pub fn nested_online_ky<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile>
 /// Host evaluation of the same targets used by the parent's collapse
 /// circuit.
 pub fn nested_online_ky_of<C: ProfiledCycle>(
-    instance: &nested_unified::Instance<C::HostCurve>,
+    instance: &nested_unified::Instance<C::HostCurve, C::Profile>,
     online_values: &[C::ScalarField],
     online_stages: &[C::HostCurve],
     online_points: &[C::HostCurve],
@@ -581,7 +584,11 @@ pub fn nested_online_ky_of<C: ProfiledCycle>(
             let (instance, online_values, online_stages, online_points, mesh_values, y) =
                 witness.cast();
             let y = Element::alloc(dr, &mut (), y)?;
-            let output = nested_unified::Output::<_, C::HostCurve>::alloc(dr, &mut (), instance)?;
+            let output = nested_unified::Output::<_, C::HostCurve, C::Profile>::alloc(
+                dr,
+                &mut (),
+                instance,
+            )?;
             let online_values = (0..if C::Profile::NESTED_ONLINE.is_empty() {
                 0
             } else {

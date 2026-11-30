@@ -99,7 +99,9 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
                 builder.native_online_stage_commitment(0)
             }),
             native_points_binding: builder.native_points_binding_commitment(),
-            native_points_preamble: builder.native_points_preamble_commitment(),
+            native_points_preamble: FixedVec::from_fn(|_| {
+                builder.native_points_preamble_commitment()
+            }),
             online_commitments: builder.online_commitments(),
             application_stage: stage.commitment,
             left: nested::stages::preamble::ChildWitness::from_proof(left)?,
@@ -149,12 +151,16 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         > as StageExt<C::CircuitField, R>>::rx(
             Blind::random(rng), &binding
         )?);
-        builder.set_native_points_preamble_rx(<native_points::PreambleStage<
-            C::NestedCurve,
-            C::Profile,
-        > as StageExt<C::CircuitField, R>>::rx(
-            Blind::random(rng), &preamble
-        )?);
+        // A profile that holds the preamble stage's points in the binding
+        // stage commits no preamble stage.
+        if native::num_points_preamble::<C::Profile>() == 1 {
+            builder.set_native_points_preamble_rx(<native_points::PreambleStage<
+                C::NestedCurve,
+                C::Profile,
+            > as StageExt<C::CircuitField, R>>::rx(
+                Blind::random(rng), &preamble
+            )?);
+        }
         Ok(())
     }
 }

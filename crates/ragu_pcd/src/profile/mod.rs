@@ -351,6 +351,12 @@ pub trait Profile: Copy + Default + Eq + fmt::Debug + Send + Sync + 'static {
     /// ([`NESTED_TAIL_IN_COLLAPSE`](Self::NESTED_TAIL_IN_COLLAPSE)). A longer
     /// final step is a walk circuit of its own.
     const NESTED_TAIL_LIMIT: usize = usize::MAX;
+    /// Whether the native points binding stage also holds the children's
+    /// other nested commitments, which are fixed before $w$ with it. The
+    /// points preamble stage is then empty and a proof carries no
+    /// polynomial for it. Every native circuit reserves the binding stage,
+    /// so this fits a profile whose children have few nested commitments.
+    const NATIVE_POINTS_PREAMBLE_IN_BINDING: bool = false;
 
     /// The pages the profile cuts each of the fuse's internal circuits
     /// into (see [`PageCounts`]). The default leaves every circuit whole.
@@ -1729,6 +1735,7 @@ impl Profile for Standard {
     // about 433 gates an endoscaling.
     const NATIVE_TAIL_LIMIT: usize = 7;
     const NESTED_TAIL_LIMIT: usize = 5;
+    const NATIVE_POINTS_PREAMBLE_IN_BINDING: bool = true;
     const BUILT_IN: Option<BuiltIn> = Some(BuiltIn(TypeId::of::<Self>));
     const NATIVE_EXTENSION: usize = 0;
     const NESTED_EXTENSION: usize = 0;

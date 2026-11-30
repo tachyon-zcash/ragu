@@ -78,6 +78,8 @@ impl Profile for Twin {
     const NESTED_TAIL_IN_COLLAPSE: bool = <Standard as Profile>::NESTED_TAIL_IN_COLLAPSE;
     const NATIVE_TAIL_LIMIT: usize = <Standard as Profile>::NATIVE_TAIL_LIMIT;
     const NESTED_TAIL_LIMIT: usize = <Standard as Profile>::NESTED_TAIL_LIMIT;
+    const NATIVE_POINTS_PREAMBLE_IN_BINDING: bool =
+        <Standard as Profile>::NATIVE_POINTS_PREAMBLE_IN_BINDING;
     const NATIVE_EXTENSION: usize = 0;
     const NESTED_EXTENSION: usize = 0;
 

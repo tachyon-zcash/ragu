@@ -203,9 +203,11 @@ impl<C: ProfiledCycle, R: Rank> MultiStageCircuit<C::CircuitField, R> for Circui
         f.registry_xy.enforce_equal(dr, &registry_xy)?;
 
         // The nested online commitments, as the walk takes them.
-        let online_points = preamble
+        // Those fixed before $w$ are in the stage that holds them.
+        let online_points = binding
             .online_points
             .iter()
+            .chain(preamble.online_points.iter())
             .chain(registry_wx.online_points.iter())
             .chain(ab.online_points.iter())
             .chain(f.online_points.iter())

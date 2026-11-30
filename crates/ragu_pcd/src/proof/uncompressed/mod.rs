@@ -189,7 +189,9 @@ pub struct Proof<C: Cycle, R: Rank> {
     /// The rx polynomials of the stages of the profile's native extension.
     pub(crate) native_extension_stage_rxs: Vec<sparse::Polynomial<C::CircuitField, R>>,
     pub(crate) native_points_binding_rx: sparse::Polynomial<C::CircuitField, R>,
-    pub(crate) native_points_preamble_rx: sparse::Polynomial<C::CircuitField, R>,
+    /// The points preamble stage's polynomial, in a profile that commits
+    /// the stage.
+    pub(crate) native_points_preamble_rx: Vec<sparse::Polynomial<C::CircuitField, R>>,
     pub(crate) native_points_registry_wx_rx: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_points_ab_rx: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_points_f_rx: sparse::Polynomial<C::CircuitField, R>,
@@ -303,7 +305,7 @@ pub struct Proof<C: Cycle, R: Rank> {
     pub(crate) native_extension_circuit_commitments: Vec<Cached<C::HostCurve>>,
     pub(crate) native_extension_stage_commitments: Vec<Cached<C::HostCurve>>,
     pub(crate) native_points_binding_commitment: Cached<C::HostCurve>,
-    pub(crate) native_points_preamble_commitment: Cached<C::HostCurve>,
+    pub(crate) native_points_preamble_commitment: Vec<Cached<C::HostCurve>>,
     pub(crate) native_points_registry_wx_commitment: Cached<C::HostCurve>,
     pub(crate) native_points_ab_commitment: Cached<C::HostCurve>,
     pub(crate) native_points_f_commitment: Cached<C::HostCurve>,
@@ -399,6 +401,9 @@ impl<C: ProfiledCycle, R: Rank> Proof<C, R> {
             && self.native_collapse_commitment.len() == native::NumCollapse::<C::Profile>::len()
             && self.native_bind_challenges_rxs.len() == native::num_binders::<C::Profile>()
             && self.native_bind_challenges_commitments.len() == native::num_binders::<C::Profile>()
+            && self.native_points_preamble_rx.len() == native::num_points_preamble::<C::Profile>()
+            && self.native_points_preamble_commitment.len()
+                == native::num_points_preamble::<C::Profile>()
             && self.native_endoscaling_step_rxs.len() == native_steps
             && self.native_endoscaling_step_commitments.len() == native_steps
             && self.native_extension_circuit_rxs.len() == native_extension.circuits.len()
@@ -434,7 +439,7 @@ impl<C: Cycle, R: Rank> core::ops::Index<RxIndex> for Proof<C, R> {
             ExtensionCircuit(k) => &self.native_extension_circuit_rxs[k as usize],
             ExtensionStage(k) => &self.native_extension_stage_rxs[k as usize],
             PointsBinding => &self.native_points_binding_rx,
-            PointsPreamble => &self.native_points_preamble_rx,
+            PointsPreamble => &self.native_points_preamble_rx[0],
             PointsRegistryWx => &self.native_points_registry_wx_rx,
             PointsAb => &self.native_points_ab_rx,
             PointsF => &self.native_points_f_rx,
@@ -595,31 +600,32 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
     /// This proof's nested unified instance, as its collapse circuit
     /// serialized it: the accumulator value, the batch evaluation, the lifts
     /// of $x$, $y$ and $u$, and the exported host-curve commitments.
-    pub(crate) fn nested_instance(&self) -> Result<nested::unified::Instance<C::HostCurve>> {
+    pub(crate) fn nested_instance(
+        &self,
+    ) -> Result<nested::unified::Instance<C::HostCurve, C::Profile>>
+    where
+        C: ProfiledCycle,
+    {
+        use nested::unified::Exported;
+        let exported = nested::unified::exported::<C::Profile>()
+            .into_iter()
+            .map(|slot| match slot {
+                Exported::Rx(rx) => self.native_rx_commitment(rx),
+                Exported::AbA => self.native_commitment(RxComponent::AbA),
+                Exported::AbB => self.native_commitment(RxComponent::AbB),
+                Exported::RegistryXy => self.native_registry_xy_commitment(),
+                Exported::P => self.native_p_commitment(),
+                Exported::Online(slot) => self.online_commitments[slot].0,
+            })
+            .collect();
         Ok(nested::unified::Instance {
             c: self.nested_c(),
             v: self.nested_v()?,
             x: nested::challenge::<C>(self.x)?,
             y: nested::challenge::<C>(self.y)?,
             u: nested::challenge::<C>(self.u)?,
-            exported: [
-                self.native_rx_commitment(RxIndex::Preamble),
-                self.native_rx_commitment(RxIndex::InnerError),
-                self.native_rx_commitment(RxIndex::OuterError),
-                self.native_rx_commitment(RxIndex::Query),
-                self.native_rx_commitment(RxIndex::Eval),
-                self.native_commitment(RxComponent::AbA),
-                self.native_commitment(RxComponent::AbB),
-                self.native_registry_xy_commitment(),
-                self.native_p_commitment(),
-                self.native_rx_commitment(RxIndex::PointsBinding),
-                self.native_rx_commitment(RxIndex::PointsPreamble),
-                self.native_rx_commitment(RxIndex::PointsRegistryWx),
-                self.native_rx_commitment(RxIndex::PointsAb),
-                self.native_rx_commitment(RxIndex::PointsF),
-                self.online_commitments[0].0,
-                self.online_commitments[1].0,
-            ],
+            exported: ragu_primitives::vec::FixedVec::new(exported)
+                .expect("the profile's exported commitments"),
             coverage: Default::default(),
         })
     }
@@ -721,7 +727,7 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
             ExtensionCircuit(k) => self.native_extension_circuit_commitments[k as usize].0,
             ExtensionStage(k) => self.native_extension_stage_commitments[k as usize].0,
             PointsBinding => self.native_points_binding_commitment.0,
-            PointsPreamble => self.native_points_preamble_commitment.0,
+            PointsPreamble => self.native_points_preamble_commitment[0].0,
             PointsRegistryWx => self.native_points_registry_wx_commitment.0,
             PointsAb => self.native_points_ab_commitment.0,
             PointsF => self.native_points_f_commitment.0,

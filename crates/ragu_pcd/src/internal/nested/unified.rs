@@ -8,12 +8,14 @@
 //!   this step's polynomials at;
 //! - the host-curve commitments the parent endoscales and that live in this
 //!   step's bridge stages: `preamble`, `inner_error`, `outer_error`, `query`,
-//!   `eval`, $a$, $b$, `registry_xy` and $P$, then the five native points
+//!   `eval`, $a$, $b$, `registry_xy` and $P$, then the native points
 //!   stages holding the walk's inputs, the native stages besides those whose
 //!   contents must be fixed before a challenge is squeezed (see
-//!   [`native::stages::points`](crate::internal::native::stages::points)),
+//!   [`native::stages::points`]),
 //!   and the step's own online polynomials', which the parent opens as its
 //!   left or right slots (see [`online`](crate::internal::native::online)).
+//!   The list is the profile's ([`exported`]): a profile leaves out a points
+//!   stage it does not commit.
 //!
 //! A parent witnesses all of these in its `preamble` bridge stage. Its
 //! [`collapse`](super::circuits::collapse) circuit computes the expected
@@ -26,6 +28,9 @@
 //! There is no suffix zero here: the nested registry holds internal circuits
 //! only, so nothing needs telling apart from an application circuit.
 
+use alloc::vec::Vec;
+use core::marker::PhantomData;
+
 use ragu_circuits::horner::Horner;
 use ragu_core::{
     Result,
@@ -37,27 +42,79 @@ use ragu_primitives::{
     Element, GadgetExt, Point,
     allocator::Allocator,
     io::Write,
-    vec::{ConstLen, FixedVec},
+    vec::{FixedVec, Len},
 };
 use udon::curve::EndomorphismAffine as Affine;
 
-use crate::internal::native::{online::NUM_ONLINE_FP_POLYS, unified::Slot};
+use crate::{
+    internal::native::{self, online::NUM_ONLINE_FP_POLYS, unified::Slot},
+    profile::Profile,
+};
 
-/// The host-curve commitments the instance exports, in [`Write`] order:
-/// the fourteen stage commitments and the step's own online commitments.
-pub const NUM_EXPORTED: usize = 14 + NUM_ONLINE_FP_POLYS;
+/// A host-curve commitment the instance exports.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Exported {
+    /// The commitment of a native stage polynomial.
+    Rx(native::RxIndex),
+    /// The native accumulator's $a$.
+    AbA,
+    /// The native accumulator's $b$.
+    AbB,
+    /// The native `registry_xy` restriction.
+    RegistryXy,
+    /// The native batch's $P$.
+    P,
+    /// One of the step's own online polynomials, by slot.
+    Online(usize),
+}
 
-// The exported lists (the proof's, the builder's, the compressed instance's,
-// nested collapse's held commitments and a child's stashed copies) spell
-// out the online commitments slot by slot, as `[0]` and `[1]`. A change to
-// the slot count must rewrite them, in the walk's order.
-const _: () = assert!(
-    NUM_ONLINE_FP_POLYS == 2,
-    "the exported commitment lists spell out two online slots"
-);
+/// The host-curve commitments the instance exports in profile `P`, in
+/// [`Write`] order: the stage commitments, with the native points stages
+/// the profile commits, and the step's own online commitments.
+///
+/// Every list of these commitments (the proof's, the builder's, the
+/// compressed instance's, nested collapse's held commitments and a child's
+/// stashed copies) is built in this order.
+pub fn exported<P: Profile>() -> Vec<Exported> {
+    use native::RxIndex::*;
+    let mut all = alloc::vec![
+        Exported::Rx(Preamble),
+        Exported::Rx(InnerError),
+        Exported::Rx(OuterError),
+        Exported::Rx(Query),
+        Exported::Rx(Eval),
+        Exported::AbA,
+        Exported::AbB,
+        Exported::RegistryXy,
+        Exported::P,
+        Exported::Rx(PointsBinding),
+    ];
+    if native::num_points_preamble::<P>() == 1 {
+        all.push(Exported::Rx(PointsPreamble));
+    }
+    all.extend([
+        Exported::Rx(PointsRegistryWx),
+        Exported::Rx(PointsAb),
+        Exported::Rx(PointsF),
+    ]);
+    all.extend((0..NUM_ONLINE_FP_POLYS).map(Exported::Online));
+    assert_eq!(all.len(), num_exported::<P>());
+    all
+}
 
-/// Length type for the exported commitments.
-pub type ExportedLen = ConstLen<NUM_EXPORTED>;
+/// The number of commitments the instance exports in profile `P`.
+pub const fn num_exported<P: Profile>() -> usize {
+    13 + native::num_points_preamble::<P>() + NUM_ONLINE_FP_POLYS
+}
+
+/// Length type for the exported commitments of profile `P`.
+pub struct ExportedLen<P: Profile>(PhantomData<P>);
+
+impl<P: Profile> Len for ExportedLen<P> {
+    fn len() -> usize {
+        num_exported::<P>()
+    }
+}
 
 /// Native (non-gadget) representation of the nested unified instance.
 ///
@@ -65,7 +122,7 @@ pub type ExportedLen = ConstLen<NUM_EXPORTED>;
 /// threaded through, so that the prover can check every slot is constrained
 /// by exactly one of them.
 #[derive(Clone)]
-pub struct Instance<C: Affine> {
+pub struct Instance<C: Affine, P: Profile> {
     pub c: C::Base,
     pub v: C::Base,
     pub x: C::Base,
@@ -73,12 +130,12 @@ pub struct Instance<C: Affine> {
     pub u: C::Base,
     /// Commitments exported for the parent, bound to this step's bridge
     /// stages by one of the nested circuits.
-    pub exported: [C; NUM_EXPORTED],
+    pub exported: FixedVec<C, ExportedLen<P>>,
     /// Accumulated coverage from prior circuits.
     pub coverage: Coverage,
 }
 
-impl<C: Affine> Instance<C> {
+impl<C: Affine, P: Profile> Instance<C, P> {
     /// Asserts that every slot has been covered by some circuit.
     ///
     /// # Panics
@@ -110,27 +167,29 @@ impl Coverage {
 
     /// Asserts that every slot has been covered.
     fn assert_complete(self) {
-        self.for_each_slot(|name, covered, _| {
+        // The wire counts are not read here, so any exported length serves.
+        self.for_each_slot(0, |name, covered, _| {
             assert!(covered, "slot `{name}` not covered by any circuit");
         });
     }
 
     /// Walks the slots in the output's $k(Y)$ order, handing `f` each slot's
     /// name, whether a circuit has covered it, and the number of $k(Y)$
-    /// wires it writes: one per element, two per exported point.
-    pub fn for_each_slot(&self, mut f: impl FnMut(&'static str, bool, usize)) {
+    /// wires it writes: one per element, two per exported point, of which
+    /// the profile has `num_exported`.
+    pub fn for_each_slot(&self, num_exported: usize, mut f: impl FnMut(&'static str, bool, usize)) {
         f("c", self.c, 1);
         f("v", self.v, 1);
         f("x", self.x, 1);
         f("y", self.y, 1);
         f("u", self.u, 1);
-        f("exported", self.exported, 2 * NUM_EXPORTED);
+        f("exported", self.exported, 2 * num_exported);
     }
 }
 
 /// The shared public instance of the nested internal circuits.
 #[derive(Gadget, Write)]
-pub struct Output<'dr, D: Driver<'dr>, C: Affine<Base = D::F>> {
+pub struct Output<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
     #[ragu(gadget)]
     pub c: Element<'dr, D>,
     #[ragu(gadget)]
@@ -144,15 +203,15 @@ pub struct Output<'dr, D: Driver<'dr>, C: Affine<Base = D::F>> {
     /// Commitments exported for the parent, bound to this step's bridge
     /// stages by one of the nested circuits.
     #[ragu(gadget)]
-    pub exported: FixedVec<Point<'dr, D, C>, ExportedLen>,
+    pub exported: FixedVec<Point<'dr, D, C>, ExportedLen<P>>,
 }
 
-impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>> Output<'dr, D, C> {
+impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> Output<'dr, D, C, P> {
     /// Allocates the instance's wires from its native values.
     pub fn alloc<A: Allocator<'dr, D>>(
         dr: &mut D,
         allocator: &mut A,
-        instance: DriverValue<D, &Instance<C>>,
+        instance: DriverValue<D, &Instance<C, P>>,
     ) -> Result<Self> {
         Ok(Output {
             c: Element::alloc(dr, allocator, instance.as_ref().map(|i| i.c))?,
@@ -160,7 +219,7 @@ impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>> Output<'dr, D, C> {
             x: Element::alloc(dr, allocator, instance.as_ref().map(|i| i.x))?,
             y: Element::alloc(dr, allocator, instance.as_ref().map(|i| i.y))?,
             u: Element::alloc(dr, allocator, instance.as_ref().map(|i| i.u))?,
-            exported: alloc_exported(dr, instance.as_ref().map(|i| i.exported))?,
+            exported: alloc_exported(dr, instance.as_ref().map(|i| &i.exported))?,
         })
     }
 
@@ -174,10 +233,10 @@ impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>> Output<'dr, D, C> {
 }
 
 /// Allocates the exported commitments' wires.
-fn alloc_exported<'dr, D: Driver<'dr>, C: Affine<Base = D::F>>(
+fn alloc_exported<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile>(
     dr: &mut D,
-    exported: DriverValue<D, [C; NUM_EXPORTED]>,
-) -> Result<FixedVec<Point<'dr, D, C>, ExportedLen>> {
+    exported: DriverValue<D, &FixedVec<C, ExportedLen<P>>>,
+) -> Result<FixedVec<Point<'dr, D, C>, ExportedLen<P>>> {
     FixedVec::try_from_fn(|i| Point::alloc(dr, exported.as_ref().map(|e| e[i])))
 }
 
@@ -187,22 +246,23 @@ fn alloc_exported<'dr, D: Driver<'dr>, C: Affine<Base = D::F>>(
 /// for it, receive and constrain, or compute and provide; whatever is left
 /// is allocated by [`finish`](Self::finish), which also folds the circuit's
 /// coverage into the [`Instance`] it returns.
-pub struct OutputBuilder<'dr, D: Driver<'dr>, A, C: Affine<Base = D::F>> {
+pub struct OutputBuilder<'dr, D: Driver<'dr>, A, C: Affine<Base = D::F>, P: Profile> {
     pub c: Slot<'dr, D, A, Element<'dr, D>, C::Base>,
     pub v: Slot<'dr, D, A, Element<'dr, D>, C::Base>,
     pub x: Slot<'dr, D, A, Element<'dr, D>, C::Base>,
     pub y: Slot<'dr, D, A, Element<'dr, D>, C::Base>,
     pub u: Slot<'dr, D, A, Element<'dr, D>, C::Base>,
-    pub exported: Slot<'dr, D, A, FixedVec<Point<'dr, D, C>, ExportedLen>, [C; NUM_EXPORTED]>,
-    instance: DriverValue<D, Instance<C>>,
+    pub exported:
+        Slot<'dr, D, A, FixedVec<Point<'dr, D, C>, ExportedLen<P>>, FixedVec<C, ExportedLen<P>>>,
+    instance: DriverValue<D, Instance<C, P>>,
 }
 
-impl<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, C: Affine<Base = D::F>>
-    OutputBuilder<'dr, D, A, C>
+impl<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, C: Affine<Base = D::F>, P: Profile>
+    OutputBuilder<'dr, D, A, C, P>
 {
     /// Creates a builder over `instance`, which carries the values and the
     /// coverage accumulated so far.
-    pub fn new(instance: DriverValue<D, Instance<C>>) -> Self {
+    pub fn new(instance: DriverValue<D, Instance<C, P>>) -> Self {
         fn element<'dr, D: Driver<'dr>, A: Allocator<'dr, D>>(
             dr: &mut D,
             allocator: &mut A,
@@ -210,12 +270,12 @@ impl<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, C: Affine<Base = D::F>>
         ) -> Result<Element<'dr, D>> {
             Element::alloc(dr, allocator, value)
         }
-        fn exported<'dr, D: Driver<'dr>, A, C: Affine<Base = D::F>>(
+        fn exported<'dr, D: Driver<'dr>, A, C: Affine<Base = D::F>, P: Profile>(
             dr: &mut D,
             _: &mut A,
-            value: DriverValue<D, [C; NUM_EXPORTED]>,
-        ) -> Result<FixedVec<Point<'dr, D, C>, ExportedLen>> {
-            alloc_exported(dr, value)
+            value: DriverValue<D, FixedVec<C, ExportedLen<P>>>,
+        ) -> Result<FixedVec<Point<'dr, D, C>, ExportedLen<P>>> {
+            alloc_exported(dr, value.as_ref())
         }
         OutputBuilder {
             c: Slot::new(instance.as_ref().map(|i| i.c), element),
@@ -223,7 +283,7 @@ impl<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, C: Affine<Base = D::F>>
             x: Slot::new(instance.as_ref().map(|i| i.x), element),
             y: Slot::new(instance.as_ref().map(|i| i.y), element),
             u: Slot::new(instance.as_ref().map(|i| i.u), element),
-            exported: Slot::new(instance.as_ref().map(|i| i.exported), exported),
+            exported: Slot::new(instance.as_ref().map(|i| i.exported.clone()), exported),
             instance,
         }
     }
@@ -234,7 +294,7 @@ impl<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, C: Affine<Base = D::F>>
         self,
         dr: &mut D,
         allocator: &mut A,
-    ) -> Result<(Output<'dr, D, C>, DriverValue<D, Instance<C>>)> {
+    ) -> Result<(Output<'dr, D, C, P>, DriverValue<D, Instance<C, P>>)> {
         let c = self.c.take(dr, allocator)?;
         let v = self.v.take(dr, allocator)?;
         let x = self.x.take(dr, allocator)?;

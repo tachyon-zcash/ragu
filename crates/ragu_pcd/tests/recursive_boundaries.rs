@@ -193,7 +193,6 @@ mod registry {
             QueryStage,
             EvalStage,
             PointsBindingStage,
-            PointsPreambleStage,
             PointsRegistryWxStage,
             PointsAbStage,
             PointsFStage,

@@ -352,8 +352,8 @@ mod tests {
         assert_eq!(
             Shape::of::<Standard>(),
             Shape {
-                native_rx: 21,
-                nested_points: 68,
+                native_rx: 20,
+                nested_points: 66,
                 nested_steps: 8,
                 nested_step_circuits: 7,
                 nested_rx: 19,
@@ -388,11 +388,11 @@ mod tests {
             Proof::<Pasta, WalletRank>::encoded_len(),
             28 + payload::<WalletRank>()
         );
-        // 51 instance points; 17 instance scalars; per side 6+2R points,
+        // 50 instance points; 17 instance scalars; per side 6+2R points,
         // 21 scalars; plus the circuit index and common envelope.
         assert_eq!(
             CompressedProof::<Pasta>::encoded_len::<WalletRank>(),
-            28 + 4 + (51 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
+            28 + 4 + (50 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
         );
     }
 
