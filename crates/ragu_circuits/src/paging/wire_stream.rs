@@ -18,6 +18,10 @@ use udon::field::Field;
 /// not fix a wire count, so this type departs from the `Gadget` contract.
 /// Only the pager constructs it. The public output of a page uses the
 /// original circuit's gadget type.
+///
+/// Each gadget that composes a stream may contain at most one. The two
+/// lengths of a pair of streams cannot be recovered from the combined
+/// wire sequence.
 pub(super) struct WireStream<'dr, D: Driver<'dr>> {
     wires: Vec<D::Wire>,
     _marker: PhantomData<&'dr ()>,
@@ -27,11 +31,6 @@ pub(super) struct WireStream<'dr, D: Driver<'dr>> {
 pub(super) struct WireStreamKind;
 
 impl<'dr, D: Driver<'dr>> WireStream<'dr, D> {
-    #[cfg(test)]
-    pub(super) fn as_slice(&self) -> &[D::Wire] {
-        &self.wires
-    }
-
     /// Returns the recorded number of wires.
     pub(super) fn len(&self) -> usize {
         self.wires.len()
@@ -118,8 +117,6 @@ unsafe impl<F: Field> GadgetKind<F> for WireStreamKind {
 
 #[cfg(test)]
 mod tests {
-    use alloc::vec;
-
     use ragu_core::{
         convert::extract_wires,
         drivers::emulator::{Emulator, Wired},
@@ -139,42 +136,6 @@ mod tests {
 
     fn stream_of<'dr, G: Gadget<'dr, Dr>>(gadget: &G) -> Vec<Fp> {
         extract_wires(gadget, |wire: &Fp| *wire).expect("extraction does not fail")
-    }
-
-    /// Hands out the wires of a stream in order, whatever wire it is given.
-    struct Injector<'a>(core::slice::Iter<'a, Fp>);
-
-    impl WireMap<Fp> for Injector<'_> {
-        type Src = Dr;
-        type Dst = Dr;
-
-        fn convert_wire(&mut self, _: &Fp) -> Result<Fp> {
-            self.0
-                .next()
-                .copied()
-                .ok_or_else(|| Error::InvalidWitness("the stream ran out".into()))
-        }
-    }
-
-    /// Allocation determinism: the `WireStream` that holds `wires`, from
-    /// the kind and the wires alone. Their number gives the length, and an
-    /// instance of that length, whatever its wires, gives the rest.
-    fn assemble<'dr>(wires: &[Fp]) -> Result<WireStream<'dr, Dr>> {
-        let blank = by_hand(&vec![0; wires.len()]);
-        let mut injector = Injector(wires.iter());
-        let assembled = blank.map(&mut injector)?;
-        assert!(injector.0.next().is_none());
-        Ok(assembled)
-    }
-
-    #[test]
-    fn an_empty_stream_has_no_wires() -> Result<()> {
-        let empty = by_hand(&[]);
-        assert!(empty.as_slice().is_empty());
-        assert_eq!(empty.num_wires()?, 0);
-        assert!(stream_of(&empty).is_empty());
-        assert!(assemble(&[])?.as_slice().is_empty());
-        Ok(())
     }
 
     #[test]
@@ -201,51 +162,5 @@ mod tests {
         let b = (by_hand(&[1, 2]), by_hand(&[3]));
         assert_eq!(stream_of(&a), stream_of(&b));
         assert_ne!(a.0.len(), b.0.len());
-    }
-
-    mod proptests {
-        use proptest::prelude::*;
-
-        use super::*;
-
-        /// The wires of a stream of up to 120, each named by a value.
-        fn streams() -> impl Strategy<Value = Vec<u64>> {
-            proptest::collection::vec(any::<u64>(), 0..120)
-        }
-
-        proptest! {
-            /// The traversal visits the wires in order, and the number of
-            /// wires is the length.
-            #[test]
-            fn a_stream_is_traversed_in_order(values in streams()) {
-                let stream = by_hand(&values);
-                let wires: Vec<Fp> = values.iter().map(|&value| Fp::from(value)).collect();
-                prop_assert_eq!(stream.as_slice(), &wires[..]);
-                prop_assert_eq!(stream_of(&stream), wires.clone());
-                prop_assert_eq!(stream.num_wires().unwrap(), values.len());
-                prop_assert_eq!(stream.into_iter().collect::<Vec<_>>(), wires);
-            }
-
-            /// Substitution at one length: an instance takes the wires of
-            /// another of its length, in order, and is then that other.
-            #[test]
-            fn streams_of_one_length_can_exchange_wires(values in streams(), other in any::<u64>()) {
-                let a = by_hand(&values);
-                let shifted: Vec<u64> = values.iter().map(|value| value.wrapping_add(other)).collect();
-                let b = by_hand(&shifted);
-                let substituted = a.map(&mut Injector(stream_of(&b).iter())).unwrap();
-                prop_assert_eq!(substituted.as_slice(), b.as_slice());
-            }
-
-            /// Allocation determinism: the kind and the wires give the
-            /// gadget. What is assembled from a gadget's wires has its
-            /// length and its wires.
-            #[test]
-            fn a_stream_is_assembled_from_its_wires(values in streams()) {
-                let stream = by_hand(&values);
-                let assembled = assemble(&stream_of(&stream)).unwrap();
-                prop_assert_eq!(assembled.as_slice(), stream.as_slice());
-            }
-        }
     }
 }

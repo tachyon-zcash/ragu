@@ -2167,6 +2167,26 @@ fn a_page_that_calls_another_routine_is_caught() -> Result<()> {
     Ok(())
 }
 
+/// Adding a nested call boundary leaves the relation as it was.
+#[test]
+fn an_extra_nested_routine_is_caught() -> Result<()> {
+    let paged = fitted(flat(Called::<5>), 20)?;
+    check::check(&paged)?;
+    let wrong = compiled(&paged, |plan| {
+        let call = first_routine(plan);
+        *call = Arc::new(Body::new(
+            1,
+            vec![Step::Routine(call.clone(), vec![VIRTUAL])],
+            vec![VIRTUAL | 1],
+        ));
+    });
+    assert!(refused(
+        &wrong,
+        "the pages call a routine more times than the circuit does: its own segment has 0 gates and 0 constraints",
+    ));
+    Ok(())
+}
+
 /// The check of the relation reaches into the routines a page calls: a
 /// routine that does not enforce one of its constraints is refused for the
 /// constraint, before the routines are compared.
@@ -2188,4 +2208,5 @@ fn a_constraint_dropped_within_a_routine_is_caught() -> Result<()> {
     Ok(())
 }
 
+mod routine_shapes;
 mod wire_stream;
