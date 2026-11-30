@@ -31,7 +31,10 @@ use alloc::{sync::Arc, vec::Vec};
 use core::iter::once;
 
 pub(crate) use circuit::Circuit;
-use ragu_circuits::{polynomials::Rank, staging::wires_of};
+use ragu_circuits::{
+    polynomials::Rank,
+    staging::{stage_wire_degree, wires_of},
+};
 use ragu_core::{Cycle, FixedGenerators, Result, drivers::Driver};
 use ragu_primitives::Element;
 
@@ -201,6 +204,8 @@ where
 /// [`Instance::native_bindings`]: crate::compress::instance::Instance::native_bindings
 pub(crate) fn native_binding_degrees<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize>()
 -> Result<[Vec<usize>; 5]> {
+    // The stage that holds the persistent nested points is the profile's.
+    let persistent = native::stages::points::persistent_wires::<C::NestedCurve, R, C::Profile>()?;
     Ok([
         degrees::<_, R, NativePreamble<C, R, HEADER_SIZE>>(|out| {
             let mut wires = Vec::new();
@@ -235,14 +240,18 @@ pub(crate) fn native_binding_degrees<C: ProfiledCycle, R: Rank, const HEADER_SIZ
             }
             Ok(wires)
         })?,
-        degrees::<_, R, native::stages::points::AbStage<C::NestedCurve, C::Profile>>(|stage| {
-            let mut wires = wires_of(&stage.a)?;
-            wires.extend(wires_of(&stage.b)?);
-            Ok(wires)
-        })?,
-        degrees::<_, R, native::stages::points::FStage<C::NestedCurve, C::Profile>>(|stage| {
-            wires_of(&stage.registry_xy)
-        })?,
+        persistent
+            .ab
+            .1
+            .iter()
+            .map(|&wire| stage_wire_degree::<R>(wire))
+            .collect(),
+        persistent
+            .registry_xy
+            .1
+            .iter()
+            .map(|&wire| stage_wire_degree::<R>(wire))
+            .collect(),
     ])
 }
 

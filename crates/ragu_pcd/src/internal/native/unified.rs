@@ -39,7 +39,7 @@ pub type InternalOutputKind<C: Cycle> = Kind![C::CircuitField; WithSuffix<'_, _,
 /// The number of wires in an [`Output`] gadget.
 ///
 /// Used for allocation sizing and verified by tests.
-pub const NUM_WIRES: usize = 39;
+pub const NUM_WIRES: usize = 42;
 
 /// Maps a field type to its `Output` gadget type.
 macro_rules! unified_output_type {
@@ -344,6 +344,15 @@ define_unified_instance! {
     /// Its parent's fresh-w opening and the decider's registry check must
     /// concern this same committed polynomial.
     nested_registry_xy_commitment: Point,
+    /// The digest of the step's own nested commitments that must be fixed
+    /// before $y$ (see [`digest`](super::digest)): `bind_endoscalar`
+    /// computes it from the walk stage and the transcript absorbs it. Zero
+    /// in a profile that fixes those commitments by a stage.
+    points_digest_y: Element,
+    /// The digest of the commitments that must be fixed before $x$.
+    points_digest_x: Element,
+    /// The digest of the commitments that must be fixed before $u$.
+    points_digest_u: Element,
 }
 
 /// A lazy-allocation slot for a single field in the unified output.
@@ -514,6 +523,9 @@ impl<'dr, D: Driver<'dr>, C: Cycle<CircuitField = D::F>> Output<'dr, D, C> {
             nested_a_commitment: point!(nested_a_commitment),
             nested_b_commitment: point!(nested_b_commitment),
             nested_registry_xy_commitment: point!(nested_registry_xy_commitment),
+            points_digest_y: element!(points_digest_y),
+            points_digest_x: element!(points_digest_x),
+            points_digest_u: element!(points_digest_u),
         })
     }
 
@@ -574,6 +586,12 @@ impl<'dr, D: Driver<'dr>, C: Cycle<CircuitField = D::F>> Output<'dr, D, C> {
             dr,
             proof.as_ref().map(|p| p.nested_registry_xy_commitment()),
         )?;
+        let [points_digest_y, points_digest_x, points_digest_u] = {
+            let digests = proof.as_ref().map(|p| p.points_digests());
+            [0, 1, 2].map(|i| Element::alloc(dr, allocator, digests.as_ref().map(|d| d[i])))
+        };
+        let (points_digest_y, points_digest_x, points_digest_u) =
+            (points_digest_y?, points_digest_x?, points_digest_u?);
 
         Ok(Output {
             bridge_preamble_commitment,
@@ -601,6 +619,9 @@ impl<'dr, D: Driver<'dr>, C: Cycle<CircuitField = D::F>> Output<'dr, D, C> {
             nested_a_commitment,
             nested_b_commitment,
             nested_registry_xy_commitment,
+            points_digest_y,
+            points_digest_x,
+            points_digest_u,
         })
     }
 }
@@ -699,6 +720,9 @@ mod tests {
             nested_a_commitment: true,
             nested_b_commitment: true,
             nested_registry_xy_commitment: true,
+            points_digest_y: true,
+            points_digest_x: true,
+            points_digest_u: true,
         };
         cov.assert_complete();
     }

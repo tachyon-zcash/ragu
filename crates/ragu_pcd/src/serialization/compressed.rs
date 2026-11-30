@@ -148,6 +148,7 @@ codec!([C: ProfiledCycle] Instance<C> {
     right => DefaultEncoding,
     a_at_u => Scalar,
     b_at_u => Scalar,
+    points_digests => FixedSequence<Scalar, ragu_primitives::vec::ConstLen<{ crate::internal::native::digest::NUM }>>,
     nested_left => DefaultEncoding,
     nested_right => DefaultEncoding,
     nested_a_at_u => Scalar,

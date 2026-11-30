@@ -80,8 +80,8 @@ use ragu_primitives::{
 };
 use udon::curve::EndomorphismAffine as Affine;
 
-use super::super::NumPoints;
 pub use super::super::NumSteps;
+use super::super::{NumPoints, NumPointsDigested, NumPointsRounds};
 use crate::{
     internal::{
         Side,
@@ -375,23 +375,43 @@ pub struct FWitness<C: Affine, P: Profile> {
     pub mask: C,
 }
 
+/// The step's own nested commitments, by the challenge each group is fixed
+/// before: what the three stages committed between the challenges hold, or
+/// what [`WalkStage`] holds in a profile that binds them by digests
+/// ([`Profile::NATIVE_POINTS_DIGESTED`]).
+#[derive(Clone)]
+pub struct OwnWitness<C: Affine, P: Profile> {
+    pub registry_wx: RegistryWxWitness<C, P>,
+    pub ab: AbWitness<C, P>,
+    pub f: FWitness<C, P>,
+}
+
 /// Witness of [`WalkStage`]: the endoscalar and the walk's outputs, one per
-/// step.
+/// step, and the step's own nested commitments in a profile that binds
+/// them by digests.
 #[derive(Clone)]
 pub struct WalkWitness<C: Affine, P: Profile> {
     pub endoscalar: Uendo,
     pub interstitials: FixedVec<C, NumSteps<P>>,
+    pub own: FixedVec<OwnWitness<C, P>, NumPointsDigested<P>>,
 }
 
 impl<C: Affine, P: Profile> WalkWitness<C, P> {
-    /// The walk's outputs under `endoscalar`, from a simulated walk.
+    /// The walk's outputs under `endoscalar`, from a simulated walk over
+    /// `inputs`.
     pub fn new(
         endoscalar: Uendo,
         walk: PointsWitness<C, NumPoints<P>, super::super::Endoscalings<P>>,
+        inputs: &Inputs<C, P>,
     ) -> Self {
         Self {
             endoscalar,
             interstitials: walk.interstitials,
+            own: FixedVec::from_fn(|_| OwnWitness {
+                registry_wx: inputs.registry_wx.clone(),
+                ab: inputs.ab.clone(),
+                f: inputs.f.clone(),
+            }),
         }
     }
 
@@ -690,6 +710,22 @@ pub struct Walk<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
     pub endoscalar: PackedEndoscalar<'dr, D>,
     #[ragu(gadget)]
     pub interstitials: FixedVec<Point<'dr, D, C>, NumSteps<P>>,
+    /// The step's own nested commitments, in a profile that binds them by
+    /// digests.
+    #[ragu(gadget)]
+    pub own: FixedVec<Own<'dr, D, C, P>, NumPointsDigested<P>>,
+}
+
+/// The step's own nested commitments: the output gadgets of the three
+/// stages committed between the challenges, held together.
+#[derive(Gadget, Consistent)]
+pub struct Own<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
+    #[ragu(gadget)]
+    pub registry_wx: RegistryWx<'dr, D, C, P>,
+    #[ragu(gadget)]
+    pub ab: Ab<'dr, D, C, P>,
+    #[ragu(gadget)]
+    pub f: F<'dr, D, C, P>,
 }
 
 impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> Walk<'dr, D, C, P> {
@@ -711,6 +747,37 @@ pub struct WalkInputs<'a, 'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profil
 }
 
 impl<'a, 'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> WalkInputs<'a, 'dr, D, C, P> {
+    /// Views the loaded stages as the walk's inputs. The step's own nested
+    /// commitments are read from their three stages, or from the walk stage
+    /// in a profile that binds them by digests.
+    pub fn new(
+        binding: &'a Binding<'dr, D, C, P>,
+        preamble: &'a Preamble<'dr, D, C, P>,
+        registry_wx: &'a FixedVec<RegistryWx<'dr, D, C, P>, NumPointsRounds<P>>,
+        ab: &'a FixedVec<Ab<'dr, D, C, P>, NumPointsRounds<P>>,
+        f: &'a FixedVec<F<'dr, D, C, P>, NumPointsRounds<P>>,
+        walk: &'a Walk<'dr, D, C, P>,
+    ) -> Self {
+        if P::NATIVE_POINTS_DIGESTED {
+            let own = &walk.own[0];
+            Self {
+                binding,
+                preamble,
+                registry_wx: &own.registry_wx,
+                ab: &own.ab,
+                f: &own.f,
+            }
+        } else {
+            Self {
+                binding,
+                preamble,
+                registry_wx: &registry_wx[0],
+                ab: &ab[0],
+                f: &f[0],
+            }
+        }
+    }
+
     /// The walk's initial point, $F_n$.
     pub fn initial(&self) -> &'a Point<'dr, D, C> {
         &self.f.f
@@ -757,6 +824,58 @@ impl<'a, 'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> WalkInputs<'a,
     }
 }
 
+/// Where a proof holds two groups of the step's persistent nested points:
+/// the rx polynomial and the stage wires of $A_n$ then $B_n$, and those of
+/// the `registry_xy` restriction.
+pub struct PersistentWires {
+    /// The polynomial holding $A_n$ and $B_n$, and their coordinates'
+    /// stage wires, $x$ then $y$ of each.
+    pub ab: (super::super::RxIndex, Vec<usize>),
+    /// The polynomial holding `registry_xy`, and its coordinates' stage
+    /// wires.
+    pub registry_xy: (super::super::RxIndex, Vec<usize>),
+}
+
+/// The stage wires of the persistent nested points in profile `P` at rank
+/// `R`: in the `ab` and `f` points stages, or in the walk stage in a
+/// profile that binds the step's own commitments by digests.
+///
+/// # Errors
+///
+/// Fails only if a stage does not fit the rank.
+pub fn persistent_wires<C: Affine, R: Rank, P: Profile>() -> Result<PersistentWires> {
+    use staging::{stage_wire_indices, wires_of};
+
+    use super::super::RxIndex;
+    if P::NATIVE_POINTS_DIGESTED {
+        let ab = stage_wire_indices::<C::Base, R, WalkStage<C, P>>(|walk| {
+            let mut wires = wires_of(&walk.own[0].ab.a)?;
+            wires.extend(wires_of(&walk.own[0].ab.b)?);
+            Ok(wires)
+        })?;
+        let registry_xy = stage_wire_indices::<C::Base, R, WalkStage<C, P>>(|walk| {
+            wires_of(&walk.own[0].f.registry_xy)
+        })?;
+        Ok(PersistentWires {
+            ab: (RxIndex::PointsWalk, ab),
+            registry_xy: (RxIndex::PointsWalk, registry_xy),
+        })
+    } else {
+        let ab = stage_wire_indices::<C::Base, R, AbStage<C, P>>(|stage| {
+            let mut wires = wires_of(&stage[0].a)?;
+            wires.extend(wires_of(&stage[0].b)?);
+            Ok(wires)
+        })?;
+        let registry_xy = stage_wire_indices::<C::Base, R, FStage<C, P>>(|stage| {
+            wires_of(&stage[0].registry_xy)
+        })?;
+        Ok(PersistentWires {
+            ab: (RxIndex::PointsAb, ab),
+            registry_xy: (RxIndex::PointsF, registry_xy),
+        })
+    }
+}
+
 /// Defines a stage holding curve points, with a `Point` output field per
 /// witness field.
 macro_rules! points_stage {
@@ -769,14 +888,49 @@ macro_rules! points_stage {
         #[derive(Default)]
         pub struct $Stage<C: Affine, P: Profile>(PhantomData<(C, P)>);
 
+        impl<C: Affine, P: Profile> $Stage<C, P> {
+            /// The values of the stage's points: (x, y) per point. The stage
+            /// holds them, or the walk stage does in a profile that binds
+            /// them by digests.
+            pub fn point_values() -> usize {
+                2 * ([$(stringify!($field)),+].len() + PhaseLen::<P,Nested,$phase>::len())
+            }
+        }
+
+        impl<C: Affine, P: Profile> $Witness<C, P> {
+            /// The points, in the order the stage holds them: the digest
+            /// of the group absorbs them in this order.
+            pub fn points(&self) -> Vec<C> {
+                let mut points = self.online_points.to_vec();
+                points.extend([$(self.$field),+]);
+                points
+            }
+        }
+
+        impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> $Output<'dr, D, C, P> {
+            /// The points, in the order the stage holds them.
+            pub fn points(&self) -> Vec<Point<'dr, D, C>> {
+                let mut points = self.online_points.to_vec();
+                points.extend([$(self.$field.clone()),+]);
+                points
+            }
+
+            /// Allocates the points.
+            fn alloc(dr: &mut D, witness: DriverValue<D, &$Witness<C, P>>) -> Result<Self> {
+                Ok($Output {
+                    online_points: FixedVec::try_from_fn(|i| Point::alloc(dr,witness.as_ref().map(|w|w.online_points[i])))?,
+                    $( $field: Point::alloc(dr, witness.as_ref().map(|w| w.$field))?, )+
+                })
+            }
+        }
+
         impl<C: Affine, R: Rank, P: Profile> staging::Stage<C::Base, R> for $Stage<C, P> {
             type Parent = $Parent;
             type Witness<'source> = &'source $Witness<C,P>;
-            type OutputKind = Kind![C::Base; $Output<'_, _, C,P>];
+            type OutputKind = Kind![C::Base; FixedVec<$Output<'_, _, C,P>, NumPointsRounds<P>>];
 
             fn values() -> usize {
-                // (x, y) per point.
-                2 * ([$(stringify!($field)),+].len() + PhaseLen::<P,Nested,$phase>::len())
+                NumPointsRounds::<P>::len() * Self::point_values()
             }
 
             fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = C::Base>>(
@@ -787,10 +941,7 @@ macro_rules! points_stage {
             where
                 Self: 'dr,
             {
-                Ok($Output {
-                    online_points: FixedVec::try_from_fn(|i| Point::alloc(dr,witness.as_ref().map(|w|w.online_points[i])))?,
-                    $( $field: Point::alloc(dr, witness.as_ref().map(|w| w.$field))?, )+
-                })
+                FixedVec::try_from_fn(|_| $Output::alloc(dr, witness.as_ref().map(|w| *w)))
             }
         }
     };
@@ -911,8 +1062,15 @@ impl<C: Affine, R: Rank, P: Profile> staging::Stage<C::Base, R> for WalkStage<C,
 
     fn values() -> usize {
         // The endoscalar's bits and hoisted products, then (x, y) of one
-        // interstitial per step.
-        ENDOSCALAR_BITS + ENDOSCALAR_PRODUCTS + 2 * NumSteps::<P>::len()
+        // interstitial per step, then the step's own nested commitments in
+        // a profile that binds them by digests.
+        ENDOSCALAR_BITS
+            + ENDOSCALAR_PRODUCTS
+            + 2 * NumSteps::<P>::len()
+            + NumPointsDigested::<P>::len()
+                * (RegistryWxStage::<C, P>::point_values()
+                    + AbStage::<C, P>::point_values()
+                    + FStage::<C, P>::point_values())
     }
 
     fn packed_gates() -> usize {
@@ -931,6 +1089,16 @@ impl<C: Affine, R: Rank, P: Profile> staging::Stage<C::Base, R> for WalkStage<C,
             endoscalar: PackedEndoscalar::alloc(dr, witness.as_ref().map(|w| w.endoscalar))?,
             interstitials: FixedVec::try_from_fn(|i| {
                 Point::alloc(dr, witness.as_ref().map(|w| w.interstitials[i]))
+            })?,
+            own: FixedVec::try_from_fn(|i| {
+                Ok(Own {
+                    registry_wx: RegistryWx::alloc(
+                        dr,
+                        witness.as_ref().map(|w| &w.own[i].registry_wx),
+                    )?,
+                    ab: Ab::alloc(dr, witness.as_ref().map(|w| &w.own[i].ab))?,
+                    f: F::alloc(dr, witness.as_ref().map(|w| &w.own[i].f))?,
+                })
             })?,
         })
     }

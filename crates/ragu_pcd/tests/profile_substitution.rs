@@ -136,6 +136,9 @@ fn copy_proof_payload<
             alpha,
             u,
             pre_beta,
+            points_digest_y,
+            points_digest_x,
+            points_digest_u,
             native_preamble_commitment,
             native_inner_error_commitment,
             native_outer_error_commitment,
@@ -221,6 +224,7 @@ fn copy_compressed_payload<
             nested_right,
             nested_a_at_u,
             nested_b_at_u,
+            points_digests,
         }
     );
     CompressedProof {

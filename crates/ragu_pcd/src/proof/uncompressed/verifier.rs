@@ -52,7 +52,7 @@ use ragu_circuits::{
     staging::{StageExt, StageReader, stage_wire_indices, wires_of},
 };
 use ragu_core::{Cycle, Error, Result, drivers::emulator::Emulator, maybe::Maybe};
-use ragu_primitives::{GadgetExt as _, Point, extract_endoscalar};
+use ragu_primitives::{Element, GadgetExt as _, Point, extract_endoscalar};
 use rand::CryptoRng;
 use udon::{curve::Affine as _, fft::bit_reverse, field::Field};
 
@@ -386,6 +386,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
             absorb!(proof.bridge_preamble_commitment());
             let w = squeeze!();
             absorb!(proof.bridge_s_prime_commitment());
+            let digest = Element::constant(&mut dr, proof.points_digests()[0]);
+            native_internal::digest::absorb::<_, _, C::Profile>(&mut dr, &mut transcript, &digest)?;
             let y = squeeze!();
             let z = squeeze!();
             absorb!(proof.bridge_inner_error_commitment());
@@ -393,10 +395,14 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
             absorb!(proof.bridge_outer_error_commitment());
             let mu_prime = squeeze!();
             absorb!(proof.bridge_ab_commitment());
+            let digest = Element::constant(&mut dr, proof.points_digests()[1]);
+            native_internal::digest::absorb::<_, _, C::Profile>(&mut dr, &mut transcript, &digest)?;
             let x = squeeze!();
             absorb!(proof.bridge_query_commitment());
             let alpha = squeeze!();
             absorb!(proof.bridge_f_commitment());
+            let digest = Element::constant(&mut dr, proof.points_digests()[2]);
+            native_internal::digest::absorb::<_, _, C::Profile>(&mut dr, &mut transcript, &digest)?;
             let u = squeeze!();
             absorb!(proof.bridge_eval_commitment());
             let pre_beta = squeeze!();
@@ -696,24 +702,17 @@ pub(crate) fn nested_challenges_match<C: ProfiledCycle, R: Rank>(
 /// recomputes the caches; the recursive counterpart is `bind_endoscalar`'s
 /// exports and the parent's native `collapse` checks.
 pub(crate) fn nested_points_match<C: ProfiledCycle, R: Rank>(proof: &Proof<C, R>) -> Result<bool> {
-    use native_internal::{RxIndex, stages::points};
+    use native_internal::stages::points;
 
-    let ab = StageReader::<C::CircuitField, R>::new(&proof[RxIndex::PointsAb]);
-    let ab_wires =
-        stage_wire_indices::<_, R, points::AbStage<C::NestedCurve, C::Profile>>(|stage| {
-            let mut wires = wires_of(&stage.a)?;
-            wires.extend(wires_of(&stage.b)?);
-            Ok(wires)
-        })?;
-    let f = StageReader::<C::CircuitField, R>::new(&proof[RxIndex::PointsF]);
-    let registry_wires =
-        stage_wire_indices::<_, R, points::FStage<C::NestedCurve, C::Profile>>(|stage| {
-            wires_of(&stage.registry_xy)
-        })?;
-    let held = ab_wires
+    let wires = points::persistent_wires::<C::NestedCurve, R, C::Profile>()?;
+    let ab = StageReader::<C::CircuitField, R>::new(&proof[wires.ab.0]);
+    let f = StageReader::<C::CircuitField, R>::new(&proof[wires.registry_xy.0]);
+    let held = wires
+        .ab
+        .1
         .iter()
         .map(|&i| ab.read(i))
-        .chain(registry_wires.iter().map(|&i| f.read(i)));
+        .chain(wires.registry_xy.1.iter().map(|&i| f.read(i)));
 
     let mut expected = Vec::with_capacity(6);
     for point in [

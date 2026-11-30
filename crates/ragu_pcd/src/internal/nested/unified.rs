@@ -92,11 +92,13 @@ pub fn exported<P: Profile>() -> Vec<Exported> {
     if native::num_points_preamble::<P>() == 1 {
         all.push(Exported::Rx(PointsPreamble));
     }
-    all.extend([
-        Exported::Rx(PointsRegistryWx),
-        Exported::Rx(PointsAb),
-        Exported::Rx(PointsF),
-    ]);
+    if native::num_points_rounds::<P>() == 1 {
+        all.extend([
+            Exported::Rx(PointsRegistryWx),
+            Exported::Rx(PointsAb),
+            Exported::Rx(PointsF),
+        ]);
+    }
     all.extend((0..NUM_ONLINE_FP_POLYS).map(Exported::Online));
     assert_eq!(all.len(), num_exported::<P>());
     all
@@ -104,7 +106,9 @@ pub fn exported<P: Profile>() -> Vec<Exported> {
 
 /// The number of commitments the instance exports in profile `P`.
 pub const fn num_exported<P: Profile>() -> usize {
-    13 + native::num_points_preamble::<P>() + NUM_ONLINE_FP_POLYS
+    10 + native::num_points_preamble::<P>()
+        + 3 * native::num_points_rounds::<P>()
+        + NUM_ONLINE_FP_POLYS
 }
 
 /// Length type for the exported commitments of profile `P`.

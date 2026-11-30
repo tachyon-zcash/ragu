@@ -486,6 +486,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         let bridge_s_prime_commitment =
             Point::constant(&mut dr, builder.bridge_s_prime_commitment())?;
         bridge_s_prime_commitment.write(&mut dr, &mut transcript)?;
+        let digest = ragu_primitives::Element::constant(&mut dr, builder.points_digest(0));
+        native::digest::absorb::<_, _, C::Profile>(&mut dr, &mut transcript, &digest)?;
         let y = transcript.challenge(&mut dr)?;
         let z = transcript.challenge(&mut dr)?;
 
@@ -566,6 +568,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         )?;
         let bridge_ab_commitment = Point::constant(&mut dr, builder.bridge_ab_commitment()?)?;
         bridge_ab_commitment.write(&mut dr, &mut transcript)?;
+        let digest = ragu_primitives::Element::constant(&mut dr, builder.points_digest(1));
+        native::digest::absorb::<_, _, C::Profile>(&mut dr, &mut transcript, &digest)?;
         let x = transcript.challenge(&mut dr)?;
 
         preparation.x = Some(*x.value().take());
@@ -610,6 +614,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         )?;
         let bridge_f_commitment = Point::constant(&mut dr, builder.bridge_f_commitment())?;
         bridge_f_commitment.write(&mut dr, &mut transcript)?;
+        let digest = ragu_primitives::Element::constant(&mut dr, builder.points_digest(2));
+        native::digest::absorb::<_, _, C::Profile>(&mut dr, &mut transcript, &digest)?;
         let u = transcript.challenge(&mut dr)?;
 
         self.commit_native_online_eval(*u.value().take(), rng, &mut builder)?;
@@ -749,6 +755,9 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                     nested_a_commitment: builder.nested_a_commitment(),
                     nested_b_commitment: builder.nested_b_commitment(),
                     nested_registry_xy_commitment: builder.nested_registry_xy_commitment(),
+                    points_digest_y: builder.points_digest(0),
+                    points_digest_x: builder.points_digest(1),
+                    points_digest_u: builder.points_digest(2),
                     coverage: Default::default(),
                 })
             };
@@ -1097,7 +1106,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         ]
         .concat();
 
-        let bind_endoscalar = native::circuits::bind_endoscalar::Circuit::<C, R>::new();
+        let bind_endoscalar = native::circuits::bind_endoscalar::Circuit::<C, R>::new(self.params);
         let bind_endoscalar_witness = || {
             Ok(native::circuits::bind_endoscalar::Witness {
                 unified: make_unified(&builder)?,
@@ -1206,7 +1215,9 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             registry_wx1: native_s_prime.registry_wx1_commitment,
             native_preamble: builder.native_preamble_commitment(),
             native_application: application.commitment,
-            native_points_registry_wx: builder.native_points_registry_wx_commitment(),
+            native_points_registry_wx: ragu_primitives::vec::FixedVec::from_fn(|_| {
+                builder.native_points_registry_wx_commitment()
+            }),
             randomizer_a: randomizers.native.a_commitment,
             randomizer_b: randomizers.native.b_commitment,
         };
@@ -1214,7 +1225,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             online_points: builder.native_online_phase::<2>(),
             a: builder.native_a_commitment(),
             b: builder.native_b_commitment(),
-            native_points_ab: builder.native_points_ab_commitment(),
+            native_points_ab: builder.native_points_ab_bridged(),
         };
         let nested_query_witness = nested::stages::query::Witness {
             online_points: builder.native_online_phase::<3>(),
@@ -1227,7 +1238,9 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         };
         let nested_f_witness = nested::stages::f::Witness {
             native_f: native_f.commitment,
-            native_points_f: builder.native_points_f_commitment(),
+            native_points_f: ragu_primitives::vec::FixedVec::from_fn(|_| {
+                builder.native_points_f_commitment()
+            }),
             native_mask: randomizers.native.mask_commitment,
         };
         let nested_eval_witness = nested::stages::eval::Witness {

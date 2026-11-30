@@ -357,6 +357,17 @@ pub trait Profile: Copy + Default + Eq + fmt::Debug + Send + Sync + 'static {
     /// polynomial for it. Every native circuit reserves the binding stage,
     /// so this fits a profile whose children have few nested commitments.
     const NATIVE_POINTS_PREAMBLE_IN_BINDING: bool = false;
+    /// Whether the step's own nested commitments are bound to the transcript
+    /// by digests instead of by stages of their own. The native walk stage
+    /// then holds those commitments, `bind_endoscalar` hashes them into the
+    /// three digests of the native unified instance, and the transcript
+    /// absorbs each digest before the challenge its commitments must be
+    /// fixed before. The three points stages committed between the
+    /// challenges are empty, and a proof carries no polynomial for them.
+    ///
+    /// A profile that sets this must commit every nested online polynomial
+    /// before $w$: the later phases have no stage to hold a commitment.
+    const NATIVE_POINTS_DIGESTED: bool = false;
 
     /// The pages the profile cuts each of the fuse's internal circuits
     /// into (see [`PageCounts`]). The default leaves every circuit whole.
@@ -1732,10 +1743,12 @@ impl Profile for Standard {
     const MERGE_NATIVE_HASHES_COLLAPSE: bool = true;
     const NESTED_TAIL_IN_COLLAPSE: bool = true;
     // What fits each circuit beside its own work at the wallet rank, at
-    // about 433 gates an endoscaling.
-    const NATIVE_TAIL_LIMIT: usize = 7;
+    // about 433 gates an endoscaling; bind_endoscalar also hashes the
+    // step's own nested commitments.
+    const NATIVE_TAIL_LIMIT: usize = 3;
     const NESTED_TAIL_LIMIT: usize = 5;
     const NATIVE_POINTS_PREAMBLE_IN_BINDING: bool = true;
+    const NATIVE_POINTS_DIGESTED: bool = true;
     const BUILT_IN: Option<BuiltIn> = Some(BuiltIn(TypeId::of::<Self>));
     const NATIVE_EXTENSION: usize = 0;
     const NESTED_EXTENSION: usize = 0;

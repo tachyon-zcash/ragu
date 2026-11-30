@@ -1156,22 +1156,22 @@ mod timing {
     //! A later witness cannot replace a point already fixed by the transcript.
     //! The nested registry's late commitment must also remain bound in descendants.
 
-    use alloc::{sync::Arc, vec::Vec};
+    use alloc::vec::Vec;
 
     use proptest::prelude::*;
     use ragu_backend::{Backend, ReferenceBackend};
     use ragu_circuits::{
         polynomials::Rank,
         registry::CircuitIndex,
-        staging::{StageExt, StageReader, stage_wire_indices, wires_of},
+        staging::{StageReader, stage_wire_indices, wires_of},
     };
     use ragu_core::{
         Cycle, Result,
         drivers::emulator::Emulator,
         maybe::Maybe,
-        pasta::{EpAffine, EqAffine, Fp, Fq},
+        pasta::{EpAffine, Fp, Fq},
     };
-    use ragu_primitives::{GadgetExt, Point};
+    use ragu_primitives::{Element, GadgetExt, Point};
     use ragu_testing::strategies;
     use rand::{SeedableRng, rngs::StdRng};
     use udon::{
@@ -1183,18 +1183,44 @@ mod timing {
     use crate::{
         Proof, RAGU_TAG,
         internal::{
-            native::{
-                self,
-                stages::points::{AbStage, FStage},
-            },
-            nested::{
-                self,
-                stages::{ab, f},
-            },
+            native::{self, stages::points::WalkStage},
+            nested,
             transcript::Transcript,
         },
-        proof::bridge_alpha_power,
     };
+
+    type Walk = WalkStage<EpAffine, crate::profile::Standard>;
+
+    /// Recompute the three digests from the walk stage's own points, as a
+    /// prover that changed one of them would.
+    fn repair_digests(app: &support::App, proof: &mut Proof<C, R>) -> Result<()> {
+        let reader = StageReader::new(&proof.native_points_walk_rx);
+        let read = |wires: Vec<usize>| -> Vec<EpAffine> {
+            wires
+                .chunks_exact(2)
+                .map(|pair| {
+                    EpAffine::from_xy(reader.read(pair[0]), reader.read(pair[1]))
+                        .expect("the staged point is on the curve")
+                })
+                .collect()
+        };
+        let groups = [
+            read(stage_wire_indices::<_, R, Walk>(|stage| {
+                wires_of(&stage.own[0].registry_wx)
+            })?),
+            read(stage_wire_indices::<_, R, Walk>(|stage| {
+                wires_of(&stage.own[0].ab)
+            })?),
+            read(stage_wire_indices::<_, R, Walk>(|stage| {
+                wires_of(&stage.own[0].f)
+            })?),
+        ];
+        let digests = native::digest::digests_of::<C>(app.params, &groups)?;
+        proof.points_digest_y = digests[0];
+        proof.points_digest_x = digests[1];
+        proof.points_digest_u = digests[2];
+        Ok(())
+    }
 
     /// Derive expected challenges with the production transcript operations and
     /// an explicit absorption schedule, for comparison with the stored challenges.
@@ -1202,17 +1228,31 @@ mod timing {
         let mut dr = Emulator::execute();
         let mut transcript = Transcript::new(&mut dr, C::circuit_poseidon(app.params), RAGU_TAG)?;
         let mut result = Vec::new();
-        for (point, count) in [
-            (proof.bridge_preamble_commitment(), 1),
-            (proof.bridge_s_prime_commitment(), 2),
-            (proof.bridge_inner_error_commitment(), 1),
-            (proof.bridge_outer_error_commitment(), 1),
-            (proof.bridge_ab_commitment(), 1),
-            (proof.bridge_query_commitment(), 1),
-            (proof.bridge_f_commitment(), 1),
-            (proof.bridge_eval_commitment(), 1),
+        // Each digest of the step's own nested commitments follows the
+        // bridge commitment of its round.
+        for (point, digest, count) in [
+            (proof.bridge_preamble_commitment(), None, 1),
+            (
+                proof.bridge_s_prime_commitment(),
+                Some(proof.points_digest_y),
+                2,
+            ),
+            (proof.bridge_inner_error_commitment(), None, 1),
+            (proof.bridge_outer_error_commitment(), None, 1),
+            (proof.bridge_ab_commitment(), Some(proof.points_digest_x), 1),
+            (proof.bridge_query_commitment(), None, 1),
+            (proof.bridge_f_commitment(), Some(proof.points_digest_u), 1),
+            (proof.bridge_eval_commitment(), None, 1),
         ] {
             Point::constant(&mut dr, point)?.write(&mut dr, &mut transcript)?;
+            if let Some(digest) = digest {
+                let digest = Element::constant(&mut dr, digest);
+                native::digest::absorb::<_, _, crate::profile::Standard>(
+                    &mut dr,
+                    &mut transcript,
+                    &digest,
+                )?;
+            }
             for _ in 0..count {
                 result.push(*transcript.challenge(&mut dr)?.value().take());
             }
@@ -1259,48 +1299,28 @@ mod timing {
             let (mut changed, data) = honest.clone().into_parts();
             match case {
                 "ab_after_x" => {
-                    let wires =
-                        stage_wire_indices::<_, R, AbStage<EpAffine, crate::profile::Standard>>(
-                            |stage| wires_of(&stage.registry_wy),
-                        )?;
-                    let reader = StageReader::new(&changed.native_points_ab_rx);
+                    let wires = stage_wire_indices::<_, R, Walk>(|stage| {
+                        wires_of(&stage.own[0].ab.registry_wy)
+                    })?;
+                    let reader = StageReader::new(&changed.native_points_walk_rx);
                     let old = EpAffine::from_xy(reader.read(wires[0]), reader.read(wires[1]))
                         .expect("the stored registry point is on the curve");
                     let replacement = (old * point_scale).to_affine();
                     assert_ne!(replacement, old);
                     let point = coordinates(replacement);
-                    support::set_wires(&mut changed.native_points_ab_rx, &wires, &point);
-                    let new_ab = ReferenceBackend::sparse_commit_to_affine(
-                        &changed.native_points_ab_rx,
-                        C::host_generators(app.params),
-                    );
-                    changed.native_points_ab_commitment.0 = new_ab;
-                    assert_ne!(
-                        new_ab,
-                        honest
-                            .proof()
-                            .native_rx_commitment(native::RxIndex::PointsAb)
-                    );
+                    support::set_wires(&mut changed.native_points_walk_rx, &wires, &point);
+                    changed.native_points_walk_commitment.0 =
+                        ReferenceBackend::sparse_commit_to_affine(
+                            &changed.native_points_walk_rx,
+                            C::host_generators(app.params),
+                        );
 
-                    // Rebuild the deterministic AB bridge around the changed stage,
-                    // including its original alpha, rather than leave a stale
-                    // copy.
-                    let bridge = ab::Stage::<EqAffine, R, crate::profile::Standard>::rx(
-                        bridge_alpha_power(changed.bridge_alpha, nested::RxIndex::BridgeAB),
-                        &ab::Witness {
-                            online_points: ragu_primitives::vec::FixedVec::from_fn(|_| {
-                                unreachable!("Standard has no online auxiliaries")
-                            }),
-                            a: changed.native_commitment(native::RxComponent::AbA),
-                            b: changed.native_commitment(native::RxComponent::AbB),
-                            native_points_ab: new_ab,
-                        },
-                    )?;
-                    changed.bridge_ab_commitment.0 = ReferenceBackend::sparse_commit_to_affine(
-                        &bridge,
-                        C::nested_generators(app.params),
-                    );
-                    changed.bridge_ab_rx.0 = Arc::new(bridge);
+                    // The digest of the round stands where the points stage's
+                    // commitment stood: recompute it around the changed point
+                    // rather than leave a stale one.
+                    repair_digests(app, &mut changed)?;
+                    assert_eq!(changed.points_digest_y, honest.proof().points_digest_y);
+                    assert_ne!(changed.points_digest_x, honest.proof().points_digest_x);
                     let replayed = challenges(app, &changed)?;
                     assert_eq!(replayed[..5], original[..5]);
                     assert_ne!(replayed[5], changed.x(), "the replacement must change x");
@@ -1352,34 +1372,22 @@ mod timing {
                     changed.nested_registry_xy_commitment.0 = point;
                     assert_ne!(point, honest.proof().nested_registry_xy_commitment());
 
-                    let wires =
-                        stage_wire_indices::<_, R, FStage<EpAffine, crate::profile::Standard>>(
-                            |stage| wires_of(&stage.registry_xy),
-                        )?;
+                    let wires = stage_wire_indices::<_, R, Walk>(|stage| {
+                        wires_of(&stage.own[0].f.registry_xy)
+                    })?;
                     support::set_wires(
-                        &mut changed.native_points_f_rx,
+                        &mut changed.native_points_walk_rx,
                         &wires,
                         &coordinates(point),
                     );
-                    let new_f = ReferenceBackend::sparse_commit_to_affine(
-                        &changed.native_points_f_rx,
-                        C::host_generators(app.params),
-                    );
-                    changed.native_points_f_commitment.0 = new_f;
-                    let copy = stage_wire_indices::<
-                        _,
-                        R,
-                        f::Stage<EqAffine, R, crate::profile::Standard>,
-                    >(|stage| wires_of(&stage.native_points_f))?;
-                    support::set_wires(
-                        Arc::make_mut(&mut changed.bridge_f_rx),
-                        &copy,
-                        &coordinates(new_f),
-                    );
-                    changed.bridge_f_commitment = ReferenceBackend::sparse_commit_to_affine(
-                        &changed.bridge_f_rx,
-                        C::nested_generators(app.params),
-                    );
+                    changed.native_points_walk_commitment.0 =
+                        ReferenceBackend::sparse_commit_to_affine(
+                            &changed.native_points_walk_rx,
+                            C::host_generators(app.params),
+                        );
+                    repair_digests(app, &mut changed)?;
+                    assert_eq!(changed.points_digest_x, honest.proof().points_digest_x);
+                    assert_ne!(changed.points_digest_u, honest.proof().points_digest_u);
                     let replayed = challenges(app, &changed)?;
                     assert_eq!(
                         replayed[..7],

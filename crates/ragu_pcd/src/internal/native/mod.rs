@@ -76,7 +76,7 @@ impl<P: Profile> Len for Endoscalings<P> {
 /// assertion below checks the pin is the fixed point, so a change to either
 /// batch that moves it fails to build here. The profile's shape rederives
 /// the whole cycle (see [`Shape`]).
-pub const NUM_ENDOSCALING_STEPS: usize = 7;
+pub const NUM_ENDOSCALING_STEPS: usize = 6;
 
 const _: () = assert!(
     endoscalar::num_steps(ENDOSCALINGS_PER_STEP, NUM_ENDOSCALING_POINTS) == NUM_ENDOSCALING_STEPS,
@@ -189,7 +189,37 @@ const FIXED_RX_WITHOUT_BINDERS: usize = 15;
 pub(crate) const fn num_fixed_rx<P: Profile>() -> usize {
     FIXED_RX_WITHOUT_BINDERS + num_binders::<P>() - P::MERGE_NATIVE_HASHES_COLLAPSE as usize
         + num_points_preamble::<P>()
-        - 1
+        + 3 * num_points_rounds::<P>()
+        - 4
+}
+
+/// The polynomials of each of the three points stages committed between
+/// the challenges (`registry_wx`, `ab` and `f`) in profile `P`: one, or
+/// none when digests bind their points
+/// ([`Profile::NATIVE_POINTS_DIGESTED`]).
+pub(crate) const fn num_points_rounds<P: Profile>() -> usize {
+    !P::NATIVE_POINTS_DIGESTED as usize
+}
+
+/// Length type for the polynomial of one of the points stages committed
+/// between the challenges, present only when no digest binds its points.
+pub struct NumPointsRounds<P: Profile>(PhantomData<P>);
+
+impl<P: Profile> Len for NumPointsRounds<P> {
+    fn len() -> usize {
+        num_points_rounds::<P>()
+    }
+}
+
+/// Length type that is one when digests bind the step's own nested
+/// commitments ([`Profile::NATIVE_POINTS_DIGESTED`]) and zero otherwise:
+/// the complement of [`NumPointsRounds`].
+pub struct NumPointsDigested<P: Profile>(PhantomData<P>);
+
+impl<P: Profile> Len for NumPointsDigested<P> {
+    fn len() -> usize {
+        1 - num_points_rounds::<P>()
+    }
 }
 
 /// The points preamble stage's polynomials in profile `P`: one, or none
@@ -266,8 +296,9 @@ pub fn num_claims<P: Profile>() -> usize {
     let circuits = 4 + num_binders::<P>() - P::MERGE_NATIVE_HASHES_COLLAPSE as usize
         + NumStepCircuits::<P>::len()
         + extension.circuits;
-    let masks = 16 - P::MERGE_NATIVE_HASHES_COLLAPSE as usize
+    let masks = 13 - P::MERGE_NATIVE_HASHES_COLLAPSE as usize
         + num_points_preamble::<P>()
+        + 3 * num_points_rounds::<P>()
         + extension.masks;
     2 + 1 + 2 * circuits + masks
 }
@@ -330,6 +361,7 @@ pub mod circuits {
 }
 
 pub mod claims;
+pub mod digest;
 pub mod online;
 pub mod pcs;
 pub mod unified;
@@ -440,9 +472,11 @@ impl InternalCircuitIndex {
         if num_points_preamble::<crate::profile::Standard>() == 1 {
             push(&mut slots, &mut c, Self::PointsPreambleStage);
         }
-        push(&mut slots, &mut c, Self::PointsRegistryWxStage);
-        push(&mut slots, &mut c, Self::PointsAbStage);
-        push(&mut slots, &mut c, Self::PointsFStage);
+        if num_points_rounds::<crate::profile::Standard>() == 1 {
+            push(&mut slots, &mut c, Self::PointsRegistryWxStage);
+            push(&mut slots, &mut c, Self::PointsAbStage);
+            push(&mut slots, &mut c, Self::PointsFStage);
+        }
         push(&mut slots, &mut c, Self::PointsWalkStage);
         push(&mut slots, &mut c, Self::InnerErrorFinalStaged);
         if !<crate::profile::Standard as Profile>::MERGE_NATIVE_HASHES_COLLAPSE {
@@ -473,6 +507,7 @@ impl InternalCircuitIndex {
         let all = Self::all_with(
             P::MERGE_NATIVE_HASHES_COLLAPSE,
             num_points_preamble::<P>() == 1,
+            num_points_rounds::<P>() == 1,
             num_binders::<P>(),
             NumStepCircuits::<P>::len(),
             extension.circuits.len(),
@@ -485,10 +520,12 @@ impl InternalCircuitIndex {
     /// [`ALL`](Self::ALL) with `binders` standalone binders, `num_steps` walk
     /// steps, `circuits` extension circuits after the walk and `masks` extension
     /// masks after the fuse's masks; with the points preamble stage's mask
-    /// when `points_preamble` is set.
+    /// when `points_preamble` is set, and the masks of the three points
+    /// stages committed between the challenges when `points_rounds` is.
     pub(crate) fn all_with(
         merged: bool,
         points_preamble: bool,
+        points_rounds: bool,
         binders: usize,
         num_steps: usize,
         circuits: usize,
@@ -517,8 +554,18 @@ impl InternalCircuitIndex {
                     if points_preamble {
                         all.push(Self::PointsPreambleStage);
                     }
+                    if points_rounds {
+                        all.extend([
+                            Self::PointsRegistryWxStage,
+                            Self::PointsAbStage,
+                            Self::PointsFStage,
+                        ]);
+                    }
                 }
-                Self::PointsPreambleStage => {}
+                Self::PointsPreambleStage
+                | Self::PointsRegistryWxStage
+                | Self::PointsAbStage
+                | Self::PointsFStage => {}
                 Self::BindChallengesCircuit(0) => {
                     all.extend((0..binders as u32).map(Self::BindChallengesCircuit));
                 }
@@ -546,7 +593,11 @@ impl InternalCircuitIndex {
         // The masks after the points preamble stage's sit one earlier in a
         // profile that has no such stage.
         let preamble = num_points_preamble::<P>();
+        let rounds = num_points_rounds::<P>();
         let after = mask + preamble - 1;
+        // The masks after the three points stages committed between the
+        // challenges sit three earlier in a profile that has none of them.
+        let later = after + 3 * rounds - 3;
         let pos = match self {
             HashesCircuit => 0,
             CollapseCircuit => {
@@ -570,20 +621,29 @@ impl InternalCircuitIndex {
                 assert_eq!(preamble, 1);
                 mask + 6
             }
-            PointsRegistryWxStage => after + 7,
-            PointsAbStage => after + 8,
-            PointsFStage => after + 9,
-            PointsWalkStage => after + 10,
-            InnerErrorFinalStaged => after + 11,
+            PointsRegistryWxStage => {
+                assert_eq!(rounds, 1);
+                after + 7
+            }
+            PointsAbStage => {
+                assert_eq!(rounds, 1);
+                after + 8
+            }
+            PointsFStage => {
+                assert_eq!(rounds, 1);
+                after + 9
+            }
+            PointsWalkStage => later + 10,
+            InnerErrorFinalStaged => later + 11,
             OuterErrorFinalStaged => {
                 assert_eq!(merged, 0);
-                after + 12
+                later + 12
             }
-            EvalFinalStaged => after + 13 - merged,
-            PointsWalkFinalStaged => after + 14 - merged,
-            ApplicationStage => after + 15 - merged,
-            ApplicationFinalStaged => after + 16 - merged,
-            ExtensionMask(i) => after + 17 - merged + super::checked_index(i, extension.masks),
+            EvalFinalStaged => later + 13 - merged,
+            PointsWalkFinalStaged => later + 14 - merged,
+            ApplicationStage => later + 15 - merged,
+            ApplicationFinalStaged => later + 16 - merged,
+            ExtensionMask(i) => later + 17 - merged + super::checked_index(i, extension.masks),
         };
         CircuitIndex::new(pos)
     }
@@ -647,9 +707,9 @@ pub struct InternalCircuitValues<T, P: Profile> {
     pub eval_stage: T,
     pub points_binding_stage: T,
     pub points_preamble_stage: FixedVec<T, NumPointsPreamble<P>>,
-    pub points_registry_wx_stage: T,
-    pub points_ab_stage: T,
-    pub points_f_stage: T,
+    pub points_registry_wx_stage: FixedVec<T, NumPointsRounds<P>>,
+    pub points_ab_stage: FixedVec<T, NumPointsRounds<P>>,
+    pub points_f_stage: FixedVec<T, NumPointsRounds<P>>,
     pub points_walk_stage: T,
     pub inner_error_final_staged: T,
     pub outer_error_final_staged: FixedVec<T, NumCollapse<P>>,
@@ -696,9 +756,9 @@ impl<T, P: Profile> InternalCircuitValues<T, P> {
             EvalStage => &self.eval_stage,
             PointsBindingStage => &self.points_binding_stage,
             PointsPreambleStage => &self.points_preamble_stage[0],
-            PointsRegistryWxStage => &self.points_registry_wx_stage,
-            PointsAbStage => &self.points_ab_stage,
-            PointsFStage => &self.points_f_stage,
+            PointsRegistryWxStage => &self.points_registry_wx_stage[0],
+            PointsAbStage => &self.points_ab_stage[0],
+            PointsFStage => &self.points_f_stage[0],
             PointsWalkStage => &self.points_walk_stage,
             InnerErrorFinalStaged => &self.inner_error_final_staged,
             OuterErrorFinalStaged => &self.outer_error_final_staged[0],
@@ -742,9 +802,9 @@ impl<T, P: Profile> InternalCircuitValues<T, P> {
             eval_stage: f(EvalStage)?,
             points_binding_stage: f(PointsBindingStage)?,
             points_preamble_stage: try_fixed_vec(|_| f(PointsPreambleStage))?,
-            points_registry_wx_stage: f(PointsRegistryWxStage)?,
-            points_ab_stage: f(PointsAbStage)?,
-            points_f_stage: f(PointsFStage)?,
+            points_registry_wx_stage: try_fixed_vec(|_| f(PointsRegistryWxStage))?,
+            points_ab_stage: try_fixed_vec(|_| f(PointsAbStage))?,
+            points_f_stage: try_fixed_vec(|_| f(PointsFStage))?,
             points_walk_stage: f(PointsWalkStage)?,
             inner_error_final_staged: f(InnerErrorFinalStaged)?,
             outer_error_final_staged: try_fixed_vec(|_| f(OuterErrorFinalStaged))?,
@@ -845,9 +905,11 @@ impl RxIndex {
         if num_points_preamble::<crate::profile::Standard>() == 1 {
             push(&mut slots, &mut c, Self::PointsPreamble);
         }
-        push(&mut slots, &mut c, Self::PointsRegistryWx);
-        push(&mut slots, &mut c, Self::PointsAb);
-        push(&mut slots, &mut c, Self::PointsF);
+        if num_points_rounds::<crate::profile::Standard>() == 1 {
+            push(&mut slots, &mut c, Self::PointsRegistryWx);
+            push(&mut slots, &mut c, Self::PointsAb);
+            push(&mut slots, &mut c, Self::PointsF);
+        }
         push(&mut slots, &mut c, Self::PointsWalk);
         assert!(c == Self::NUM);
         slots
@@ -867,6 +929,7 @@ impl RxIndex {
         let all = Self::all_with(
             P::MERGE_NATIVE_HASHES_COLLAPSE,
             num_points_preamble::<P>() == 1,
+            num_points_rounds::<P>() == 1,
             num_binders::<P>(),
             NumStepCircuits::<P>::len(),
             extension.circuits.len(),
@@ -879,10 +942,12 @@ impl RxIndex {
     /// [`ALL`](Self::ALL) with `binders` binders and `num_steps` walk steps, then
     /// `circuits` extension circuits' and `stages` extension stages'
     /// polynomials; with the points preamble stage's when `points_preamble`
-    /// is set.
+    /// is set, and those of the three points stages committed between the
+    /// challenges when `points_rounds` is.
     pub(crate) fn all_with(
         merged: bool,
         points_preamble: bool,
+        points_rounds: bool,
         binders: usize,
         num_steps: usize,
         circuits: usize,
@@ -904,8 +969,11 @@ impl RxIndex {
                     if points_preamble {
                         all.push(Self::PointsPreamble);
                     }
+                    if points_rounds {
+                        all.extend([Self::PointsRegistryWx, Self::PointsAb, Self::PointsF]);
+                    }
                 }
-                Self::PointsPreamble => {}
+                Self::PointsPreamble | Self::PointsRegistryWx | Self::PointsAb | Self::PointsF => {}
                 Self::BindChallenges(0) => {
                     all.extend((0..binders as u32).map(Self::BindChallenges));
                 }
@@ -932,6 +1000,10 @@ impl RxIndex {
         let endoscaling = 4 + num_binders::<P>() - merged;
         let stages = endoscaling + steps;
         let preamble = num_points_preamble::<P>();
+        let rounds = num_points_rounds::<P>();
+        // The points stages a profile commits beside the binding and walk
+        // stages.
+        let points = preamble + 3 * rounds;
         match self {
             Hashes => 0,
             Collapse => {
@@ -952,14 +1024,23 @@ impl RxIndex {
                 assert_eq!(preamble, 1);
                 stages + 6
             }
-            PointsRegistryWx => stages + 6 + preamble,
-            PointsAb => stages + 7 + preamble,
-            PointsF => stages + 8 + preamble,
-            PointsWalk => stages + 9 + preamble,
+            PointsRegistryWx => {
+                assert_eq!(rounds, 1);
+                stages + 6 + preamble
+            }
+            PointsAb => {
+                assert_eq!(rounds, 1);
+                stages + 7 + preamble
+            }
+            PointsF => {
+                assert_eq!(rounds, 1);
+                stages + 8 + preamble
+            }
+            PointsWalk => stages + 6 + points,
             ExtensionCircuit(i) => {
                 stages
-                    + 10
-                    + preamble
+                    + 7
+                    + points
                     + super::checked_index(
                         i,
                         crate::profile::extension_lengths::<P>(false).circuits,
@@ -967,8 +1048,8 @@ impl RxIndex {
             }
             ExtensionStage(i) => {
                 stages
-                    + 10
-                    + preamble
+                    + 7
+                    + points
                     + crate::profile::extension_lengths::<P>(false).circuits
                     + super::checked_index(i, crate::profile::extension_lengths::<P>(false).stages)
             }
@@ -997,9 +1078,9 @@ pub struct RxValues<T, P: Profile> {
     pub eval: T,
     pub points_binding: T,
     pub points_preamble: FixedVec<T, NumPointsPreamble<P>>,
-    pub points_registry_wx: T,
-    pub points_ab: T,
-    pub points_f: T,
+    pub points_registry_wx: FixedVec<T, NumPointsRounds<P>>,
+    pub points_ab: FixedVec<T, NumPointsRounds<P>>,
+    pub points_f: FixedVec<T, NumPointsRounds<P>>,
     pub points_walk: T,
     /// One per circuit of the profile's native extension.
     pub extension_circuits: FixedVec<T, NumExtensionCircuits<P>>,
@@ -1040,9 +1121,9 @@ impl<T, P: Profile> RxValues<T, P> {
             Eval => &self.eval,
             PointsBinding => &self.points_binding,
             PointsPreamble => &self.points_preamble[0],
-            PointsRegistryWx => &self.points_registry_wx,
-            PointsAb => &self.points_ab,
-            PointsF => &self.points_f,
+            PointsRegistryWx => &self.points_registry_wx[0],
+            PointsAb => &self.points_ab[0],
+            PointsF => &self.points_f[0],
             PointsWalk => &self.points_walk,
             ExtensionCircuit(k) => &self.extension_circuits[k as usize],
             ExtensionStage(k) => &self.extension_stages[k as usize],
@@ -1079,9 +1160,9 @@ impl<T, P: Profile> RxValues<T, P> {
             eval: f(Eval)?,
             points_binding: f(PointsBinding)?,
             points_preamble: try_fixed_vec(|_| f(PointsPreamble))?,
-            points_registry_wx: f(PointsRegistryWx)?,
-            points_ab: f(PointsAb)?,
-            points_f: f(PointsF)?,
+            points_registry_wx: try_fixed_vec(|_| f(PointsRegistryWx))?,
+            points_ab: try_fixed_vec(|_| f(PointsAb))?,
+            points_f: try_fixed_vec(|_| f(PointsF))?,
             points_walk: f(PointsWalk)?,
             extension_circuits: try_fixed_vec(|k| f(ExtensionCircuit(k as u32)))?,
             extension_stages: try_fixed_vec(|k| f(ExtensionStage(k as u32)))?,
@@ -1273,9 +1354,10 @@ pub fn register_all<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize
                 C::Profile,
             > as StageExt<C::CircuitField, R>>::final_mask(
             )?),
-            BindEndoscalarCircuit => {
-                pages.circuit(registry, circuits::bind_endoscalar::Circuit::<C, R>::new())?
-            }
+            BindEndoscalarCircuit => pages.circuit(
+                registry,
+                circuits::bind_endoscalar::Circuit::<C, R>::new(params),
+            )?,
             EndoscalingStep(step) => pages.circuit(
                 registry,
                 circuits::endoscaling_step::Circuit::<C, R>::new(step as usize),

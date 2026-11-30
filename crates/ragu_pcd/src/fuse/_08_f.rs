@@ -141,7 +141,9 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             Blind::random(rng),
             &nested::stages::f::Witness {
                 native_f: native.commitment,
-                native_points_f: builder.native_points_f_commitment(),
+                native_points_f: ragu_primitives::vec::FixedVec::from_fn(|_| {
+                    builder.native_points_f_commitment()
+                }),
                 native_mask: randomizer.mask_commitment,
             },
         )?;
@@ -315,13 +317,16 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             mask,
             online_points: builder.nested_online_phase::<3>(),
         };
-        builder.set_native_points_f_rx(<native_points::FStage<C::NestedCurve, C::Profile> as StageExt<
-            C::CircuitField,
-            R,
-        >>::rx(
-            Blind::random(rng),
-            &witness,
-        )?);
+        // The stage fixes these points before u, or their digest does.
+        builder.fix_points_group(self.params, witness.points())?;
+        if crate::internal::native::num_points_rounds::<C::Profile>() == 1 {
+            builder.set_native_points_f_rx(
+                <native_points::FStage<C::NestedCurve, C::Profile> as StageExt<
+                    C::CircuitField,
+                    R,
+                >>::rx(Blind::random(rng), &witness)?,
+            );
+        }
         Ok(())
     }
 }

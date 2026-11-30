@@ -44,7 +44,7 @@ pub struct Witness<'a, C: Affine, P: Profile> {
     pub outer_error: &'a stages::outer_error::Witness<C, P>,
     pub ab: &'a stages::ab::Witness<C, P>,
     pub query: &'a stages::query::Witness<C, P>,
-    pub f: &'a stages::f::Witness<C>,
+    pub f: &'a stages::f::Witness<C, P>,
     pub eval: &'a stages::eval::Witness<C, P>,
     pub challenges: &'a stages::challenges::Witness<C::Base>,
 }
@@ -60,7 +60,7 @@ pub struct Loaded<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
     pub outer_error: stages::outer_error::Output<'dr, D, C, P>,
     pub ab: stages::ab::Output<'dr, D, C, P>,
     pub query: stages::query::Output<'dr, D, C, P>,
-    pub f: stages::f::Output<'dr, D, C>,
+    pub f: stages::f::Output<'dr, D, C, P>,
     pub eval: stages::eval::Output<'dr, D, C, P>,
     pub challenges: stages::challenges::Output<'dr, D>,
 }

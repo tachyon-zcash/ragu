@@ -313,6 +313,22 @@ fn raw_fuse_challenges(instance: &Instance<Pasta>) -> Vec<Fp> {
                     [nested_position::<crate::profile::Standard>(nested::RxComponent::Rx(id))],
             )
             .unwrap();
+        // The digest of the step's own nested commitments of the round
+        // follows its bridge commitment.
+        let digest = match id {
+            nested::RxIndex::BridgeSPrime => Some(0),
+            nested::RxIndex::BridgeAB => Some(1),
+            nested::RxIndex::BridgeF => Some(2),
+            _ => None,
+        };
+        if let Some(group) = digest.filter(|_| {
+            <crate::profile::Standard as crate::profile::Profile>::NATIVE_POINTS_DIGESTED
+        }) {
+            transcript
+                .host()
+                .write_scalar(instance.points_digests[group])
+                .unwrap();
+        }
         for _ in 0..count {
             challenges.push(transcript.host().squeeze_challenge().unwrap());
         }
@@ -403,6 +419,40 @@ fn every_fuse_input_is_bound_before_compression_challenges() {
             prefix += draws;
         }
         assert_eq!(prefix, baseline_fuse.len());
+
+        // Each digest of the step's own nested commitments is a fuse input
+        // too: it moves every draw from its round on, after $w$, after
+        // $\mu'$ and after $\alpha$.
+        for (group, prefix) in [(0, 1), (1, 5), (2, 7)] {
+            let mut changed = instance.clone();
+            changed.points_digests[group] += Fp::ONE;
+            let changed_fuse = raw_fuse_challenges(&changed);
+            assert_eq!(
+                &changed_fuse[..prefix],
+                &baseline_fuse[..prefix],
+                "digest {group}"
+            );
+            for j in prefix..baseline_fuse.len() {
+                assert_ne!(
+                    changed_fuse[j], baseline_fuse[j],
+                    "digest {group}: downstream draw {j}"
+                );
+            }
+            assert_ne!(
+                first_ipa_challenge(&changed, &header),
+                baseline_ipa,
+                "digest {group}"
+            );
+            let mut altered = compressed.proof().clone();
+            altered.instance = changed;
+            assert!(
+                matches!(
+                    app.verify_compressed(&altered.carry::<Value>(*pcd.data())),
+                    Ok(false)
+                ),
+                "digest {group}"
+            );
+        }
 
         // The accumulator and output header bind compression even though
         // they do not change the commitments used to replay Fuse.

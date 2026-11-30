@@ -630,6 +630,9 @@ fn proof_lines<C: FixtureCycle>(proof: &Proof<C, C::Rank>, lines: &mut Lines) {
         alpha,
         u,
         pre_beta,
+        points_digest_y,
+        points_digest_x,
+        points_digest_u,
         native_preamble_commitment: _,
         native_inner_error_commitment: _,
         native_outer_error_commitment: _,
@@ -720,9 +723,15 @@ fn proof_lines<C: FixtureCycle>(proof: &Proof<C, C::Rank>, lines: &mut Lines) {
     if let Some(rx) = native_points_preamble_rx.first() {
         lines.poly("native_points_preamble_rx", rx);
     }
-    lines.poly("native_points_registry_wx_rx", native_points_registry_wx_rx);
-    lines.poly("native_points_ab_rx", native_points_ab_rx);
-    lines.poly("native_points_f_rx", native_points_f_rx);
+    if let Some(rx) = native_points_registry_wx_rx.first() {
+        lines.poly("native_points_registry_wx_rx", rx);
+    }
+    if let Some(rx) = native_points_ab_rx.first() {
+        lines.poly("native_points_ab_rx", rx);
+    }
+    if let Some(rx) = native_points_f_rx.first() {
+        lines.poly("native_points_f_rx", rx);
+    }
     lines.poly("native_points_walk_rx", native_points_walk_rx);
     lines.polys("online_polynomials", online_polynomials);
     // What the step exposes of its online openings for the step binding:
@@ -762,6 +771,9 @@ fn proof_lines<C: FixtureCycle>(proof: &Proof<C, C::Rank>, lines: &mut Lines) {
     lines.field("alpha", alpha);
     lines.field("u", u);
     lines.field("pre_beta", pre_beta);
+    lines.field("points_digest_y", points_digest_y);
+    lines.field("points_digest_x", points_digest_x);
+    lines.field("points_digest_u", points_digest_u);
 }
 
 /// Encoding of the header data a `.proof` file carries ahead of the proof,
@@ -921,6 +933,7 @@ fn encode_compressed<C: Cycle>(proof: &CompressedProof<C>, out: &mut Writer) {
         nested_right,
         nested_a_at_u,
         nested_b_at_u,
+        points_digests,
     } = instance;
     out.u32(usize::from(*circuit_id));
     out.points(native_commitments);
@@ -948,6 +961,9 @@ fn encode_compressed<C: Cycle>(proof: &CompressedProof<C>, out: &mut Writer) {
     }
     out.field(nested_a_at_u);
     out.field(nested_b_at_u);
+    for digest in points_digests {
+        out.field(digest);
+    }
 
     encode_messages(native, out);
     encode_messages(nested, out);
@@ -1061,6 +1077,9 @@ fn decode_compressed<C: Cycle>(cursor: &mut Cursor<'_>) -> Option<CompressedProo
     let nested_right = nested_child()?;
     let nested_a_at_u = cursor.field()?;
     let nested_b_at_u = cursor.field()?;
+    let points_digests = (0..native::digest::NUM)
+        .map(|_| cursor.field())
+        .collect::<Option<Vec<_>>>()?;
     let native = decode_messages(cursor)?;
     let nested = decode_messages(cursor)?;
     let step_binding = if cursor.finished() {
@@ -1117,6 +1136,7 @@ fn decode_compressed<C: Cycle>(cursor: &mut Cursor<'_>) -> Option<CompressedProo
         nested_right,
         nested_a_at_u,
         nested_b_at_u,
+        points_digests,
     };
     Some(CompressedProof {
         instance,
@@ -1747,8 +1767,9 @@ fn stage_commitments<C: FixtureCycle>(
             >(&instance.native_online_commitments),
             a: instance.native_commitment(native::RxComponent::AbA),
             b: instance.native_commitment(native::RxComponent::AbB),
-            native_points_ab: instance
-                .native_commitment(native::RxComponent::Rx(native::RxIndex::PointsAb)),
+            native_points_ab: ragu_primitives::vec::FixedVec::from_fn(|_| {
+                instance.native_commitment(native::RxComponent::Rx(native::RxIndex::PointsAb))
+            }),
         },
     )
     .expect("the ab bridge stage is built");
@@ -1901,6 +1922,7 @@ fn random_compressed<C: Cycle>(shape: &CompressedProof<C>, tape: &mut Tape) -> C
         },
         nested_a_at_u: tape.field(),
         nested_b_at_u: tape.field(),
+        points_digests: tape.fields(lengths.points_digests.len()),
     };
     CompressedProof {
         instance,

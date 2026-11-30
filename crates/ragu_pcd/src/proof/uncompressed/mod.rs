@@ -192,9 +192,9 @@ pub struct Proof<C: Cycle, R: Rank> {
     /// The points preamble stage's polynomial, in a profile that commits
     /// the stage.
     pub(crate) native_points_preamble_rx: Vec<sparse::Polynomial<C::CircuitField, R>>,
-    pub(crate) native_points_registry_wx_rx: sparse::Polynomial<C::CircuitField, R>,
-    pub(crate) native_points_ab_rx: sparse::Polynomial<C::CircuitField, R>,
-    pub(crate) native_points_f_rx: sparse::Polynomial<C::CircuitField, R>,
+    pub(crate) native_points_registry_wx_rx: Vec<sparse::Polynomial<C::CircuitField, R>>,
+    pub(crate) native_points_ab_rx: Vec<sparse::Polynomial<C::CircuitField, R>>,
+    pub(crate) native_points_f_rx: Vec<sparse::Polynomial<C::CircuitField, R>>,
     pub(crate) native_points_walk_rx: sparse::Polynomial<C::CircuitField, R>,
 
     /// This step's output polynomials exposed through the polynomial-query API,
@@ -285,6 +285,12 @@ pub struct Proof<C: Cycle, R: Rank> {
     pub(crate) alpha: C::CircuitField,
     pub(crate) u: C::CircuitField,
     pub(crate) pre_beta: C::CircuitField,
+    // The digests of the step's own nested commitments, in the order of the
+    // challenges each group is fixed before ($y$, $x$, $u$): zero in a
+    // profile that fixes them by stages.
+    pub(crate) points_digest_y: C::CircuitField,
+    pub(crate) points_digest_x: C::CircuitField,
+    pub(crate) points_digest_u: C::CircuitField,
 
     // Native commitment caches
     pub(crate) native_preamble_commitment: Cached<C::HostCurve>,
@@ -306,9 +312,9 @@ pub struct Proof<C: Cycle, R: Rank> {
     pub(crate) native_extension_stage_commitments: Vec<Cached<C::HostCurve>>,
     pub(crate) native_points_binding_commitment: Cached<C::HostCurve>,
     pub(crate) native_points_preamble_commitment: Vec<Cached<C::HostCurve>>,
-    pub(crate) native_points_registry_wx_commitment: Cached<C::HostCurve>,
-    pub(crate) native_points_ab_commitment: Cached<C::HostCurve>,
-    pub(crate) native_points_f_commitment: Cached<C::HostCurve>,
+    pub(crate) native_points_registry_wx_commitment: Vec<Cached<C::HostCurve>>,
+    pub(crate) native_points_ab_commitment: Vec<Cached<C::HostCurve>>,
+    pub(crate) native_points_f_commitment: Vec<Cached<C::HostCurve>>,
     pub(crate) native_points_walk_commitment: Cached<C::HostCurve>,
     /// Commitments to this step's output polynomials.
     /// Nested collapse binds their exported instance values to the points
@@ -347,7 +353,9 @@ impl<C: ProfiledCycle, R: Rank> Proof<C, R> {
                 ),
                 a: self.native_commitment(RxComponent::AbA),
                 b: self.native_commitment(RxComponent::AbB),
-                native_points_ab: self.native_rx_commitment(RxIndex::PointsAb),
+                native_points_ab: ragu_primitives::vec::FixedVec::from_fn(|_| {
+                    self.native_rx_commitment(RxIndex::PointsAb)
+                }),
             },
         )?;
         // Sparse blocks may retain explicit zeros, including after decoding
@@ -401,6 +409,13 @@ impl<C: ProfiledCycle, R: Rank> Proof<C, R> {
             && self.native_collapse_commitment.len() == native::NumCollapse::<C::Profile>::len()
             && self.native_bind_challenges_rxs.len() == native::num_binders::<C::Profile>()
             && self.native_bind_challenges_commitments.len() == native::num_binders::<C::Profile>()
+            && self.native_points_registry_wx_rx.len() == native::num_points_rounds::<C::Profile>()
+            && self.native_points_registry_wx_commitment.len()
+                == native::num_points_rounds::<C::Profile>()
+            && self.native_points_ab_rx.len() == native::num_points_rounds::<C::Profile>()
+            && self.native_points_ab_commitment.len() == native::num_points_rounds::<C::Profile>()
+            && self.native_points_f_rx.len() == native::num_points_rounds::<C::Profile>()
+            && self.native_points_f_commitment.len() == native::num_points_rounds::<C::Profile>()
             && self.native_points_preamble_rx.len() == native::num_points_preamble::<C::Profile>()
             && self.native_points_preamble_commitment.len()
                 == native::num_points_preamble::<C::Profile>()
@@ -440,9 +455,9 @@ impl<C: Cycle, R: Rank> core::ops::Index<RxIndex> for Proof<C, R> {
             ExtensionStage(k) => &self.native_extension_stage_rxs[k as usize],
             PointsBinding => &self.native_points_binding_rx,
             PointsPreamble => &self.native_points_preamble_rx[0],
-            PointsRegistryWx => &self.native_points_registry_wx_rx,
-            PointsAb => &self.native_points_ab_rx,
-            PointsF => &self.native_points_f_rx,
+            PointsRegistryWx => &self.native_points_registry_wx_rx[0],
+            PointsAb => &self.native_points_ab_rx[0],
+            PointsF => &self.native_points_f_rx[0],
             PointsWalk => &self.native_points_walk_rx,
         }
     }
@@ -709,6 +724,16 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
         self.pre_beta
     }
 
+    /// The digests of the step's own nested commitments, in the order of
+    /// the challenges their groups are fixed before.
+    pub(crate) fn points_digests(&self) -> [C::CircuitField; native::digest::NUM] {
+        [
+            self.points_digest_y,
+            self.points_digest_x,
+            self.points_digest_u,
+        ]
+    }
+
     /// Returns the native commitment for the given [`RxIndex`].
     pub(crate) fn native_rx_commitment(&self, idx: RxIndex) -> C::HostCurve {
         use RxIndex::*;
@@ -728,9 +753,9 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
             ExtensionStage(k) => self.native_extension_stage_commitments[k as usize].0,
             PointsBinding => self.native_points_binding_commitment.0,
             PointsPreamble => self.native_points_preamble_commitment[0].0,
-            PointsRegistryWx => self.native_points_registry_wx_commitment.0,
-            PointsAb => self.native_points_ab_commitment.0,
-            PointsF => self.native_points_f_commitment.0,
+            PointsRegistryWx => self.native_points_registry_wx_commitment[0].0,
+            PointsAb => self.native_points_ab_commitment[0].0,
+            PointsF => self.native_points_f_commitment[0].0,
             PointsWalk => self.native_points_walk_commitment.0,
         }
     }

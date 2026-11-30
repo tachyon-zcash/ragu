@@ -97,9 +97,9 @@ codec! {
     native_extension_stage_rxs => serialization::FixedSequence<serialization::DefaultEncoding, native::NumExtensionStages<C::Profile>>,
     native_points_binding_rx => serialization::DefaultEncoding,
     native_points_preamble_rx => serialization::FixedSequence<serialization::DefaultEncoding, native::NumPointsPreamble<C::Profile>>,
-    native_points_registry_wx_rx => serialization::DefaultEncoding,
-    native_points_ab_rx => serialization::DefaultEncoding,
-    native_points_f_rx => serialization::DefaultEncoding,
+    native_points_registry_wx_rx => serialization::FixedSequence<serialization::DefaultEncoding, native::NumPointsRounds<C::Profile>>,
+    native_points_ab_rx => serialization::FixedSequence<serialization::DefaultEncoding, native::NumPointsRounds<C::Profile>>,
+    native_points_f_rx => serialization::FixedSequence<serialization::DefaultEncoding, native::NumPointsRounds<C::Profile>>,
     native_points_walk_rx => serialization::DefaultEncoding,
 
     // The step's own online polynomials (CircuitField, HostCurve commitment)
@@ -181,6 +181,9 @@ codec! {
     alpha => serialization::Scalar,
     u => serialization::Scalar,
     pre_beta => serialization::Scalar,
+    points_digest_y => serialization::Scalar,
+    points_digest_x => serialization::Scalar,
+    points_digest_u => serialization::Scalar,
 
     // Native commitment caches
     native_preamble_commitment => CachedPoint,
@@ -202,9 +205,9 @@ codec! {
     native_extension_stage_commitments => serialization::FixedSequence<CachedPoint, native::NumExtensionStages<C::Profile>>,
     native_points_binding_commitment => CachedPoint,
     native_points_preamble_commitment => serialization::FixedSequence<CachedPoint, native::NumPointsPreamble<C::Profile>>,
-    native_points_registry_wx_commitment => CachedPoint,
-    native_points_ab_commitment => CachedPoint,
-    native_points_f_commitment => CachedPoint,
+    native_points_registry_wx_commitment => serialization::FixedSequence<CachedPoint, native::NumPointsRounds<C::Profile>>,
+    native_points_ab_commitment => serialization::FixedSequence<CachedPoint, native::NumPointsRounds<C::Profile>>,
+    native_points_f_commitment => serialization::FixedSequence<CachedPoint, native::NumPointsRounds<C::Profile>>,
     native_points_walk_commitment => CachedPoint,
     online_commitments => serialization::Array<CachedPoint>,
 

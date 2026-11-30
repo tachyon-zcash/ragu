@@ -46,7 +46,7 @@ use ragu_core::{
     maybe::Maybe,
 };
 use ragu_primitives::{
-    Endoscalar, EndoscalarChallenge, GadgetExt as _, HoistedEndoscalar, Point, WithSuffix,
+    Element, Endoscalar, EndoscalarChallenge, GadgetExt as _, HoistedEndoscalar, Point, WithSuffix,
     allocator::Standard,
     consistent::Consistent,
     io::Write,
@@ -55,7 +55,7 @@ use ragu_primitives::{
 
 use super::{
     super::{
-        NumStepCircuits,
+        NumStepCircuits, digest,
         stages::points::{
             AbStage, BindingStage, FStage, Inputs, NumInputs, PreambleStage, RegistryWxStage,
             WalkInputs, WalkStage, WalkWitness,
@@ -79,15 +79,21 @@ pub struct Output<'dr, D: Driver<'dr>, C: ProfiledCycle<CircuitField = D::F>> {
     pub online_points: FixedVec<Point<'dr, D, C::NestedCurve>, PolynomialsLen<C::Profile, Nested>>,
 }
 
-/// Circuit checking the final walk step and binding its bits and outputs
-/// to the unified instance.
-pub struct Circuit<C: Cycle, R> {
-    _marker: PhantomData<(C, R)>,
+/// Circuit checking the native walk's final step when it holds it, and
+/// binding the walk stage's endoscalar bits to `pre_beta`, its outputs to
+/// the unified instance, and the step's own nested commitments to the
+/// digests the transcript absorbs.
+pub struct Circuit<'params, C: Cycle, R> {
+    params: &'params C::Params,
+    _marker: PhantomData<R>,
 }
 
-impl<C: ProfiledCycle, R: Rank> Circuit<C, R> {
-    pub fn new() -> MultiStage<C::CircuitField, R, Self> {
+impl<'params, C: ProfiledCycle, R: Rank> Circuit<'params, C, R> {
+    /// Creates the circuit. `params` provides the Poseidon instance the
+    /// digests of the step's own nested commitments are hashed with.
+    pub fn new(params: &'params C::Params) -> MultiStage<C::CircuitField, R, Self> {
         MultiStage::new(Circuit {
+            params,
             _marker: PhantomData,
         })
     }
@@ -103,7 +109,7 @@ pub struct Witness<'a, C: ProfiledCycle> {
     pub walk: &'a WalkWitness<C::NestedCurve, C::Profile>,
 }
 
-impl<C: ProfiledCycle, R: Rank> MultiStageCircuit<C::CircuitField, R> for Circuit<C, R> {
+impl<C: ProfiledCycle, R: Rank> MultiStageCircuit<C::CircuitField, R> for Circuit<'_, C, R> {
     type Last = WalkStage<C::NestedCurve, C::Profile>;
     type Instance<'source> = &'source unified::Instance<C>;
     type Witness<'source> = Witness<'source, C>;
@@ -149,15 +155,12 @@ impl<C: ProfiledCycle, R: Rank> MultiStageCircuit<C::CircuitField, R> for Circui
         let endoscalar = walk.endoscalar.unpack(dr)?;
 
         binding.online_input.enforce_consistent(dr)?;
-        let inputs = WalkInputs {
-            binding: &binding,
-            preamble: &preamble,
-            registry_wx: &registry_wx,
-            ab: &ab,
-            f: &f,
-        };
+        // In a profile that binds the step's own nested commitments by
+        // digests, the walk stage holds them, and the inputs read them there.
+        let inputs = WalkInputs::new(&binding, &preamble, &registry_wx, &ab, &f, &walk);
         // Every step reads these committed coordinates. Standard checks their
-        // curve membership here for the whole walk.
+        // curve membership here for the whole walk, the step's own nested
+        // commitments among them.
         if C::Profile::NATIVE_WALK_CHECKS_IN_BINDER {
             inputs.initial().enforce_consistent(dr)?;
             for i in 0..NumInputs::<C::Profile>::len() {
@@ -175,6 +178,9 @@ impl<C: ProfiledCycle, R: Rank> MultiStageCircuit<C::CircuitField, R> for Circui
                 &endoscalar,
             )?;
         }
+        let WalkInputs {
+            registry_wx, ab, f, ..
+        } = inputs;
 
         let allocator = &mut Standard::new();
         let mut unified_output = OutputBuilder::new(witness.map(|w| w.unified));
@@ -201,6 +207,25 @@ impl<C: ProfiledCycle, R: Rank> MultiStageCircuit<C::CircuitField, R> for Circui
             .nested_registry_xy_commitment
             .receive(dr, allocator)?;
         f.registry_xy.enforce_equal(dr, &registry_xy)?;
+
+        // The digests that fix the step's own nested commitments before
+        // the challenges: computed from the walk stage's wires in a profile
+        // that binds them so, and zero otherwise.
+        let digests = if C::Profile::NATIVE_POINTS_DIGESTED {
+            digest::digests(
+                dr,
+                C::circuit_poseidon(self.params),
+                &[registry_wx.points(), ab.points(), f.points()],
+            )?
+        } else {
+            (0..digest::NUM).map(|_| Element::zero(dr)).collect()
+        };
+        let [digest_y, digest_x, digest_u]: [Element<'dr, D>; digest::NUM] = digests
+            .try_into()
+            .unwrap_or_else(|_| unreachable!("one digest per group"));
+        unified_output.points_digest_y.provide(digest_y);
+        unified_output.points_digest_x.provide(digest_x);
+        unified_output.points_digest_u.provide(digest_u);
 
         // The nested online commitments, as the walk takes them.
         // Those fixed before $w$ are in the stage that holds them.

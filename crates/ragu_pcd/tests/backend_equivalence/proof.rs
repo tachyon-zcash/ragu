@@ -610,6 +610,7 @@ fn check_compressed_proofs_match(
         nested_right: NestedChild { x: _, y: _ },
         nested_a_at_u: _,
         nested_b_at_u: _,
+        points_digests: _,
     } = instance;
     let Messages {
         reduction,
@@ -673,6 +674,7 @@ fn check_compressed_proofs_match(
         instance.nested_right.y,
         instance.nested_a_at_u,
         instance.nested_b_at_u,
+        instance.points_digests,
         native.reduction.fold.inner,
         native.reduction.fold.outer,
         native.reduction.fold.inner_epsilon,
@@ -1454,6 +1456,9 @@ mod proof_equivalence {
                 alpha: _,
                 u: _,
                 pre_beta: _,
+                points_digest_y: _,
+                points_digest_x: _,
+                points_digest_u: _,
                 native_preamble_commitment: _,
                 native_inner_error_commitment: _,
                 native_outer_error_commitment: _,
@@ -1595,6 +1600,9 @@ mod proof_equivalence {
                 other.pre_beta,
             ] {
                 return Some("challenges");
+            }
+            if self.points_digests() != other.points_digests() {
+                return Some("points digests");
             }
 
             if native::RxIndex::ALL

@@ -128,6 +128,10 @@ pub(crate) struct Instance<C: Cycle> {
     pub right: Child<C::CircuitField>,
     pub a_at_u: C::CircuitField,
     pub b_at_u: C::CircuitField,
+    /// The digests of the step's own nested commitments, which the fuse's
+    /// transcript absorbs in a profile that binds those commitments by
+    /// digests; zero otherwise.
+    pub points_digests: Vec<C::CircuitField>,
     pub nested_left: NestedChild<C::ScalarField>,
     pub nested_right: NestedChild<C::ScalarField>,
     pub nested_a_at_u: C::ScalarField,
@@ -251,6 +255,7 @@ impl<C: ProfiledCycle> Instance<C> {
             right: Child { x: rx, y: ry },
             a_at_u,
             b_at_u,
+            points_digests: proof.points_digests().to_vec(),
             nested_left: NestedChild {
                 x: left_x,
                 y: left_y,
@@ -307,7 +312,10 @@ impl<C: ProfiledCycle> Instance<C> {
             host.write_point(point)?;
         }
         let (l, r) = (self.left, self.right);
-        for scalar in [self.c, self.v, l.x, l.y, r.x, r.y, self.a_at_u, self.b_at_u] {
+        for scalar in [self.c, self.v, l.x, l.y, r.x, r.y, self.a_at_u, self.b_at_u]
+            .into_iter()
+            .chain(self.points_digests.iter().copied())
+        {
             host.write_scalar(scalar)?;
         }
 
@@ -375,9 +383,21 @@ impl<C: ProfiledCycle> Instance<C> {
                 transcript.host().squeeze_challenge()?
             };
         }
+        // The digest of a group of the step's own nested commitments,
+        // absorbed as the fuse does (see `native::digest::absorb`).
+        macro_rules! digest {
+            ($group:expr) => {
+                if <C::Profile as crate::profile::Profile>::NATIVE_POINTS_DIGESTED {
+                    transcript
+                        .host()
+                        .write_scalar(self.points_digests[$group])?;
+                }
+            };
+        }
         absorb!(BridgePreamble);
         let w = squeeze!();
         absorb!(BridgeSPrime);
+        digest!(0);
         let y = squeeze!();
         let z = squeeze!();
         absorb!(BridgeInnerError);
@@ -385,10 +405,12 @@ impl<C: ProfiledCycle> Instance<C> {
         absorb!(BridgeOuterError);
         let mu_prime = squeeze!();
         absorb!(BridgeAB);
+        digest!(1);
         let x = squeeze!();
         absorb!(BridgeQuery);
         let alpha = squeeze!();
         absorb!(BridgeF);
+        digest!(2);
         let u = squeeze!();
         absorb!(BridgeEval);
         let pre_beta = squeeze!();
@@ -441,6 +463,9 @@ impl<C: ProfiledCycle> Instance<C> {
             nested_a_commitment: self.nested_commitment(nested::RxComponent::AbA),
             nested_b_commitment: self.nested_commitment(nested::RxComponent::AbB),
             nested_registry_xy_commitment: self.nested_registry_xy,
+            points_digest_y: self.points_digests[0],
+            points_digest_x: self.points_digests[1],
+            points_digest_u: self.points_digests[2],
             coverage: Default::default(),
         }
     }
@@ -566,8 +591,9 @@ impl<C: ProfiledCycle> Instance<C> {
                 >(&self.native_online_commitments),
                 a: self.native_commitment(native::RxComponent::AbA),
                 b: self.native_commitment(native::RxComponent::AbB),
-                native_points_ab: self
-                    .native_commitment(native::RxComponent::Rx(native::RxIndex::PointsAb)),
+                native_points_ab: ragu_primitives::vec::FixedVec::from_fn(|_| {
+                    self.native_commitment(native::RxComponent::Rx(native::RxIndex::PointsAb))
+                }),
             },
         )?;
 
@@ -670,22 +696,30 @@ impl<C: ProfiledCycle> Instance<C> {
             ],
         );
 
-        let points_ab =
-            degrees::<_, R, native_stages::points::AbStage<C::NestedCurve, C::Profile>>(|stage| {
-                let mut wires = wires_of(&stage.a)?;
-                wires.extend(wires_of(&stage.b)?);
-                Ok(wires)
-            })?;
+        // The stage that holds these points is the profile's: the `ab` and
+        // `f` points stages, or the walk stage.
+        let persistent =
+            native_stages::points::persistent_wires::<C::NestedCurve, R, C::Profile>()?;
+        let degrees_of = |wires: &[usize]| {
+            wires
+                .iter()
+                .map(|&wire| stage_wire_degree::<R>(wire))
+                .collect()
+        };
         let [ax, ay] = coordinates(self.nested_commitment(nested::RxComponent::AbA))?;
         let [bx, by] = coordinates(self.nested_commitment(nested::RxComponent::AbB))?;
-        let points_ab = claim(Rx(PointsAb), points_ab, vec![ax, ay, bx, by]);
+        let points_ab = claim(
+            Rx(persistent.ab.0),
+            degrees_of(&persistent.ab.1),
+            vec![ax, ay, bx, by],
+        );
 
-        let points_f =
-            degrees::<_, R, native_stages::points::FStage<C::NestedCurve, C::Profile>>(|stage| {
-                wires_of(&stage.registry_xy)
-            })?;
         let [gx, gy] = coordinates(self.nested_registry_xy)?;
-        let points_f = claim(Rx(PointsF), points_f, vec![gx, gy]);
+        let points_f = claim(
+            Rx(persistent.registry_xy.0),
+            degrees_of(&persistent.registry_xy.1),
+            vec![gx, gy],
+        );
 
         let masked: [_; super::revdot::claims::NATIVE_BINDINGS] =
             [preamble, query, eval, points_ab, points_f];

@@ -460,6 +460,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 native::NumPoints<C::Profile>,
                 native::Endoscalings<C::Profile>,
             >::new(beta_endo, &inputs.walk()),
+            inputs,
         );
 
         let walk_rx = <WalkStage<C::NestedCurve, C::Profile> as StageExt<C::CircuitField, R>>::rx(

@@ -62,7 +62,7 @@ fn census<P: Profile, Rk: Rank>(label: &str) -> Result<()> {
         ("compute_v", core_p),
         (
             "bind_endoscalar",
-            synthesis_counts(&native::circuits::bind_endoscalar::Circuit::<C<P>, Rk>::new())?
+            synthesis_counts(&native::circuits::bind_endoscalar::Circuit::<C<P>, Rk>::new(params))?
         ),
     ];
     for k in 0..native::num_binders::<P>() {

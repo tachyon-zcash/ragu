@@ -1101,6 +1101,7 @@ impl<C: IpaCycle + ProfiledCycle<Profile = Standard>> Prepare<C> for Native {
             instance.a_at_u,
             instance.b_at_u,
         ];
+        elements.extend_from_slice(&instance.points_digests);
         elements.extend_from_slice(output_header);
         // The step binding, which the step that proves the side sets:
         // zero outside the decompression step.
@@ -1135,14 +1136,20 @@ impl<C: IpaCycle + ProfiledCycle<Profile = Standard>> Prepare<C> for Native {
         };
         let a = coordinates(instance.native_commitment(native::RxComponent::AbA))?;
         let b = coordinates(instance.native_commitment(native::RxComponent::AbB))?;
-        let points_ab = coordinates(
-            instance.native_commitment(native::RxComponent::Rx(native::RxIndex::PointsAb)),
-        )?;
+        // The bridge holds the points stage's commitment only in a profile
+        // that commits the stage, and the layout names it only then.
+        let points_ab = if native::num_points_rounds::<Standard>() == 1 {
+            Some(coordinates(instance.native_commitment(
+                native::RxComponent::Rx(native::RxIndex::PointsAb),
+            ))?)
+        } else {
+            None
+        };
         let alpha = bridge_alpha_power(instance.bridge_alpha, nested::RxIndex::BridgeAB);
         foreign.extend(tables.ab_terms.iter().map(|&(_, which)| match which {
             AbValue::A(i) => a[i],
             AbValue::B(i) => b[i],
-            AbValue::PointsAb(i) => points_ab[i],
+            AbValue::PointsAb(i) => points_ab.expect("the stage is committed")[i],
             AbValue::Alpha => alpha,
         }));
         Ok(foreign)

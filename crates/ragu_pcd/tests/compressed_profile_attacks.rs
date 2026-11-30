@@ -237,6 +237,7 @@ fn mix_instance<P: Profile>(native: &Instance<C<P>>, nested: &Instance<C<P>>) ->
         right: native.right,
         a_at_u: native.a_at_u,
         b_at_u: native.b_at_u,
+        points_digests: native.points_digests.clone(),
         nested: nested.nested.clone(),
         nested_registry_xy: nested.nested_registry_xy,
         nested_p: nested.nested_p,

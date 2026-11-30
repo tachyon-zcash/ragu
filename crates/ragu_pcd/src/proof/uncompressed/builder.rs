@@ -360,6 +360,11 @@ pub(crate) struct ProofBuilder<'params, C: ProfiledCycle, R: Rank, B: Backend> {
     alpha: Option<C::CircuitField>,
     u: Option<C::CircuitField>,
     pre_beta: Option<C::CircuitField>,
+    // The digests of the step's own nested commitments known so far, in
+    // the order of the challenges their groups are fixed before.
+    points_digests: Vec<C::CircuitField>,
+    // The groups those digests hash, in the same order.
+    points_groups: Vec<Vec<C::NestedCurve>>,
 
     // Native commitment caches (lazily computed from polynomials)
     native_preamble_commitment: OnceCell<C::HostCurve>,
@@ -654,6 +659,8 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             alpha: None,
             u: None,
             pre_beta: None,
+            points_digests: Vec::new(),
+            points_groups: Vec::new(),
             native_preamble_commitment: OnceCell::new(),
             native_inner_error_commitment: OnceCell::new(),
             native_outer_error_commitment: OnceCell::new(),
@@ -1116,7 +1123,7 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
         {
             a: native_a_commitment(),
             b: native_b_commitment(),
-            native_points_ab: native_points_ab_commitment(),
+            native_points_ab: native_points_ab_bridged(),
             online_points: native_online_phase::<2>()
         }
     );
@@ -1339,6 +1346,61 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
     getter!(u, u, C::CircuitField);
     getter!(pre_beta, pre_beta, C::CircuitField);
 
+    /// The `ab` points stage's commitment as the `ab` bridge stage holds
+    /// it: present in a profile that commits the stage.
+    pub(crate) fn native_points_ab_bridged(
+        &self,
+    ) -> ragu_primitives::vec::FixedVec<
+        C::HostCurve,
+        crate::internal::native::NumPointsRounds<C::Profile>,
+    > {
+        ragu_primitives::vec::FixedVec::from_fn(|_| self.native_points_ab_commitment())
+    }
+
+    /// Fixes the next group of the step's own nested commitments: records
+    /// the digest the transcript absorbs for it, which is the hash of the
+    /// groups so far in a profile that binds them by digests and zero
+    /// otherwise, and returns it.
+    pub(crate) fn fix_points_group(
+        &mut self,
+        params: &C::Params,
+        group: Vec<C::NestedCurve>,
+    ) -> Result<C::CircuitField> {
+        use crate::{internal::native::digest, profile::Profile};
+        assert!(
+            self.points_digests.len() < digest::NUM,
+            "every group of the step's own nested commitments is fixed"
+        );
+        self.points_groups.push(group);
+        let digest = if C::Profile::NATIVE_POINTS_DIGESTED {
+            *digest::digests_of::<C>(params, &self.points_groups)?
+                .last()
+                .expect("one digest per group")
+        } else {
+            C::CircuitField::ZERO
+        };
+        self.points_digests.push(digest);
+        Ok(digest)
+    }
+
+    /// The digest of group `group` of the step's own nested commitments,
+    /// once [`fix_points_group`](Self::fix_points_group) has fixed it.
+    pub(crate) fn points_digest(&self, group: usize) -> C::CircuitField {
+        self.points_digests[group]
+    }
+
+    /// The digests of the step's own nested commitments.
+    ///
+    /// # Panics
+    ///
+    /// Panics if they are not set.
+    pub(crate) fn points_digests(&self) -> [C::CircuitField; crate::internal::native::digest::NUM] {
+        self.points_digests
+            .as_slice()
+            .try_into()
+            .expect("points_digests not set")
+    }
+
     /// Returns the revdot product $c = \text{revdot}(A, B)$.
     pub(crate) fn native_c(&self) -> C::CircuitField {
         B::sparse_revdot(self.native_a_poly(), self.native_b_poly())
@@ -1390,9 +1452,11 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
         if crate::internal::native::num_points_preamble::<C::Profile>() == 1 {
             self.native_points_preamble_commitment();
         }
-        self.native_points_registry_wx_commitment();
-        self.native_points_ab_commitment();
-        self.native_points_f_commitment();
+        if crate::internal::native::num_points_rounds::<C::Profile>() == 1 {
+            self.native_points_registry_wx_commitment();
+            self.native_points_ab_commitment();
+            self.native_points_f_commitment();
+        }
         self.native_points_walk_commitment();
         self.online_commitments();
 
@@ -1425,6 +1489,7 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             ],
         };
 
+        let points_digests = self.points_digests();
         macro_rules! take {
             ($field:ident) => {
                 self.$field.expect(concat!(stringify!($field), " not set"))
@@ -1522,9 +1587,9 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             native_extension_stage_rxs: take!(native_extension_stage_rxs),
             native_points_binding_rx: take!(native_points_binding_rx),
             native_points_preamble_rx: self.native_points_preamble_rx.into_iter().collect(),
-            native_points_registry_wx_rx: take!(native_points_registry_wx_rx),
-            native_points_ab_rx: take!(native_points_ab_rx),
-            native_points_f_rx: take!(native_points_f_rx),
+            native_points_registry_wx_rx: self.native_points_registry_wx_rx.into_iter().collect(),
+            native_points_ab_rx: self.native_points_ab_rx.into_iter().collect(),
+            native_points_f_rx: self.native_points_f_rx.into_iter().collect(),
             native_points_walk_rx: take!(native_points_walk_rx),
             online_polynomials: take!(online_polynomials),
             step_binding,
@@ -1599,6 +1664,9 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             alpha: take!(alpha),
             u: take!(u),
             pre_beta: take!(pre_beta),
+            points_digest_y: points_digests[0],
+            points_digest_x: points_digests[1],
+            points_digest_u: points_digests[2],
 
             native_preamble_commitment: cached!(native_preamble_commitment),
             native_inner_error_commitment: cached!(native_inner_error_commitment),
@@ -1653,9 +1721,24 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
                 .into_iter()
                 .map(Cached)
                 .collect(),
-            native_points_registry_wx_commitment: cached!(native_points_registry_wx_commitment),
-            native_points_ab_commitment: cached!(native_points_ab_commitment),
-            native_points_f_commitment: cached!(native_points_f_commitment),
+            native_points_registry_wx_commitment: self
+                .native_points_registry_wx_commitment
+                .take()
+                .into_iter()
+                .map(Cached)
+                .collect(),
+            native_points_ab_commitment: self
+                .native_points_ab_commitment
+                .take()
+                .into_iter()
+                .map(Cached)
+                .collect(),
+            native_points_f_commitment: self
+                .native_points_f_commitment
+                .take()
+                .into_iter()
+                .map(Cached)
+                .collect(),
             native_points_walk_commitment: cached!(native_points_walk_commitment),
             online_commitments: self
                 .online_commitments

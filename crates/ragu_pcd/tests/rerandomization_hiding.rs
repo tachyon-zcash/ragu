@@ -145,6 +145,9 @@ impl<'a> Parts<'a> {
             alpha,
             u,
             pre_beta,
+            points_digest_y,
+            points_digest_x,
+            points_digest_u,
             native_preamble_commitment,
             native_inner_error_commitment,
             native_outer_error_commitment,
@@ -226,19 +229,27 @@ impl<'a> Parts<'a> {
                 Blinded,
                 native_points_binding_rx,
             ),
-            (
-                "native_points_registry_wx_rx",
-                Blinded,
-                native_points_registry_wx_rx,
-            ),
-            ("native_points_ab_rx", Blinded, native_points_ab_rx),
-            ("native_points_f_rx", Blinded, native_points_f_rx),
             ("native_points_walk_rx", Blinded, native_points_walk_rx),
         ]);
         native.extend(
             native_points_preamble_rx
                 .iter()
                 .map(|rx| ("native_points_preamble_rx", Blinded, rx)),
+        );
+        native.extend(
+            native_points_registry_wx_rx
+                .iter()
+                .map(|rx| ("native_points_registry_wx_rx", Blinded, rx)),
+        );
+        native.extend(
+            native_points_ab_rx
+                .iter()
+                .map(|rx| ("native_points_ab_rx", Blinded, rx)),
+        );
+        native.extend(
+            native_points_f_rx
+                .iter()
+                .map(|rx| ("native_points_f_rx", Blinded, rx)),
         );
         native.extend(
             native_bind_challenges_rxs
@@ -304,11 +315,11 @@ impl<'a> Parts<'a> {
             native_compute_v_commitment.0,
             native_bind_endoscalar_commitment.0,
             native_points_binding_commitment.0,
-            native_points_registry_wx_commitment.0,
-            native_points_ab_commitment.0,
-            native_points_f_commitment.0,
             native_points_walk_commitment.0,
         ]);
+        host.extend(native_points_registry_wx_commitment.iter().map(|c| c.0));
+        host.extend(native_points_ab_commitment.iter().map(|c| c.0));
+        host.extend(native_points_f_commitment.iter().map(|c| c.0));
         host.extend(native_points_preamble_commitment.iter().map(|c| c.0));
         host.extend(native_collapse_commitment.iter().map(|c| c.0));
         host.extend(native_bind_challenges_commitments.iter().map(|c| c.0));
@@ -349,6 +360,9 @@ impl<'a> Parts<'a> {
                 *alpha,
                 *u,
                 *pre_beta,
+                *points_digest_y,
+                *points_digest_x,
+                *points_digest_u,
                 proof.native_c(),
                 proof.v(),
             ]),
@@ -598,7 +612,7 @@ fn the_second_pass_randomizers_reach_every_quotient() {
         // and one per group that holds a claim.
         assert_eq!(
             reaches.iter().map(|r| r.coefficients).collect::<Vec<_>>(),
-            [38 + 6, 31 + 4]
+            [35 + 5, 29 + 4]
         );
         for reach in reaches {
             assert_eq!(reach.rank, reach.coefficients);
@@ -655,7 +669,7 @@ impl Chosen {
 fn assert_reached(reaches: Vec<observed::Reach>) {
     assert_eq!(
         reaches.iter().map(|r| r.coefficients).collect::<Vec<_>>(),
-        [38 + 6, 31 + 4]
+        [35 + 5, 29 + 4]
     );
     for reach in reaches {
         assert_eq!(reach.rank, reach.coefficients);

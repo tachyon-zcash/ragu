@@ -51,8 +51,9 @@ pub struct Witness<C: Affine, P: Profile> {
     /// Commitment of the step's own application trace.
     pub native_application: C,
     /// Commitment of the native points stage holding the nested
-    /// `registry_wx` commitments, fixed here before $y$ is squeezed.
-    pub native_points_registry_wx: C,
+    /// `registry_wx` commitments, fixed here before $y$ is squeezed, in a
+    /// profile that commits the stage.
+    pub native_points_registry_wx: FixedVec<C, crate::internal::native::NumPointsRounds<P>>,
     /// Commitments of the step's own native fold randomizers $a_r$ and
     /// $b_r$ (see
     /// [`revdot`](crate::internal::revdot#the-randomizer)), fixed
@@ -79,7 +80,8 @@ pub struct Output<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
     #[ragu(gadget)]
     pub native_application: Point<'dr, D, C>,
     #[ragu(gadget)]
-    pub native_points_registry_wx: Point<'dr, D, C>,
+    pub native_points_registry_wx:
+        FixedVec<Point<'dr, D, C>, crate::internal::native::NumPointsRounds<P>>,
     #[ragu(gadget)]
     pub randomizer_a: Point<'dr, D, C>,
     #[ragu(gadget)]
@@ -97,7 +99,10 @@ impl<C: Affine, R: Rank, P: Profile> ragu_circuits::staging::Stage<C::Base, R> f
     type OutputKind = Kind![C::Base; Output<'_, _, C, P>];
 
     fn values() -> usize {
-        (NUM + PhaseLen::<P, Native, 1>::len()) * 2
+        (NUM - 1
+            + <crate::internal::native::NumPointsRounds<P> as ragu_primitives::vec::Len>::len()
+            + PhaseLen::<P, Native, 1>::len())
+            * 2
     }
 
     fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = C::Base>>(
@@ -116,10 +121,9 @@ impl<C: Affine, R: Rank, P: Profile> ragu_circuits::staging::Stage<C::Base, R> f
             registry_wx1: Point::alloc(dr, witness.as_ref().map(|w| w.registry_wx1))?,
             native_preamble: Point::alloc(dr, witness.as_ref().map(|w| w.native_preamble))?,
             native_application: Point::alloc(dr, witness.as_ref().map(|w| w.native_application))?,
-            native_points_registry_wx: Point::alloc(
-                dr,
-                witness.as_ref().map(|w| w.native_points_registry_wx),
-            )?,
+            native_points_registry_wx: FixedVec::try_from_fn(|i| {
+                Point::alloc(dr, witness.as_ref().map(|w| w.native_points_registry_wx[i]))
+            })?,
             randomizer_a: Point::alloc(dr, witness.as_ref().map(|w| w.randomizer_a))?,
             randomizer_b: Point::alloc(dr, witness.as_ref().map(|w| w.randomizer_b))?,
         })

@@ -306,10 +306,10 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
                 unified::Exported::Rx(PointsBinding) => &stages.preamble.native_points_binding,
                 unified::Exported::Rx(PointsPreamble) => &stages.preamble.native_points_preamble[0],
                 unified::Exported::Rx(PointsRegistryWx) => {
-                    &stages.s_prime.native_points_registry_wx
+                    &stages.s_prime.native_points_registry_wx[0]
                 }
-                unified::Exported::Rx(PointsAb) => &stages.ab.native_points_ab,
-                unified::Exported::Rx(PointsF) => &stages.f.native_points_f,
+                unified::Exported::Rx(PointsAb) => &stages.ab.native_points_ab[0],
+                unified::Exported::Rx(PointsF) => &stages.f.native_points_f[0],
                 unified::Exported::Online(slot) => &stages.preamble.online_commitments[slot],
                 unified::Exported::Rx(rx) => unreachable!("{rx:?} is not exported"),
             }

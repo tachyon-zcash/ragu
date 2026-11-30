@@ -71,6 +71,9 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             pre_beta: builder.pre_beta(),
             v: builder.v(),
             nested_challenges_binding: builder.nested_challenges_binding(),
+            points_digest_y: builder.points_digests()[0],
+            points_digest_x: builder.points_digests()[1],
+            points_digest_u: builder.points_digests()[2],
             nested_p_commitment: builder.nested_p_commitment(),
             nested_a_commitment: builder.nested_a_commitment(),
             nested_b_commitment: builder.nested_b_commitment(),
@@ -189,7 +192,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         // The native walk's inputs: the bits the endoscaling steps walked
         // with are pre_beta's, and the points lie on the curve.
         let (bind_endoscalar_rx, unified) = pages.prove(
-            native::circuits::bind_endoscalar::Circuit::<C, R>::new(),
+            native::circuits::bind_endoscalar::Circuit::<C, R>::new(self.params),
             &self.native_registry,
             || native::circuits::bind_endoscalar::Witness {
                 unified: unified.duplicate(),
@@ -253,7 +256,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         nested_outer_error_witness: &nested::stages::outer_error::Witness<C::HostCurve, C::Profile>,
         nested_ab_witness: &nested::stages::ab::Witness<C::HostCurve, C::Profile>,
         nested_query_witness: &nested::stages::query::Witness<C::HostCurve, C::Profile>,
-        nested_f_witness: &nested::stages::f::Witness<C::HostCurve>,
+        nested_f_witness: &nested::stages::f::Witness<C::HostCurve, C::Profile>,
         nested_eval_witness: &nested::stages::eval::Witness<C::HostCurve, C::Profile>,
         nested_challenges_witness: &nested::stages::challenges::Witness<C::ScalarField>,
         source: Option<&Source<'params, C, R, B>>,

@@ -233,6 +233,20 @@ where
             for (i, absorbed) in absorbed.into_iter().enumerate() {
                 if let Some(index) = absorbed {
                     t.absorb_point(dr, &bridge(run, index))?;
+                    // The digest the fuse absorbs with this bridge
+                    // commitment, in a profile that binds the step's own
+                    // nested commitments by digests.
+                    let digest = match index {
+                        BridgeSPrime => Some(native_scalars::POINTS_DIGEST_Y),
+                        BridgeAB => Some(native_scalars::POINTS_DIGEST_X),
+                        BridgeF => Some(native_scalars::POINTS_DIGEST_U),
+                        _ => None,
+                    };
+                    if let Some(digest) = digest
+                        .filter(|_| <Standard as crate::profile::Profile>::NATIVE_POINTS_DIGESTED)
+                    {
+                        t.absorb(dr, &run.scalar(digest))?;
+                    }
                 }
                 let raw = t.squeeze(dr)?;
                 let endoscalar = read(dr, &raw)?;
@@ -300,7 +314,7 @@ where
             t.absorb(dr, &run.scalar(native_scalars::OMEGA_J))?;
             // The host commitments.
             t.foreign();
-            for i in native_scalars::C..=native_scalars::B_AT_U {
+            for i in native_scalars::C..=native_scalars::POINTS_DIGEST_U {
                 t.absorb(dr, &run.scalar(i))?;
             }
             for position in instance.commitments.positions() {

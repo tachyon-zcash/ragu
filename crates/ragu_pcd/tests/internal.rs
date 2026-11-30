@@ -114,9 +114,9 @@ fn try_internal_circuit_counts(variant: InternalCircuitIndex) -> Result<(usize, 
         InternalCircuitIndex::BindChallengesCircuit(k) => {
             crate::with_binder!(k, Pasta, R, HEADER_SIZE, pasta, |circuit| counts(circuit))
         }
-        InternalCircuitIndex::BindEndoscalarCircuit => {
-            counts(native::circuits::bind_endoscalar::Circuit::<Pasta, R>::new())
-        }
+        InternalCircuitIndex::BindEndoscalarCircuit => counts(
+            native::circuits::bind_endoscalar::Circuit::<Pasta, R>::new(pasta),
+        ),
         InternalCircuitIndex::EndoscalingStep(step) => {
             counts(native::circuits::endoscaling_step::Circuit::<Pasta, R>::new(step as usize))
         }
@@ -154,9 +154,9 @@ fn internal_circuit_counts(variant: InternalCircuitIndex) -> (usize, usize) {
                 synthesis_counts(circuit)
             })
         }
-        InternalCircuitIndex::BindEndoscalarCircuit => {
-            synthesis_counts(native::circuits::bind_endoscalar::Circuit::<Pasta, R>::new())
-        }
+        InternalCircuitIndex::BindEndoscalarCircuit => synthesis_counts(
+            native::circuits::bind_endoscalar::Circuit::<Pasta, R>::new(crate::pasta::baked()),
+        ),
         InternalCircuitIndex::EndoscalingStep(step) => synthesis_counts(
             native::circuits::endoscaling_step::Circuit::<Pasta, R>::new(step as usize),
         ),
@@ -212,13 +212,18 @@ fn test_internal_circuit_constraint_counts() {
         }};
     }
 
-    check_constraints!(HashesCircuit,             mul = 4030, lin = 7648);
-    check_constraints!(ComputeVCircuit,           mul = 2988, lin = 5107);
-    check_constraints!(BindChallengesCircuit(0),   mul = 3479, lin = 6062);
-    check_constraints!(BindEndoscalarCircuit,      mul = 1138, lin = 2323);
-    for step in 0..native::NUM_ENDOSCALING_STEP_CIRCUITS as u32 {
-        check_constraints!(EndoscalingStep(step),  mul = 4070, lin = 7872);
+    check_constraints!(HashesCircuit,             mul = 4039, lin = 7663);
+    check_constraints!(ComputeVCircuit,           mul = 2947, lin = 5038);
+    check_constraints!(BindChallengesCircuit(0),   mul = 3473, lin = 6065);
+    check_constraints!(BindEndoscalarCircuit,      mul = 2707, lin = 5466);
+    // Every native step but the last walks nine points. The last walks the
+    // 53 inputs' remaining eight, too many for bind_endoscalar beside its
+    // digests, so it is a walk circuit of its own.
+    let last = native::NUM_ENDOSCALING_STEP_CIRCUITS as u32 - 1;
+    for step in 0..last {
+        check_constraints!(EndoscalingStep(step),  mul = 4067, lin = 7872);
     }
+    check_constraints!(EndoscalingStep(last),      mul = 3630, lin = 6998);
 }
 
 #[rustfmt::skip]
@@ -231,17 +236,17 @@ fn test_internal_stage_parameters() {
         }};
     }
 
-    check_stage!(PointsBinding, skip = 1, num = 46);
-    check_stage!(Preamble, skip = 47, num = 339);
-    check_stage!(OuterError, skip = 386, num = 18);
-    check_stage!(InnerError, skip = 404, num = 53);
-    check_stage!(Query, skip = 386, num = 40);
-    check_stage!(Eval, skip = 426, num = 34);
-    check_stage!(PointsPreamble, skip = 47, num = 0);
-    check_stage!(PointsRegistryWx, skip = 47, num = 4);
-    check_stage!(PointsAb, skip = 51, num = 3);
-    check_stage!(PointsF, skip = 54, num = 3);
-    check_stage!(PointsWalk, skip = 57, num = 79);
+    check_stage!(PointsBinding, skip = 1, num = 44);
+    check_stage!(Preamble, skip = 45, num = 342);
+    check_stage!(OuterError, skip = 387, num = 18);
+    check_stage!(InnerError, skip = 405, num = 53);
+    check_stage!(Query, skip = 387, num = 35);
+    check_stage!(Eval, skip = 422, num = 31);
+    check_stage!(PointsPreamble, skip = 45, num = 0);
+    check_stage!(PointsRegistryWx, skip = 45, num = 0);
+    check_stage!(PointsAb, skip = 45, num = 0);
+    check_stage!(PointsF, skip = 45, num = 0);
+    check_stage!(PointsWalk, skip = 45, num = 88);
 }
 
 /// Every native internal circuit's claim in [`native::claims`] composes its
@@ -414,7 +419,7 @@ fn claimed_stages_lie_on_each_circuits_chain() {
             ),
             BindEndoscalarCircuit => (
                 RxIndex::PointsWalk,
-                staged_gates(&circuits::bind_endoscalar::Circuit::<Pasta, R>::new()),
+                staged_gates(&circuits::bind_endoscalar::Circuit::<Pasta, R>::new(pasta)),
             ),
             EndoscalingStep(step) => (
                 RxIndex::PointsWalk,
@@ -650,9 +655,9 @@ fn test_nested_circuit_constraint_counts() {
     let steps = nested::NUM_ENDOSCALING_STEP_CIRCUITS;
     let mut expected = alloc::vec::Vec::new();
     for step in 0..steps {
-        expected.push((nested::InternalCircuitIndex::EndoscalingStep(step as u32), (4082, 7871)));
+        expected.push((nested::InternalCircuitIndex::EndoscalingStep(step as u32), (4075, 7871)));
     }
-    expected.push((nested::InternalCircuitIndex::Collapse, (2636, 5059)));
+    expected.push((nested::InternalCircuitIndex::Collapse, (3872, 7539)));
 
     let actual: alloc::vec::Vec<_> = nested_circuits()
         .map(|variant| (variant, nested_circuit_counts(variant)))
@@ -674,16 +679,16 @@ fn test_nested_stage_parameters() {
     }
 
     check_stage!(stages::bridge_hash::Stage<EqAffine>, skip = 1, num = 1);
-    check_stage!(nested::PointsStage<EqAffine, crate::profile::Standard>, skip = 2, num = 146);
-    check_stage!(stages::preamble::Stage<EqAffine, R, crate::profile::Standard>, skip = 148, num = 61);
-    check_stage!(stages::s_prime::Stage<EqAffine, R, crate::profile::Standard>, skip = 209, num = 7);
-    check_stage!(stages::inner_error::Stage<EqAffine, R, crate::profile::Standard>, skip = 216, num = 51);
-    check_stage!(stages::outer_error::Stage<EqAffine, R, crate::profile::Standard>, skip = 267, num = 13);
-    check_stage!(stages::ab::Stage<EqAffine, R, crate::profile::Standard>, skip = 280, num = 3);
-    check_stage!(stages::query::Stage<EqAffine, R, crate::profile::Standard>, skip = 283, num = 37);
-    check_stage!(stages::f::Stage<EqAffine, R, crate::profile::Standard>, skip = 320, num = 3);
-    check_stage!(stages::eval::Stage<EqAffine, R, crate::profile::Standard>, skip = 323, num = 29);
-    check_stage!(stages::challenges::Stage<EqAffine, R, crate::profile::Standard>, skip = 352, num = 10);
+    check_stage!(nested::PointsStage<EqAffine, crate::profile::Standard>, skip = 2, num = 139);
+    check_stage!(stages::preamble::Stage<EqAffine, R, crate::profile::Standard>, skip = 141, num = 55);
+    check_stage!(stages::s_prime::Stage<EqAffine, R, crate::profile::Standard>, skip = 196, num = 6);
+    check_stage!(stages::inner_error::Stage<EqAffine, R, crate::profile::Standard>, skip = 202, num = 51);
+    check_stage!(stages::outer_error::Stage<EqAffine, R, crate::profile::Standard>, skip = 253, num = 13);
+    check_stage!(stages::ab::Stage<EqAffine, R, crate::profile::Standard>, skip = 266, num = 2);
+    check_stage!(stages::query::Stage<EqAffine, R, crate::profile::Standard>, skip = 268, num = 36);
+    check_stage!(stages::f::Stage<EqAffine, R, crate::profile::Standard>, skip = 304, num = 2);
+    check_stage!(stages::eval::Stage<EqAffine, R, crate::profile::Standard>, skip = 306, num = 28);
+    check_stage!(stages::challenges::Stage<EqAffine, R, crate::profile::Standard>, skip = 334, num = 10);
 }
 
 /// Helper test to print the nested circuits' current counts and the nested
@@ -850,7 +855,7 @@ fn test_native_registry_tag() {
         .unwrap();
 
     let expected = Fp::new(udon::fp_hex!(
-        "0x395373598c1361a3a9329da83dd6c6a3ae4d4707726a8553b9a8ce6aea13e51f"
+        "0x001ad4417ff86dd8bad7e0cbfe39022164fdc8a25893fb9ff060ece96d7f1311"
     ));
 
     assert_eq!(
@@ -872,7 +877,7 @@ fn test_nested_registry_tag() {
         .unwrap();
 
     let expected = Fq::new(udon::fq_hex!(
-        "0x073857e09998c539ffb9b41d3efd4cb9c58b617ecdf936db29e10ee9a4f55999"
+        "0x038052356a789903ae7f60b892b6e55de5ebaf9e3660dc3bf90e9d10f5bdf694"
     ));
 
     assert_eq!(
@@ -1467,10 +1472,10 @@ fn test_header_capacity_at_finalize() {
         ApplicationBuilder::<Extended, R, 19>::new().finalize_with(params, Default::default());
     assert!(extended.is_ok(), "19 fields must fit: {:?}", extended.err());
     let oversized =
-        ApplicationBuilder::<Extended, R, 374>::new().finalize_with(params, Default::default());
+        ApplicationBuilder::<Extended, R, 373>::new().finalize_with(params, Default::default());
     assert!(
         matches!(oversized, Err(Error::GateBoundExceeded { limit: 4095 })),
-        "374 fields must exceed the gate budget, got {:?}",
+        "373 fields must exceed the gate budget, got {:?}",
         oversized.err()
     );
 }
@@ -1486,8 +1491,8 @@ fn test_fold_groups_follow_the_profile() {
         profile::{Standard, testing::Wider},
     };
 
-    assert_eq!(native::num_claims::<Standard>(), 38);
-    assert_eq!(nested::num_claims::<Standard>(), 31);
+    assert_eq!(native::num_claims::<Standard>(), 35);
+    assert_eq!(nested::num_claims::<Standard>(), 29);
     assert_eq!(
         native::NumFoldGroups::<Standard>::len(),
         native::NUM_FOLD_GROUPS
@@ -1554,9 +1559,9 @@ macro_rules! fuse_gates {
                 Native::BindChallengesCircuit(k) => {
                     crate::with_binder!(k, $C, $R, $H, pasta, |circuit| gates(&circuit))
                 }
-                Native::BindEndoscalarCircuit => {
-                    gates(&native::circuits::bind_endoscalar::Circuit::<$C, $R>::new())
-                }
+                Native::BindEndoscalarCircuit => gates(
+                    &native::circuits::bind_endoscalar::Circuit::<$C, $R>::new(pasta),
+                ),
                 Native::EndoscalingStep(step) => gates(
                     &native::circuits::endoscaling_step::Circuit::<$C, $R>::new(step as usize),
                 ),

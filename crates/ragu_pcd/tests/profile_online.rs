@@ -684,6 +684,9 @@ fn native_online_targets_share_sums_and_actual_foreign_points() -> Result<()> {
         nested_a_commitment: EpAffine::generator(),
         nested_b_commitment: EpAffine::generator(),
         nested_registry_xy_commitment: EpAffine::generator(),
+        points_digest_y: Fp::ZERO,
+        points_digest_x: Fp::ZERO,
+        points_digest_u: Fp::ZERO,
         coverage: Default::default(),
     };
     let sums = [Fp::from(101), Fp::from(103)];

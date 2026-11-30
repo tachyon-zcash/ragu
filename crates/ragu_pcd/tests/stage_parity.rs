@@ -589,7 +589,7 @@ fn check_reservations<C: ProfiledCycle, const HEADER_SIZE: usize>(params: &C::Pa
     }
     check_reserved(
         Circuit::BindEndoscalar,
-        circuits::bind_endoscalar::Circuit::<C, R>::new(),
+        circuits::bind_endoscalar::Circuit::<C, R>::new(params),
         &of(Circuit::BindEndoscalar),
     );
     let mut steps = 0;

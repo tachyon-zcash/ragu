@@ -618,19 +618,19 @@ fn standard_is_the_crate_layout() {
     assert_eq!(
         shape,
         Shape {
-            native_rx: 20,
-            nested_points: 66,
-            nested_steps: 8,
-            nested_step_circuits: 7,
-            nested_rx: 19,
+            native_rx: 17,
+            nested_points: 60,
+            nested_steps: 7,
+            nested_step_circuits: 6,
+            nested_rx: 18,
             nested_online: 0,
-            native_points: 56,
-            native_steps: 7,
+            native_points: 54,
+            native_steps: 6,
             native_step_circuits: 6,
             source_polynomials: 0,
         }
     );
-    assert_eq!(shape.polynomials(), 49);
+    assert_eq!(shape.polynomials(), 45);
 }
 
 #[test]

@@ -34,8 +34,8 @@ pub struct Witness<C: Affine, P: Profile> {
     pub b: C,
     /// Commitment of the native points stage holding the nested
     /// `registry_wy` commitment, $A_n$ and $B_n$, fixed here before $x$ is
-    /// squeezed.
-    pub native_points_ab: C,
+    /// squeezed, in a profile that commits the stage.
+    pub native_points_ab: FixedVec<C, crate::internal::native::NumPointsRounds<P>>,
 }
 
 /// Prover-internal output gadget for this bridge stage.
@@ -52,7 +52,7 @@ pub struct Output<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
     #[ragu(gadget)]
     pub b: Point<'dr, D, C>,
     #[ragu(gadget)]
-    pub native_points_ab: Point<'dr, D, C>,
+    pub native_points_ab: FixedVec<Point<'dr, D, C>, crate::internal::native::NumPointsRounds<P>>,
 }
 
 #[derive(Default)]
@@ -66,7 +66,10 @@ impl<C: Affine, R: Rank, P: Profile> ragu_circuits::staging::Stage<C::Base, R> f
     type OutputKind = Kind![C::Base; Output<'_, _, C, P>];
 
     fn values() -> usize {
-        (NUM + PhaseLen::<P, Native, 2>::len()) * 2
+        (NUM - 1
+            + <crate::internal::native::NumPointsRounds<P> as ragu_primitives::vec::Len>::len()
+            + PhaseLen::<P, Native, 2>::len())
+            * 2
     }
 
     fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = C::Base>>(
@@ -83,7 +86,9 @@ impl<C: Affine, R: Rank, P: Profile> ragu_circuits::staging::Stage<C::Base, R> f
             })?,
             a: Point::alloc(dr, witness.as_ref().map(|w| w.a))?,
             b: Point::alloc(dr, witness.as_ref().map(|w| w.b))?,
-            native_points_ab: Point::alloc(dr, witness.as_ref().map(|w| w.native_points_ab))?,
+            native_points_ab: FixedVec::try_from_fn(|i| {
+                Point::alloc(dr, witness.as_ref().map(|w| w.native_points_ab[i]))
+            })?,
         })
     }
 }

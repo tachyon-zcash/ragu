@@ -310,7 +310,9 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
                     registry_wx1: host_commitment,
                     native_preamble: host_commitment,
                     native_application: host_commitment,
-                    native_points_registry_wx: builder.native_points_registry_wx_commitment(),
+                    native_points_registry_wx: ragu_primitives::vec::FixedVec::from_fn(|_| {
+                        builder.native_points_registry_wx_commitment()
+                    }),
                     randomizer_a: host_commitment,
                     randomizer_b: host_commitment,
                 },
@@ -370,7 +372,9 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
                 C::ScalarField::ONE,
                 &nested::stages::f::Witness {
                     native_f: host_commitment,
-                    native_points_f: builder.native_points_f_commitment(),
+                    native_points_f: ragu_primitives::vec::FixedVec::from_fn(|_| {
+                        builder.native_points_f_commitment()
+                    }),
                     native_mask: host_commitment,
                 },
             )
@@ -498,9 +502,11 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
                 stashed_points_preamble: ragu_primitives::vec::FixedVec::from_fn(|_| {
                     host_commitment
                 }),
-                stashed_points_registry_wx: host_commitment,
-                stashed_points_ab: host_commitment,
-                stashed_points_f: host_commitment,
+                stashed_points_registry_wx: ragu_primitives::vec::FixedVec::from_fn(|_| {
+                    host_commitment
+                }),
+                stashed_points_ab: ragu_primitives::vec::FixedVec::from_fn(|_| host_commitment),
+                stashed_points_f: ragu_primitives::vec::FixedVec::from_fn(|_| host_commitment),
                 stashed_online_commitments: builder.online_commitments(),
                 online_points: FixedVec::from_fn(|i| builder.native_online_commitment(i)),
                 mesh: FixedVec::from_fn(|i| {

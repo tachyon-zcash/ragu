@@ -105,16 +105,19 @@ use crate::{
 pub(crate) const NESTED_POINTS: usize = 2 + nested::RxIndex::NUM + 3;
 /// The circuit field's values the instance carries, in
 /// [`native_scalars`] order.
-pub(crate) const NATIVE_SCALARS: usize = 9;
+pub(crate) const NATIVE_SCALARS: usize = 12;
 /// One curve's scalar messages: the two $\varepsilon$, the five openings,
 /// $p(1/r)$ and $q(r)$, the batch's values and the IPA's $c$.
 pub(crate) const MESSAGE_SCALARS: usize =
     2 + Derived::ALL.len() + 2 + (Derived::ALL.len() + 2 + OPENED) + 1;
 /// The scalar field's values beyond $v$, $c$ and $c b z$ whose digits the
 /// circuit-field side scales generators by: the `ab` bridge stage's
-/// coefficients, the coordinates of three host-curve commitments and the
-/// alpha (see [`ab_layout`](super::common::ab_layout)).
-pub(crate) const AB_TERMS: usize = 7;
+/// coefficients, the coordinates of the host-curve commitments it holds
+/// and the alpha (see [`ab_layout`](super::common::ab_layout)). The stage
+/// holds the two accumulator commitments and, unless digests bind the
+/// step's own nested commitments, the `ab` points stage's.
+pub(crate) const AB_TERMS: usize =
+    2 * (2 + crate::internal::native::num_points_rounds::<crate::profile::Standard>()) + 1;
 
 /// Positions within the circuit-field side's step binding, the instance
 /// stage's elements that tie the decompression to the step proving it: the
@@ -148,6 +151,11 @@ pub(crate) mod native_scalars {
     pub const RIGHT_Y: usize = 6;
     pub const A_AT_U: usize = 7;
     pub const B_AT_U: usize = 8;
+    /// The digests of the step's own nested commitments fixed before $y$,
+    /// $x$ and $u$.
+    pub const POINTS_DIGEST_Y: usize = 9;
+    pub const POINTS_DIGEST_X: usize = 10;
+    pub const POINTS_DIGEST_U: usize = 11;
 }
 
 /// Positions of the scalar field's instance values within the

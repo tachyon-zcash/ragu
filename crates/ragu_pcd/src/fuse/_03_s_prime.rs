@@ -95,7 +95,9 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 registry_wx1: native.registry_wx1_commitment,
                 native_preamble: builder.native_preamble_commitment(),
                 native_application: application.commitment,
-                native_points_registry_wx: builder.native_points_registry_wx_commitment(),
+                native_points_registry_wx: ragu_primitives::vec::FixedVec::from_fn(|_| {
+                    builder.native_points_registry_wx_commitment()
+                }),
                 randomizer_a: randomizers.native.a_commitment,
                 randomizer_b: randomizers.native.b_commitment,
             },
@@ -179,12 +181,16 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             randomizer_a: randomizer[0],
             randomizer_b: randomizer[1],
         };
-        builder.set_native_points_registry_wx_rx(<native_points::RegistryWxStage<
-            C::NestedCurve,
-            C::Profile,
-        > as StageExt<C::CircuitField, R>>::rx(
-            Blind::random(rng), &witness
-        )?);
+        // The stage fixes these points before y, or their digest does.
+        builder.fix_points_group(self.params, witness.points())?;
+        if crate::internal::native::num_points_rounds::<C::Profile>() == 1 {
+            builder.set_native_points_registry_wx_rx(<native_points::RegistryWxStage<
+                C::NestedCurve,
+                C::Profile,
+            > as StageExt<C::CircuitField, R>>::rx(
+                Blind::random(rng), &witness
+            )?);
+        }
         Ok(())
     }
 }

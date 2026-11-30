@@ -208,13 +208,16 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             b,
             online_points: builder.nested_online_phase::<2>(),
         };
-        builder.set_native_points_ab_rx(<native_points::AbStage<C::NestedCurve, C::Profile> as StageExt<
-            C::CircuitField,
-            R,
-        >>::rx(
-            Blind::random(rng),
-            &witness,
-        )?);
+        // The stage fixes these points before x, or their digest does.
+        builder.fix_points_group(self.params, witness.points())?;
+        if crate::internal::native::num_points_rounds::<C::Profile>() == 1 {
+            builder.set_native_points_ab_rx(
+                <native_points::AbStage<C::NestedCurve, C::Profile> as StageExt<
+                    C::CircuitField,
+                    R,
+                >>::rx(Blind::random(rng), &witness)?,
+            );
+        }
         Ok(())
     }
 }

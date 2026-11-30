@@ -177,7 +177,7 @@ mod pinned {
             over C::CircuitField, in C::Profile: bind_challenges as BindChallenges,
             |_this| Circuit::BindChallenges(index(K));
         impl[C: ProfiledCycle, R: Rank]
-            circuits::bind_endoscalar::Circuit<C, R>,
+            circuits::bind_endoscalar::Circuit<'_, C, R>,
             over C::CircuitField, in C::Profile: bind_endoscalar as BindEndoscalar,
             |_this| Circuit::BindEndoscalar;
         impl[C: ProfiledCycle, R: Rank]
@@ -1331,7 +1331,7 @@ pub fn native_census<C: super::ProfiledCycle, R: Rank, const HEADER_SIZE: usize>
         "native.bind_endoscalar",
         pages.bind_endoscalar,
         counts,
-        circuits::bind_endoscalar::Circuit::<C, R>::new(),
+        circuits::bind_endoscalar::Circuit::<C, R>::new(params),
     )?);
     if native::NumStepCircuits::<C::Profile>::len() > 0 {
         census.push(sized(

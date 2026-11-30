@@ -103,11 +103,11 @@ pub struct ChildWitness<C: Affine, P: Profile> {
     /// in a profile that commits the stage.
     pub stashed_points_preamble: FixedVec<C, crate::internal::native::NumPointsPreamble<P>>,
     /// Stashed commitment from the child's native `registry_wx` points stage.
-    pub stashed_points_registry_wx: C,
+    pub stashed_points_registry_wx: FixedVec<C, crate::internal::native::NumPointsRounds<P>>,
     /// Stashed commitment from the child's native `ab` points stage.
-    pub stashed_points_ab: C,
+    pub stashed_points_ab: FixedVec<C, crate::internal::native::NumPointsRounds<P>>,
     /// Stashed commitment from the child's native `f` points stage.
-    pub stashed_points_f: C,
+    pub stashed_points_f: FixedVec<C, crate::internal::native::NumPointsRounds<P>>,
     /// The child's exported polynomial-query commitments, which this step
     /// opens as its left or right slots.
     pub stashed_online_commitments: [C; NUM_ONLINE_FP_POLYS],
@@ -182,9 +182,11 @@ impl<C: Affine, P: Profile> ChildWitness<C, P> {
             stashed_points_preamble: FixedVec::from_fn(|_| {
                 proof.native_rx_commitment(RxIndex::PointsPreamble)
             }),
-            stashed_points_registry_wx: proof.native_rx_commitment(RxIndex::PointsRegistryWx),
-            stashed_points_ab: proof.native_rx_commitment(RxIndex::PointsAb),
-            stashed_points_f: proof.native_rx_commitment(RxIndex::PointsF),
+            stashed_points_registry_wx: FixedVec::from_fn(|_| {
+                proof.native_rx_commitment(RxIndex::PointsRegistryWx)
+            }),
+            stashed_points_ab: FixedVec::from_fn(|_| proof.native_rx_commitment(RxIndex::PointsAb)),
+            stashed_points_f: FixedVec::from_fn(|_| proof.native_rx_commitment(RxIndex::PointsF)),
             stashed_online_commitments: proof.online_commitments(),
             mesh: proof.nested_mesh_claims.clone().try_into()?,
             online_values: proof.nested_online_values()?.try_into()?,
@@ -305,13 +307,14 @@ pub struct ChildOutput<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> 
         FixedVec<Point<'dr, D, C>, crate::internal::native::NumPointsPreamble<P>>,
     /// Stashed commitment from the child's native `registry_wx` points stage.
     #[ragu(gadget)]
-    pub stashed_points_registry_wx: Point<'dr, D, C>,
+    pub stashed_points_registry_wx:
+        FixedVec<Point<'dr, D, C>, crate::internal::native::NumPointsRounds<P>>,
     /// Stashed commitment from the child's native `ab` points stage.
     #[ragu(gadget)]
-    pub stashed_points_ab: Point<'dr, D, C>,
+    pub stashed_points_ab: FixedVec<Point<'dr, D, C>, crate::internal::native::NumPointsRounds<P>>,
     /// Stashed commitment from the child's native `f` points stage.
     #[ragu(gadget)]
-    pub stashed_points_f: Point<'dr, D, C>,
+    pub stashed_points_f: FixedVec<Point<'dr, D, C>, crate::internal::native::NumPointsRounds<P>>,
     /// The child's exported polynomial-query commitments.
     #[ragu(gadget)]
     pub stashed_online_commitments: FixedVec<Point<'dr, D, C>, online::PolynomialsLen>,
@@ -379,9 +382,11 @@ impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> ChildOutput<'dr, D
                 unified::Exported::P => self.stashed_p.clone(),
                 unified::Exported::Rx(PointsBinding) => self.stashed_points_binding.clone(),
                 unified::Exported::Rx(PointsPreamble) => self.stashed_points_preamble[0].clone(),
-                unified::Exported::Rx(PointsRegistryWx) => self.stashed_points_registry_wx.clone(),
-                unified::Exported::Rx(PointsAb) => self.stashed_points_ab.clone(),
-                unified::Exported::Rx(PointsF) => self.stashed_points_f.clone(),
+                unified::Exported::Rx(PointsRegistryWx) => {
+                    self.stashed_points_registry_wx[0].clone()
+                }
+                unified::Exported::Rx(PointsAb) => self.stashed_points_ab[0].clone(),
+                unified::Exported::Rx(PointsF) => self.stashed_points_f[0].clone(),
                 unified::Exported::Online(slot) => self.stashed_online_commitments[slot].clone(),
                 unified::Exported::Rx(rx) => unreachable!("{rx:?} is not exported"),
             })
@@ -420,9 +425,9 @@ impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> core::ops::Index<R
             Eval => &self.stashed_eval,
             PointsBinding => &self.stashed_points_binding,
             PointsPreamble => &self.stashed_points_preamble[0],
-            PointsRegistryWx => &self.stashed_points_registry_wx,
-            PointsAb => &self.stashed_points_ab,
-            PointsF => &self.stashed_points_f,
+            PointsRegistryWx => &self.stashed_points_registry_wx[0],
+            PointsAb => &self.stashed_points_ab[0],
+            PointsF => &self.stashed_points_f[0],
             PointsWalk => &self.points_walk,
         }
     }
@@ -469,12 +474,18 @@ impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> ChildOutput<'dr, D
             stashed_points_preamble: FixedVec::try_from_fn(|i| {
                 Point::alloc(dr, witness.as_ref().map(|w| w.stashed_points_preamble[i]))
             })?,
-            stashed_points_registry_wx: Point::alloc(
-                dr,
-                witness.as_ref().map(|w| w.stashed_points_registry_wx),
-            )?,
-            stashed_points_ab: Point::alloc(dr, witness.as_ref().map(|w| w.stashed_points_ab))?,
-            stashed_points_f: Point::alloc(dr, witness.as_ref().map(|w| w.stashed_points_f))?,
+            stashed_points_registry_wx: FixedVec::try_from_fn(|i| {
+                Point::alloc(
+                    dr,
+                    witness.as_ref().map(|w| w.stashed_points_registry_wx[i]),
+                )
+            })?,
+            stashed_points_ab: FixedVec::try_from_fn(|i| {
+                Point::alloc(dr, witness.as_ref().map(|w| w.stashed_points_ab[i]))
+            })?,
+            stashed_points_f: FixedVec::try_from_fn(|i| {
+                Point::alloc(dr, witness.as_ref().map(|w| w.stashed_points_f[i]))
+            })?,
             stashed_online_commitments: FixedVec::try_from_fn(|i| {
                 Point::alloc(
                     dr,

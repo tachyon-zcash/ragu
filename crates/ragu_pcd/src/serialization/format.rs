@@ -352,14 +352,14 @@ mod tests {
         assert_eq!(
             Shape::of::<Standard>(),
             Shape {
-                native_rx: 20,
-                nested_points: 66,
-                nested_steps: 8,
-                nested_step_circuits: 7,
-                nested_rx: 19,
+                native_rx: 17,
+                nested_points: 60,
+                nested_steps: 7,
+                nested_step_circuits: 6,
+                nested_rx: 18,
                 nested_online: 0,
-                native_points: 56,
-                native_steps: 7,
+                native_points: 54,
+                native_steps: 6,
                 native_step_circuits: 6,
                 source_polynomials: 0,
             }
@@ -370,11 +370,12 @@ mod tests {
     fn encoded_length_is_a_function_of_profile_and_rank() {
         // Every polynomial of the shape, with `2^rank` coefficients each; a
         // commitment per polynomial plus the nested challenge binding; the
-        // bridge alpha and nine challenges; one circuit index. The envelope
-        // adds 28 bytes.
+        // bridge alpha, nine challenges and the three digests of the step's
+        // own nested commitments; one circuit index. The envelope adds 28
+        // bytes.
         fn payload<R: Rank>() -> usize {
             let polynomials = Shape::of::<Standard>().polynomials();
-            polynomials * R::num_coeffs() * 32 + (polynomials + 1) * 32 + 10 * 32 + 4
+            polynomials * R::num_coeffs() * 32 + (polynomials + 1) * 32 + 13 * 32 + 4
         }
         assert_eq!(
             <Proof<Pasta, WalletRank> as Decode>::encoded_len(Dimensions::of::<WalletRank>()),
@@ -388,11 +389,11 @@ mod tests {
             Proof::<Pasta, WalletRank>::encoded_len(),
             28 + payload::<WalletRank>()
         );
-        // 50 instance points; 17 instance scalars; per side 6+2R points,
+        // 46 instance points; 20 instance scalars; per side 6+2R points,
         // 21 scalars; plus the circuit index and common envelope.
         assert_eq!(
             CompressedProof::<Pasta>::encoded_len::<WalletRank>(),
-            28 + 4 + (50 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
+            28 + 4 + (46 + 20 + 2 * (6 + 2 * 14 + 21)) * 32
         );
     }
 

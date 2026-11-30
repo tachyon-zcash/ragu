@@ -298,6 +298,10 @@ where
             .bridge_s_prime_commitment
             .receive(dr, allocator)?;
         bridge_s_prime_commitment.write(dr, &mut transcript)?;
+        // The digest that fixes the step's own nested commitments of this
+        // round, which `bind_endoscalar` computes.
+        let digest = unified_output.points_digest_y.read(dr, allocator)?;
+        super::super::digest::absorb::<_, _, C::Profile>(dr, &mut transcript, &digest)?;
         let y = transcript.challenge(dr)?;
         let z = transcript.challenge(dr)?;
         (y, z)
@@ -343,6 +347,8 @@ where
     let x = {
         let bridge_ab_commitment = unified_output.bridge_ab_commitment.receive(dr, allocator)?;
         bridge_ab_commitment.write(dr, &mut transcript)?;
+        let digest = unified_output.points_digest_x.read(dr, allocator)?;
+        super::super::digest::absorb::<_, _, C::Profile>(dr, &mut transcript, &digest)?;
         transcript.challenge(dr)?
     };
     unified_output.x.provide(x);
@@ -361,6 +367,8 @@ where
     let u = {
         let bridge_f_commitment = unified_output.bridge_f_commitment.receive(dr, allocator)?;
         bridge_f_commitment.write(dr, &mut transcript)?;
+        let digest = unified_output.points_digest_u.read(dr, allocator)?;
+        super::super::digest::absorb::<_, _, C::Profile>(dr, &mut transcript, &digest)?;
         transcript.challenge(dr)?
     };
     unified_output.u.provide(u);

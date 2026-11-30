@@ -204,15 +204,23 @@ where
         let extra_digits = {
             let a = coordinates(dr, &run.commitment(ab[0]))?;
             let b = coordinates(dr, &run.commitment(ab[1]))?;
-            let points_ab =
-                native_position::<Standard>(native::RxComponent::Rx(native::RxIndex::PointsAb));
-            let points_ab = coordinates(dr, &run.commitment(points_ab))?;
+            // The bridge holds the points stage's commitment only in a
+            // profile that commits the stage.
+            let points_ab = if native::num_points_rounds::<Standard>() == 1 {
+                let position =
+                    native_position::<Standard>(native::RxComponent::Rx(native::RxIndex::PointsAb));
+                Some(coordinates(dr, &run.commitment(position))?)
+            } else {
+                None
+            };
             let mut digits = Vec::with_capacity(tables.ab_terms.len());
             for &(_, which) in &tables.ab_terms {
                 digits.push(match which {
                     AbValue::A(i) => a[i].clone(),
                     AbValue::B(i) => b[i].clone(),
-                    AbValue::PointsAb(i) => points_ab[i].clone(),
+                    AbValue::PointsAb(i) => {
+                        points_ab.as_ref().expect("the stage is committed")[i].clone()
+                    }
                     AbValue::Alpha => run.scalar(nested_scalars::BRIDGE_ALPHA).square(dr)?,
                 });
             }

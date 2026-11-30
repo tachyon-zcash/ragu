@@ -13,7 +13,7 @@ use ragu_circuits::{
     Blind, CircuitExt,
     polynomials::{Rank, sparse},
     registry::CircuitIndex,
-    staging::{Stage, StageExt, StageReader, stage_wire_indices, wires_of},
+    staging::{StageExt, StageReader, stage_wire_indices, wires_of},
 };
 use ragu_core::{
     Cycle, FixedGenerators, Result,
@@ -374,20 +374,44 @@ mod challenge_binding {
     }
 }
 
-/// Read a points-only native stage, excluding its SYSTEM-gate alpha.
-fn stage_points<S: Stage<Fp, R> + Default>(
-    poly: &sparse::Polynomial<Fp, R>,
-) -> Result<Vec<EpAffine>> {
-    let wires = stage_wire_indices::<_, R, S>(|stage| wires_of(&stage))?;
-    assert!(wires.len().is_multiple_of(2));
-    let reader = StageReader::new(poly);
-    Ok(wires
-        .chunks_exact(2)
-        .map(|pair| {
-            EpAffine::from_xy(reader.read(pair[0]), reader.read(pair[1]))
-                .expect("the fixture's staged point must be on curve")
-        })
-        .collect())
+type Walk = points::WalkStage<EpAffine, crate::profile::Standard>;
+
+/// The step's own nested commitments as the native walk stage holds them,
+/// by the challenge each group is fixed before: the digests' groups.
+fn own_groups(proof: &Proof<C, R>) -> Result<[Vec<EpAffine>; 3]> {
+    let reader = StageReader::new(&proof.native_points_walk_rx);
+    let read = |wires: Vec<usize>| -> Vec<EpAffine> {
+        assert!(wires.len().is_multiple_of(2));
+        wires
+            .chunks_exact(2)
+            .map(|pair| {
+                EpAffine::from_xy(reader.read(pair[0]), reader.read(pair[1]))
+                    .expect("the fixture's staged point must be on curve")
+            })
+            .collect()
+    };
+    Ok([
+        read(stage_wire_indices::<_, R, Walk>(|stage| {
+            wires_of(&stage.own[0].registry_wx)
+        })?),
+        read(stage_wire_indices::<_, R, Walk>(|stage| {
+            wires_of(&stage.own[0].ab)
+        })?),
+        read(stage_wire_indices::<_, R, Walk>(|stage| {
+            wires_of(&stage.own[0].f)
+        })?),
+    ])
+}
+
+/// Recompute the three digests from the walk stage's own points, as a
+/// prover that changed one of them would: the digests stand where the
+/// three points stages' commitments stood.
+fn repair_digests(app: &support::App, proof: &mut Proof<C, R>) -> Result<()> {
+    let digests = native::digest::digests_of::<C>(app.params, &own_groups(proof)?)?;
+    proof.points_digest_y = digests[0];
+    proof.points_digest_x = digests[1];
+    proof.points_digest_u = digests[2];
+    Ok(())
 }
 
 fn walk_inputs(
@@ -395,15 +419,7 @@ fn walk_inputs(
     left: &Proof<C, R>,
     right: &Proof<C, R>,
 ) -> Result<points::Inputs<EpAffine, crate::profile::Standard>> {
-    let f = stage_points::<points::FStage<EpAffine, crate::profile::Standard>>(
-        &proof.native_points_f_rx,
-    )?;
-    let wx = stage_points::<points::RegistryWxStage<EpAffine, crate::profile::Standard>>(
-        &proof.native_points_registry_wx_rx,
-    )?;
-    let ab = stage_points::<points::AbStage<EpAffine, crate::profile::Standard>>(
-        &proof.native_points_ab_rx,
-    )?;
+    let [wx, ab, f] = own_groups(proof)?;
     let mut points = alloc::vec![f[1]];
     points.extend(nested::pcs::child_commitments(left));
     points.extend(nested::pcs::child_commitments(right));
@@ -457,6 +473,9 @@ fn native_instance(proof: &Proof<C, R>) -> native::unified::Instance<C> {
         nested_a_commitment: proof.nested_a_commitment(),
         nested_b_commitment: proof.nested_b_commitment(),
         nested_registry_xy_commitment: proof.nested_registry_xy_commitment(),
+        points_digest_y: proof.points_digest_y,
+        points_digest_x: proof.points_digest_x,
+        points_digest_u: proof.points_digest_u,
         coverage: native::unified::Coverage::default(),
     }
 }
@@ -495,12 +514,6 @@ fn install_walk(
             &inputs.binding,
         )?;
     proof.native_points_binding_commitment.0 = native_commit(app, &proof.native_points_binding_rx);
-    proof.native_points_f_rx = <points::FStage<EpAffine, crate::profile::Standard> as StageExt<
-        Fp,
-        R,
-    >>::rx(blind(&proof.native_points_f_rx), &inputs.f)?;
-    proof.native_points_f_commitment.0 = native_commit(app, &proof.native_points_f_rx);
-
     let binding_copy = stage_wire_indices::<
         _,
         R,
@@ -512,18 +525,6 @@ fn install_walk(
         &support::coordinates(proof.native_points_binding_commitment.0),
     );
     proof.bridge_preamble_commitment = nested_commit(app, &proof.bridge_preamble_rx);
-    let f_copy = stage_wire_indices::<
-        _,
-        R,
-        nested::stages::f::Stage<EqAffine, R, crate::profile::Standard>,
-    >(|stage| wires_of(&stage.native_points_f))?;
-    support::set_wires(
-        Arc::make_mut(&mut proof.bridge_f_rx),
-        &f_copy,
-        &support::coordinates(proof.native_points_f_commitment.0),
-    );
-    proof.bridge_f_commitment = nested_commit(app, &proof.bridge_f_rx);
-
     let bits = extract_endoscalar(proof.pre_beta())?;
     let walked = inputs.walk();
     let walk = points::WalkWitness::new(
@@ -533,6 +534,7 @@ fn install_walk(
             native::NumPoints<crate::profile::Standard>,
             native::Endoscalings<crate::profile::Standard>,
         >::new(bits, &walked),
+        inputs,
     );
     assert_eq!(walk.p(), proof.nested_p_commitment());
     assert_eq!(
@@ -545,6 +547,7 @@ fn install_walk(
             &walk,
         )?;
     proof.native_points_walk_commitment.0 = native_commit(app, &proof.native_points_walk_rx);
+    repair_digests(app, proof)?;
     for step in 0..native::NUM_ENDOSCALING_STEP_CIRCUITS {
         let trace = native::circuits::endoscaling_step::Circuit::<C, R>::new(step)
             .trace(native::circuits::endoscaling_step::Witness {
@@ -561,7 +564,7 @@ fn install_walk(
         proof.native_endoscaling_step_commitments[step].0 =
             native_commit(app, &proof.native_endoscaling_step_rxs[step]);
     }
-    let trace = native::circuits::bind_endoscalar::Circuit::<C, R>::new()
+    let trace = native::circuits::bind_endoscalar::Circuit::<C, R>::new(app.params)
         .trace(native::circuits::bind_endoscalar::Witness {
             unified: native_instance(proof),
             inputs,
@@ -848,16 +851,15 @@ mod claim_values {
                 selector,
             );
             proof.nested_a_commitment.0 = nested_commit(app, &proof.nested_a_poly);
-            let wires =
-                stage_wire_indices::<_, R, points::AbStage<EpAffine, crate::profile::Standard>>(
-                    |stage| wires_of(&stage.a),
-                )?;
+            let wires = stage_wire_indices::<_, R, Walk>(|stage| wires_of(&stage.own[0].ab.a))?;
             support::set_wires(
-                &mut proof.native_points_ab_rx,
+                &mut proof.native_points_walk_rx,
                 &wires,
                 &support::coordinates(proof.nested_a_commitment.0),
             );
-            proof.native_points_ab_commitment.0 = native_commit(app, &proof.native_points_ab_rx);
+            proof.native_points_walk_commitment.0 =
+                native_commit(app, &proof.native_points_walk_rx);
+            repair_digests(app, &mut proof)?;
         }
         // Repair the deterministic AB bridge too, so this is not a mismatch
         // between a newly committed A and an old cached AB bridge.
@@ -869,7 +871,9 @@ mod claim_values {
                 }),
                 a: proof.native_a_commitment.0,
                 b: proof.native_b_commitment.0,
-                native_points_ab: proof.native_points_ab_commitment.0,
+                native_points_ab: ragu_primitives::vec::FixedVec::from_fn(|_| {
+                    unreachable!("Standard binds its own points by digests")
+                }),
             },
         )?;
         proof.bridge_ab_commitment.0 = nested_commit(app, &bridge);

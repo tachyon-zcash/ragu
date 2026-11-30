@@ -804,13 +804,21 @@ impl Source for NestedPositions {
 pub(crate) fn native_claims() -> Result<Vec<ClaimPlan>> {
     let mut planner = Planner { claims: Vec::new() };
     native::claims::build::<Standard, _, _>(&NativePositions, &mut planner)?;
+    // The two points bindings are over the stage that holds those points in
+    // the wallet's profile; the wire degrees do not depend on the rank the
+    // positions are read at.
+    let persistent = native::stages::points::persistent_wires::<
+        <ragu_core::pasta::Pasta as ragu_core::Cycle>::NestedCurve,
+        ragu_circuits::polynomials::WalletRank,
+        Standard,
+    >()?;
     planner.masked(
         [
             native::RxIndex::Preamble,
             native::RxIndex::Query,
             native::RxIndex::Eval,
-            native::RxIndex::PointsAb,
-            native::RxIndex::PointsF,
+            persistent.ab.0,
+            persistent.registry_xy.0,
         ]
         .map(|index| native_position::<Standard>(native::RxComponent::Rx(index))),
     );
