@@ -124,6 +124,12 @@ impl Invocation {
     }
 }
 
+/// A constraint or routine call emitted by the root of the circuit.
+pub(super) enum Root<'a> {
+    Constraint(usize),
+    Invocation(usize, &'a Invocation),
+}
+
 /// What one walk of a circuit emits: as emitted, over the gates' wires and
 /// the virtual wires the circuit makes of them, and with every wire
 /// followed back to the gates' wires.
@@ -150,6 +156,9 @@ pub(super) struct Recording<F> {
     /// when it was emitted: empty until the recording is
     /// [expanded](Self::expanded).
     pub(super) constraints: Vec<(usize, Vec<(u32, F)>)>,
+    /// The input wires of each root invocation, expanded over the gates.
+    /// Filled by the planning walk ([`Self::of`]).
+    pub(super) invocation_inputs: Vec<Vec<Vec<(u32, F)>>>,
     /// Each wire of the public output over the gates' wires, likewise.
     pub(super) outputs: Vec<Vec<(u32, F)>>,
 }
@@ -164,6 +173,26 @@ impl<F: Field> Recording<F> {
         let mut dr = Prober::new();
         raw::orchestrate(&mut dr, &CircuitAdapterRef(circuit), Empty)?;
         Ok(dr.recording.expanded())
+    }
+
+    /// The root constraints and routine calls in emission order. Calls
+    /// with no constraints still appear at their recorded positions.
+    pub(super) fn root(&self) -> impl Iterator<Item = Root<'_>> {
+        let mut start = 0;
+        self.invocations
+            .iter()
+            .map(Some)
+            .chain(core::iter::once(None))
+            .enumerate()
+            .flat_map(move |(index, invocation)| {
+                let end = invocation.map_or(self.raw.len(), |call| call.constraints.start);
+                let constraints = (start..end).map(Root::Constraint);
+                let call = invocation.map(|call| {
+                    start = call.constraints.end;
+                    Root::Invocation(index, call)
+                });
+                constraints.chain(call)
+            })
     }
 
     /// The gates each routine the circuit calls allocates, in the order
@@ -210,12 +239,25 @@ impl<F: Field> Recording<F> {
 
     /// Walks `circuit`, and follows every wire back to the gates' wires.
     pub(super) fn of<C: Circuit<F>>(circuit: &C) -> Result<Self> {
-        Ok(Self::raw_of(circuit)?.expanded())
+        use maybe_rayon::prelude::*;
+
+        let mut recording = Self::raw_of(circuit)?.expanded();
+        recording.invocation_inputs = (0..recording.invocations.len())
+            .into_par_iter()
+            .map(|index| {
+                recording.invocations[index]
+                    .inputs
+                    .clone()
+                    .map(|name| recording.expand(vec![(VIRTUAL | name as u32, F::ONE)]))
+                    .collect()
+            })
+            .collect();
+        Ok(recording)
     }
 
-    /// The recording with every constraint and every wire of the public
-    /// output followed back to the gates' wires.
-    pub(super) fn expanded(mut self) -> Self {
+    /// The recording with constraints and public output wires followed
+    /// back to the gates.
+    fn expanded(mut self) -> Self {
         use maybe_rayon::prelude::*;
 
         // Each is followed back on its own.
@@ -234,17 +276,6 @@ impl<F: Field> Recording<F> {
         self.constraints = constraints;
         self.outputs = outputs;
         self
-    }
-
-    /// Expands each input of a page-level routine to its gate wires.
-    pub(super) fn invocation_inputs(
-        &self,
-        invocation: &Invocation,
-    ) -> impl Iterator<Item = Vec<(u32, F)>> {
-        invocation
-            .inputs
-            .clone()
-            .map(|name| self.expand(vec![(VIRTUAL | name as u32, F::ONE)]))
     }
 
     /// Expands raw terms into a linear combination of gates' wires, in
@@ -309,6 +340,7 @@ impl<F: Field> Prober<F> {
                 raw_outputs: Vec::new(),
                 invocations: Vec::new(),
                 constraints: Vec::new(),
+                invocation_inputs: Vec::new(),
                 outputs: Vec::new(),
             },
             open: Vec::new(),

@@ -21,7 +21,7 @@ use udon::field::Field;
 
 use super::{
     Layout, ONE, PageReport, Pageable, Pages, PagingReport, Plan, Stages, VIRTUAL,
-    record::{Invocation, Recording, VIRTUAL_LIMIT},
+    record::{Invocation, Recording, Root, VIRTUAL_LIMIT},
     refuse,
     replay::{Body, Program, Step, Terms},
 };
@@ -152,22 +152,19 @@ impl Costs {
                 }
             }
         };
-        let mut root_start = 0;
-        for invocation in &recording.invocations {
-            for (_, terms) in &recording.constraints[root_start..invocation.constraints.start] {
-                name(terms, None);
-            }
-            // The invocation's constraints read these inputs locally.
-            // Count the inputs once here, including unconstrained inputs.
-            root_start = invocation.constraints.end;
-            if let Some(home) = invocation.caller_gate().and_then(place) {
-                for terms in recording.invocation_inputs(invocation) {
-                    name(&terms, Some(home));
+        for step in recording.root() {
+            match step {
+                Root::Constraint(index) => name(&recording.constraints[index].1, None),
+                Root::Invocation(index, invocation) => {
+                    // The invocation's constraints read these inputs locally.
+                    // Count the inputs once, including unconstrained inputs.
+                    if let Some(home) = invocation.caller_gate().and_then(place) {
+                        for terms in &recording.invocation_inputs[index] {
+                            name(terms, Some(home));
+                        }
+                    }
                 }
             }
-        }
-        for (_, terms) in &recording.constraints[root_start..] {
-            name(terms, None);
         }
         // The public output is the last page's (see `arrange`), so each of
         // its wires is named at the end of the circuit: what it has of an
@@ -399,20 +396,15 @@ impl<F: Field> Draft<F> {
     /// have, so it enforces no more terms than the circuit does.
     pub(super) fn compile(&mut self, recording: &Recording<F>) {
         let mut compiler = Compiler::new(self, recording);
-        let mut invocations = recording.invocations.iter().enumerate().peekable();
-        let mut within = 0;
-        for (index, (_, terms)) in recording.raw.iter().enumerate() {
-            // A routine is called where the circuit calls it, and what it
-            // enforces is its body's.
-            while let Some((which, invocation)) =
-                invocations.next_if(|(_, invocation)| invocation.constraints.start == index)
-            {
-                compiler.invoke(which, invocation);
-                within = invocation.constraints.end;
-            }
-            if index < within {
-                continue;
-            }
+        for step in recording.root() {
+            let index = match step {
+                Root::Constraint(index) => index,
+                Root::Invocation(index, invocation) => {
+                    compiler.invoke(index, invocation);
+                    continue;
+                }
+            };
+            let (_, terms) = &recording.raw[index];
             let links = u32::try_from(index)
                 .ok()
                 .and_then(|index| self.links.get(&index))
@@ -421,9 +413,6 @@ impl<F: Field> Draft<F> {
             let named = compiler.named(home, terms, links);
             compiler.programs[home].enforce_zero(coeffs(named));
             compiler.define(terms, links);
-        }
-        for (which, invocation) in invocations {
-            compiler.invoke(which, invocation);
         }
         // The public output's wires are the last page's: the others only
         // hold slots to what it reads of them.
@@ -1131,24 +1120,21 @@ impl<F: Field> Arranger<'_, F> {
         );
     }
 
-    /// The page that calls a routine, and the slots it reads for each wire
-    /// of the routine's input, which are added to `invocations`.
+    /// Gives a routine's page and the slots it reads for each input wire.
     fn invoke(
         &mut self,
-        recording: &Recording<F>,
         invocation: &Invocation,
-        invocations: &mut Vec<(u32, Vec<Vec<Link<F>>>)>,
-    ) -> usize {
+        inputs: &[Vec<(u32, F)>],
+    ) -> (u32, Vec<Vec<Link<F>>>) {
         let caller = invocation
             .caller_gate()
             .and_then(|gate| self.page_of(gate))
             .unwrap_or(0);
-        let links = recording
-            .invocation_inputs(invocation)
-            .map(|wire| self.read(&wire, Some(caller), invocation.gates.start).1)
+        let links = inputs
+            .iter()
+            .map(|wire| self.read(wire, Some(caller), invocation.gates.start).1)
             .collect();
-        invocations.push((u32::try_from(caller).expect("pages fit a u32"), links));
-        caller
+        (u32::try_from(caller).expect("pages fit a u32"), links)
     }
 
     /// As [`home`](Self::home), for what need not be a constraint: a wire
@@ -1303,36 +1289,26 @@ fn arrange<F: Field>(
     let mut homes = Vec::with_capacity(recording.constraints.len());
     let mut links = BTreeMap::new();
     let mut invocations = Vec::with_capacity(recording.invocations.len());
-    let mut next = recording.invocations.iter().peekable();
-    let mut within = 0..0;
-    let mut caller = 0;
-    for (index, (at, terms)) in recording.constraints.iter().enumerate() {
-        // A routine is called on one page, which holds its gates: the
-        // page the walk is on, for a routine without gates. That page
-        // makes each wire of the routine's input in full, as the last
-        // page does each wire of the public output, and what the routine
-        // enforces is over its inputs and its own gates, so it reads no
-        // slot itself.
-        while let Some(invocation) =
-            next.next_if(|invocation| invocation.constraints.start == index)
-        {
-            caller = arranger.invoke(recording, invocation, &mut invocations);
-            within = invocation.constraints.clone();
+    for step in recording.root() {
+        match step {
+            Root::Constraint(index) => {
+                let (at, terms) = &recording.constraints[index];
+                let (home, read) = arranger.home(terms, None, *at);
+                homes.push(u32::try_from(home).expect("pages fit a u32"));
+                if !read.is_empty() {
+                    links.insert(u32::try_from(index).expect("constraints fit a u32"), read);
+                }
+            }
+            Root::Invocation(index, invocation) => {
+                let (caller, inputs) =
+                    arranger.invoke(invocation, &recording.invocation_inputs[index]);
+                for (_, terms) in &recording.constraints[invocation.constraints.clone()] {
+                    arranger.within(terms, caller as usize);
+                    homes.push(caller);
+                }
+                invocations.push((caller, inputs));
+            }
         }
-        if within.contains(&index) {
-            arranger.within(terms, caller);
-            homes.push(u32::try_from(caller).expect("pages fit a u32"));
-            continue;
-        }
-        let index = u32::try_from(index).expect("constraints fit a u32");
-        let (home, read) = arranger.home(terms, None, *at);
-        homes.push(u32::try_from(home).expect("pages fit a u32"));
-        if !read.is_empty() {
-            links.insert(index, read);
-        }
-    }
-    for invocation in next {
-        arranger.invoke(recording, invocation, &mut invocations);
     }
     // The public output binds one instance polynomial, so one page holds
     // every wire of it: the last.
