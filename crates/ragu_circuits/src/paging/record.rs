@@ -112,7 +112,40 @@ pub(super) struct Invocation {
     pub(super) invocations: Vec<Invocation>,
 }
 
+/// Work emitted directly by an invocation between two child calls.
+pub(super) struct LocalSpan {
+    pub(super) gates: Range<usize>,
+    pub(super) adds: Range<usize>,
+    pub(super) constraints: Range<usize>,
+}
+
 impl Invocation {
+    /// Each run of local work and the child called immediately after it.
+    /// Empty runs preserve adjacent calls, including calls that allocate no gates.
+    pub(super) fn local_spans(&self) -> impl Iterator<Item = (LocalSpan, Option<&Self>)> {
+        let mut gates = self.gates.start;
+        let mut adds = self.internal.start;
+        let mut constraints = self.constraints.start;
+        self.invocations
+            .iter()
+            .map(Some)
+            .chain([None])
+            .map(move |child| {
+                let span = LocalSpan {
+                    gates: gates..child.map_or(self.gates.end, |c| c.gates.start),
+                    adds: adds..child.map_or(self.internal.end, |c| c.inputs.start),
+                    constraints: constraints
+                        ..child.map_or(self.constraints.end, |c| c.constraints.start),
+                };
+                if let Some(child) = child {
+                    gates = child.gates.end;
+                    adds = child.outputs.end;
+                    constraints = child.constraints.end;
+                }
+                (span, child)
+            })
+    }
+
     /// The gate whose page replays this call. A call with no gates uses
     /// the page reached just before the call, or the first page.
     pub(super) fn caller_gate(&self) -> Option<usize> {
