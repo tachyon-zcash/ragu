@@ -479,6 +479,105 @@ impl<'dr, D: Driver<'dr>> Endoscalar<'dr, D> {
         dr.routine(GroupScale::new(), (self.clone(), p.clone()))
     }
 
+    /// Scales a point while allowing a page cut within the scaling.
+    ///
+    /// This emits the same constraints as [`Self::group_scale`] without
+    /// grouping the walk into a single routine. Use it when the circuit's
+    /// page layout needs to cut between digits of the walk.
+    ///
+    /// # Errors
+    ///
+    /// Returns a witness-generation error if the walk encounters an
+    /// incomplete-addition exceptional case.
+    pub fn group_scale_inline<C: Affine<Base = D::F>>(
+        &self,
+        dr: &mut D,
+        p: &Point<'dr, D, C>,
+    ) -> Result<Point<'dr, D, C>> {
+        GroupScale::new().execute(dr, (self.clone(), p.clone()), D::unit())
+    }
+
+    /// Scales a constant base by this endoscalar.
+    ///
+    /// Each digit selects a signed multiple of its radix-3 power of the base.
+    /// The resulting sum is the same scalar multiplication as
+    /// [`Self::group_scale`], with the powers of three computed outside the
+    /// circuit. The base must be an affine nonidentity point.
+    ///
+    /// # Soundness
+    ///
+    /// The bit selectors give the exact digit points. Immediately before a
+    /// digit of weight $3^j$, the accumulator is $3^{j+1}$ times the
+    /// corresponding accumulator of [`Self::group_scale`]. Its coefficient
+    /// has larger norm than the digit's, so the same Pasta norm bounds rule
+    /// out equal or opposite input points at every incomplete addition.
+    ///
+    /// # Errors
+    ///
+    /// Returns an initialization error if a constant table point is the
+    /// identity, or a witness error if an addition fails.
+    pub fn group_scale_fixed<C: Affine<Base = D::F>>(
+        &self,
+        dr: &mut D,
+        base: C,
+    ) -> Result<Point<'dr, D, C>> {
+        let mut power = base.to_projective();
+        let mut table = Vec::with_capacity(2 * ENDOSCALAR_DIGITS + 1);
+        for _ in 0..ENDOSCALAR_DIGITS {
+            table.push(power);
+            table.push(power - power.endomorphism());
+            power = power.double() + power;
+        }
+        table.push(power.double());
+        let mut points = alloc::vec![C::identity(); table.len()];
+        C::batch_to_affine(&table, &mut points);
+
+        let coordinates = |point: &C| {
+            point.coordinates().ok_or_else(|| {
+                Error::Initialization("fixed endoscalar table contains the identity".into())
+            })
+        };
+        let (initial, digits) = points.split_last().expect("the table has an initial point");
+        let mut bits = self.bits();
+        let one = Element::one();
+        let signed = |dr: &mut D, s: Element<'dr, D>| {
+            one.add_coeff(dr, &s, Coeff::NegativeArbitrary(D::F::from(2)))
+        };
+        let point =
+            |x, y| Point::new_unchecked(Nonzero::new_unchecked(x), Nonzero::new_unchecked(y));
+        let (x, y) = coordinates(initial)?;
+        let s = bits.next().unwrap().element();
+        let e = bits.next().unwrap().element();
+        let x = Element::constant(dr, x).add_coeff(
+            dr,
+            &e,
+            Coeff::Arbitrary(x * (D::F::ZETA - D::F::ONE)),
+        );
+        let y = signed(dr, s).scale(dr, Coeff::Arbitrary(y));
+        let mut acc = point(x, y);
+        let mut bank = NonzeroBank::new_unchecked();
+
+        for pair in digits.rchunks_exact(2) {
+            let (x, y) = coordinates(&pair[0])?;
+            let (x_both, y_both) = coordinates(&pair[1])?;
+            let s = bits.next().unwrap().element();
+            let e1 = bits.next().unwrap().element();
+            let e2 = bits.next().unwrap().element();
+            let dx1 = x * (D::F::ZETA - D::F::ONE);
+            let dx2 = x * (D::F::ZETA.square() - D::F::ONE);
+            let both = e1.mul(dr, &e2)?;
+            let xd = Element::constant(dr, x)
+                .add_coeff(dr, &e1, Coeff::Arbitrary(dx1))
+                .add_coeff(dr, &e2, Coeff::Arbitrary(dx2))
+                .add_coeff(dr, &both, Coeff::Arbitrary(x_both - x - dx1 - dx2));
+            let yd = Element::constant(dr, y).add_coeff(dr, &both, Coeff::Arbitrary(y_both - y));
+            let yd = signed(dr, s).mul(dr, &yd)?;
+            acc = acc.add_incomplete(dr, &point(xd, yd), &mut bank)?;
+        }
+        assert!(bits.next().is_none());
+        Ok(acc)
+    }
+
     /// Lifts this endoscalar to a field element (scales $1$ by the endoscalar).
     ///
     /// Computes the scalar $k$ of [`group_scale`](Self::group_scale) by
@@ -720,6 +819,103 @@ impl<'dr, D: Driver<'dr>> HoistedEndoscalar<'dr, D> {
 impl<'dr, D: Driver<'dr>> Consistent<'dr, D> for HoistedEndoscalar<'dr, D> {
     fn enforce_consistent(&self, dr: &mut D) -> Result<()> {
         Self::alloc(dr, self.endoscalar.value.clone())?.enforce_conservative_equal(dr, self)
+    }
+}
+
+/// A staged endoscalar with each digit's products packed into a gate.
+///
+/// Its output wires are the 47 rows `(p, s, q, !e1)`, where
+/// `p = e1 * e2` and `q = p * s`, followed by the `e2` bits and the two
+/// initial bits. Each row satisfies `p * s = q` and `q * !e1 = 0`.
+#[derive(Gadget)]
+pub struct PackedEndoscalar<'dr, D: Driver<'dr>> {
+    #[ragu(gadget)]
+    rows: FixedVec<PackedDigit<'dr, D>, ConstLen<ENDOSCALAR_DIGITS>>,
+    #[ragu(gadget)]
+    e2: FixedVec<Boolean<'dr, D>, ConstLen<ENDOSCALAR_DIGITS>>,
+    #[ragu(gadget)]
+    initial: FixedVec<Boolean<'dr, D>, ConstLen<2>>,
+    #[ragu(value)]
+    value: DriverValue<D, Uendo>,
+}
+
+#[derive(Gadget)]
+struct PackedDigit<'dr, D: Driver<'dr>> {
+    #[ragu(gadget)]
+    p: Boolean<'dr, D>,
+    #[ragu(gadget)]
+    sign: Boolean<'dr, D>,
+    #[ragu(gadget)]
+    q: Boolean<'dr, D>,
+    #[ragu(gadget)]
+    not_e1: Boolean<'dr, D>,
+}
+
+impl<'dr, D: Driver<'dr>> PackedEndoscalar<'dr, D> {
+    /// Builds the gadget emitted by an endoscalar stage's witness method.
+    ///
+    /// # Errors
+    /// Propagates any wire allocation error.
+    pub fn alloc(dr: &mut D, value: DriverValue<D, Uendo>) -> Result<Self> {
+        let rows = FixedVec::try_from_fn(|i| {
+            let base = 2 + 3 * i;
+            let input = value.as_ref();
+            Ok(PackedDigit {
+                p: Boolean::alloc(
+                    dr,
+                    &mut (),
+                    input.map(|v| v.bit(base + 1) && v.bit(base + 2)),
+                )?,
+                sign: Boolean::alloc(dr, &mut (), value.as_ref().map(|v| v.bit(base)))?,
+                q: Boolean::alloc(
+                    dr,
+                    &mut (),
+                    value
+                        .as_ref()
+                        .map(|v| v.bit(base) && v.bit(base + 1) && v.bit(base + 2)),
+                )?,
+                not_e1: Boolean::alloc(dr, &mut (), value.as_ref().map(|v| !v.bit(base + 1)))?,
+            })
+        })?;
+        let e2 = FixedVec::try_from_fn(|i| {
+            Boolean::alloc(dr, &mut (), value.as_ref().map(|v| v.bit(4 + 3 * i)))
+        })?;
+        let initial = FixedVec::try_from_fn(|i| {
+            Boolean::alloc(dr, &mut (), value.as_ref().map(|v| v.bit(i)))
+        })?;
+        Ok(Self {
+            rows,
+            e2,
+            initial,
+            value,
+        })
+    }
+
+    /// Reconstructs the walk gadget. The circuit owning its wire contracts
+    /// must enforce consistency on the result.
+    ///
+    /// # Errors
+    /// Propagates errors from remapping the wires.
+    pub fn unpack(&self, dr: &mut D) -> Result<HoistedEndoscalar<'dr, D>> {
+        let mut bits = Vec::with_capacity(ENDOSCALAR_BITS);
+        let mut products = Vec::with_capacity(ENDOSCALAR_PRODUCTS);
+        for initial in self.initial.iter() {
+            bits.push(Demoted::new(initial)?);
+        }
+        for (row, e2) in self.rows.iter().zip(self.e2.iter()) {
+            bits.push(Demoted::new(&row.sign)?);
+            bits.push(Demoted::new(&row.not_e1.not(dr))?);
+            bits.push(Demoted::new(e2)?);
+            products.push(Demoted::new(&row.p)?);
+            products.push(Demoted::new(&row.q)?);
+        }
+        Ok(HoistedEndoscalar {
+            endoscalar: Endoscalar {
+                bits: bits.into_iter().collect_fixed()?,
+                value: self.value.clone(),
+            },
+            products: products.into_iter().collect_fixed()?,
+        })
     }
 }
 
@@ -1237,6 +1433,8 @@ mod tests {
             let a = my_extracted.group_scale(dr, &p)?;
             let b = allocated.group_scale(dr, &p)?;
             assert_eq!(a.value().take(), b.value().take());
+            let fixed = my_extracted.group_scale_fixed(dr, EpAffine::generator())?;
+            assert_eq!(fixed.value().take(), a.value().take());
 
             Ok(())
         })?;
