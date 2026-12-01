@@ -273,12 +273,11 @@ points.
 
 ## Shape {#shape}
 
-The size of each side depends on the size of the other. The nested
-[walk](walks.md) folds a point for every native rx polynomial, and its
-endoscaling steps are nested rx polynomials. The native walk folds a point for
-every nested rx polynomial, and its endoscaling steps are native rx polynomials.
-With four endoscalings per endoscaling step, the standard profile has these
-counts.
+Each [walk](walks.md) folds commitments to the opposite side's rx polynomials
+from both child proofs. An rx polynomial added by a walk step therefore adds
+two endoscalings to the opposite walk, one per child.
+
+The table records the earlier layout with four endoscalings per step.
 
 | Quantity | Arithmetic | Value |
 |---|---|---|
@@ -304,9 +303,38 @@ The walk of each side is sized by the batch of the other side. The nested walk
 has $122$ points because the native batch has $121$ polynomials beside $f$, and
 the native walk has $108$ because the nested batch has $107$.
 
-In the code these counts are constants of the `internal::native` and
+In the code Standard's counts are constants of the `internal::native` and
 `internal::nested` modules of `ragu_pcd`. The number of native endoscaling
 steps is pinned, and a compile-time assertion holds it to the size of the
 native walk. The nested counts are derived from the native ones. The tests of
 `internal` assert the claim counts, the index orders and the stage positions of
 [Stage Contents](stage_contents.md).
+
+### Walk Convergence {#walk-convergence}
+
+Let $k_p$ and $k_q$ be the native and nested capacities in endoscalings per
+step, and let $r_p$ and $r_q$ be the numbers of rx polynomials that a
+standalone step adds on each side.
+
+Each walk uses its first point as its initial accumulator and performs
+one endoscaling per remaining point. Let $B_p$ and $B_q$ be the native
+and nested endoscaling counts before adding the commitments from
+standalone walk circuits. With $s_p$ and $s_q$ standalone steps, the
+native and nested walks respectively need
+
+$$B_p + 2r_q s_q, \qquad B_q + 2r_p s_p$$
+
+endoscalings. The shape solver divides each workload by its capacity and
+rounds up to a whole step, with a minimum of one. If an existing circuit
+handles a final step, its commitment is already in the base count. The
+solver starts with one native step, computes the nested count, and uses
+it to update the native count until it stabilizes.
+
+Before rounding, an extra standalone native step induces $2r_p/k_q$ nested
+steps, and an extra standalone nested step induces $2r_q/k_p$ native steps.
+One full pass around the cycle multiplies the extra work by
+$4r_p r_q/(k_p k_q)$. The profile check requires $k_p k_q > 4r_p r_q$.
+
+With one rx polynomial per step and a shared capacity $k > 2$, the
+unrounded ratio is $2/k$ per round and $4/k^2$ for a full pass back to the
+same side. Summing all rounds gives $k/(k - 2)$ times the initial round.
