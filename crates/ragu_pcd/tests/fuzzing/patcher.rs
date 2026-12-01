@@ -39,8 +39,8 @@
 //! * the stage values it checks against an in-circuit computation: the
 //!   collapsed claims `fold` folds to, the step's own output header
 //!   and circuit id `fold` pins in the base case, the $k(y)$ evaluations
-//!   `hashes` recomputes, the `batch_eval` bridge $k(y)$ evaluations
-//!   `fold` checks, the sponge state `hashes` saves. These are
+//!   `transcript` recomputes, the `batch_eval` bridge $k(y)$ evaluations
+//!   `fold` checks. These are
 //!   reserved stage wires, committed outside the circuit, and the circuit
 //!   that checks them is the one that binds them.
 //!

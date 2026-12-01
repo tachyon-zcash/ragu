@@ -183,7 +183,7 @@ pub struct Proof<C: Cycle, R: Rank> {
     pub(crate) native_compute_v_rx: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_bind_challenges_rxs: Vec<sparse::Polynomial<C::CircuitField, R>>,
     // The native endoscaling walk over the nested batch's commitments: the
-    // endoscalar binding circuit with the final step, the standalone steps,
+    // final walk step, the standalone steps,
     // the five points input stages, and the walk stage holding the
     // endoscalar's bits and the interstitials.
     pub(crate) native_bind_endoscalar_rx: sparse::Polynomial<C::CircuitField, R>,
@@ -206,7 +206,7 @@ pub struct Proof<C: Cycle, R: Rank> {
     /// In a profile with a statement circuit, the opening point of the
     /// left input's first slot (see [`online::step_binding`]). That point
     /// exposes the staged digest in a decompression step. The step's
-    /// `hashes` exports the point after the output header and circuit id.
+    /// `transcript` exports the point after the output header and circuit id.
     /// The parent binds its copy to that export. Empty for a profile without
     /// a statement circuit.
     pub(crate) step_binding: Vec<C::CircuitField>,
@@ -249,8 +249,8 @@ pub struct Proof<C: Cycle, R: Rank> {
     // commitment): the lifts of this step's native challenges, the
     // base-case sign and the lift of `pre_beta`.
     pub(crate) nested_challenges_rx: sparse::Polynomial<C::ScalarField, R>,
-    // The nested challenge binding exported in the native unified instance.
-    // Standard stores the full commitment. A separate collapse adds beta.
+    // The challenge stage's commitment without its beta term, exported in
+    // the native unified instance. A parent's native `fold` adds beta's.
     pub(crate) nested_challenges_binding: C::NestedCurve,
 
     // Nested instance circuits (ScalarField, NestedCurve commitments): the

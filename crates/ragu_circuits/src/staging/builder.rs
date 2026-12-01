@@ -35,7 +35,7 @@
 //!
 //! ## Example
 //!
-//! See the `compute_v` module in `ragu_pcd` crate for a real-world multi-stage
+//! See the `batch_eval` module in `ragu_pcd` crate for a real-world multi-stage
 //! circuit, or the [staging chapter] in the book.
 //!
 //! See the parent module's [stage output contracts] section for what

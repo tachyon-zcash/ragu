@@ -82,12 +82,12 @@ const NESTED_CARRY: usize = 192;
 /// circuits, one for each side, laid out as its extension, which an
 /// aggregator proves at [`AggregatorRank`], the wallet's: each polynomial a
 /// profile adds is one more commitment the
-/// fuse's hashing circuits absorb, one more evaluation its compute-v
-/// circuit takes, two more claims its collapse circuits fold and a longer
-/// walk whose every step loads the longer points stage. At narrow header
-/// widths the walk steps use eight endoscalings
+/// fuse's `transcript` circuit absorbs, one more evaluation its `batch_eval`
+/// circuit takes, two more claims its `fold` circuits fold and a longer
+/// walk whose every step loads the longer points stage. The walk steps
+/// use eight endoscalings
 /// ([`ENDOSCALINGS_PER_STEP`](Self::ENDOSCALINGS_PER_STEP)) and fit whole.
-/// The nested collapse circuit uses two pages. The hooks
+/// The nested `fold` circuit uses two pages. The hooks
 /// refuse any other rank.
 ///
 /// Decompression takes header sizes from 1 through 195 field elements.

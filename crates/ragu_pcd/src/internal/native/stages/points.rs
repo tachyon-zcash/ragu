@@ -49,13 +49,13 @@
 //! [`Binding`](crate::profile::Binding)). [`WalkStage`], committed after
 //! $\beta$, holds the endoscalar's
 //! bits and the walk's interstitials and closes the steps' chain; its last
-//! interstitial is this step's $P_n$, which
+//! interstitial is this step's $P_n$, which the
 //! [final walk step](super::super::circuits::walk_step::Final) pins to the
 //! step's own [`nested_p_commitment`] slot. That circuit also exports the
 //! $A_n$, $B_n$ and `registry_xy` points for the next parent and the decider.
-//! In Standard the final circuit checks curve membership for all inputs.
-//! Other profiles can check membership in each walk circuit. The final
-//! circuit also checks the nested online input-stage commitment.
+//! The final circuit checks curve membership once for the whole walk: of
+//! the initial point, of every input, and of the nested online
+//! input-stage commitment.
 //!
 //! [`nested_p_commitment`]: super::super::unified::Output::nested_p_commitment
 

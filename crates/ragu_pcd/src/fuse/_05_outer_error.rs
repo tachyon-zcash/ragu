@@ -210,7 +210,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                         |slot| proof.nested_online_commitments[slot],
                     )
                 };
-                // The `bind_endoscalar` circuit's, over the children's
+                // The final walk step's, over the children's
                 // actual nested online walk points.
                 let left_bind_endoscalar =
                     preamble.left.bind_endoscalar_ky(dr, &y, &left_ky.unified)?;

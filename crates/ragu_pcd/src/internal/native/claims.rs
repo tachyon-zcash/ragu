@@ -36,13 +36,13 @@ use crate::{
 /// include the step's own output header and circuit id (see
 /// [`transcript::Output`]), and [`batch_eval`] uses `compute_v_bridge_ky`,
 /// because its public inputs include the profile's online batch exports
-/// (see [`compute_v::Output`]).
+/// (see [`batch_eval::Output`]).
 ///
 /// [`transcript`]: crate::internal::native::circuits::transcript
 /// [`transcript::Output`]: crate::internal::native::circuits::transcript::Output
 /// [`fold`]: crate::internal::native::circuits::fold
 /// [`batch_eval`]: crate::internal::native::circuits::batch_eval
-/// [`compute_v::Output`]: crate::internal::native::circuits::batch_eval::Output
+/// [`batch_eval::Output`]: crate::internal::native::circuits::batch_eval::Output
 /// [`unified::InternalOutputKind`]: crate::internal::native::unified::InternalOutputKind
 const NUM_UNIFIED_CIRCUITS_BEFORE_COMPUTE_V: usize = 1;
 
@@ -268,21 +268,21 @@ where
     for id in InternalCircuitIndex::all::<P>() {
         use InternalCircuitIndex::*;
         match id {
-            // hashes: Transcript + Preamble + OuterError
+            // transcript: Transcript + Preamble + OuterError
             TranscriptCircuit => {
                 for rxs in per_proof(source, [Transcript].into_iter().chain(last(Transcript))) {
                     processor.internal_circuit_claim(id, rxs.into_iter());
                 }
             }
 
-            // collapse: Fold + PointsBinding + Preamble + InnerError + OuterError.
+            // fold: Fold + PointsBinding + Preamble + InnerError + OuterError.
             FoldCircuit => {
                 for rxs in per_proof(source, [Fold].into_iter().chain(last(Fold))) {
                     processor.internal_circuit_claim(id, rxs.into_iter());
                 }
             }
 
-            // compute_v: BatchEval + Preamble + Query + Eval, plus PointsBinding
+            // batch_eval: BatchEval + Preamble + Query + Eval, plus PointsBinding
             // when it exports the nested online input-stage commitment.
             BatchEvalCircuit => {
                 for rxs in per_proof(source, [BatchEval].into_iter().chain(last(BatchEval))) {
@@ -298,7 +298,7 @@ where
                 }
             }
 
-            // bind_endoscalar: FinalWalkStep + every points input stage +
+            // final walk step: FinalWalkStep + every points input stage +
             // PointsWalk
             FinalWalkStepCircuit => {
                 let stages = last(FinalWalkStep);
@@ -307,7 +307,7 @@ where
                 }
             }
 
-            // endoscaling step k: its rx + every points input stage +
+            // walk step k: its rx + every points input stage +
             // PointsWalk (k(y) = 1)
             WalkStep(step) => {
                 let stages = last(RxIndex::WalkStep(step));
@@ -477,7 +477,7 @@ pub trait KySource {
     /// Base iterator over unified $k(y)$ values.
     ///
     /// Repeated [`NUM_UNIFIED_CIRCUITS_BEFORE_COMPUTE_V`] times before
-    /// compute-v, then once for each standalone binder.
+    /// `batch_eval`, then once for each standalone binder.
     /// The `+ Clone` bound is required for `repeat_n` in [`ky_prefix`].
     fn unified_ky(&self) -> impl Iterator<Item = Self::Ky> + Clone;
 
@@ -489,7 +489,7 @@ pub trait KySource {
     /// online batch.
     fn bind_endoscalar_ky(&self) -> impl Iterator<Item = Self::Ky>;
 
-    /// One value of $1$ per proof, for the endoscaling step checks.
+    /// One value of $1$ per proof, for the walk step checks.
     ///
     /// Repeated once per profile endoscaling step; the `+ Clone` bound is
     /// required for `repeat_n` in [`ky_prefix`].

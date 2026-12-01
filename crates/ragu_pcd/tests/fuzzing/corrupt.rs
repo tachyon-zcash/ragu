@@ -137,7 +137,7 @@ pub enum RxComponent {
 /// Mirrors `internal::native::RxIndex`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeRx {
-    /// The `hashes` circuit's rx polynomial.
+    /// The `transcript` circuit's rx polynomial.
     Hashes,
     /// The `fold` circuit's rx polynomial.
     Collapse,
@@ -145,7 +145,7 @@ pub enum NativeRx {
     ComputeV,
     /// A `bind_challenges` circuit's rx polynomial.
     BindChallenges(u32),
-    /// The `bind_endoscalar` circuit's rx polynomial.
+    /// The final walk step's rx polynomial.
     BindEndoscalar,
     /// A native endoscaling step's rx polynomial.
     EndoscalingStep(u32),

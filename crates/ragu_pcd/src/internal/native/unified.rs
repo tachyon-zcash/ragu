@@ -365,13 +365,14 @@ define_unified_instance! {
     u: ChallengeU,
     /// Bridge commitment from the eval proof component.
     bridge_eval_commitment: Point,
-    /// Pre-endoscalar beta challenge. Effective beta is derived in compute_v.
+    /// Pre-endoscalar beta challenge. Effective beta is derived in `batch_eval`.
     pre_beta: ChallengePreBeta,
     /// Expected evaluation at the challenge point for consistency verification.
     v: Element,
-    /// The nested challenge commitment checked by the last native binder.
-    /// Standard includes the $\beta$ term. When hashes and collapse are
-    /// separate, the parent's collapse adds that term.
+    /// The nested challenge stage's commitment without its $\beta$ term,
+    /// which `bind_challenges` recomputes from the transcript challenges. A
+    /// parent's native `fold` adds that term and holds the sum against the
+    /// stage as walked.
     nested_challenges_binding: Point,
     /// The nested batch's commitment $P_n$: the last interstitial of the
     /// native endoscaling walk, which the final walk step pins here and a

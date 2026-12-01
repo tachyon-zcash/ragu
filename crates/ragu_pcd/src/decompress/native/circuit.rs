@@ -588,7 +588,7 @@ where
         run.instance.elements[position].enforce_equal(dr, theirs)?;
     }
     // The proof folded its own application claim, so its verifier has no
-    // application target: the `hashes` claim's, over the unified
+    // application target: the `transcript` claim's, over the unified
     // instance, the output header and the circuit id, and the unified
     // one, which the standard profile's `batch_eval` claim takes too,
     // having no online batch to export for.

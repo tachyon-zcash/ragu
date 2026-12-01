@@ -46,7 +46,7 @@ pub fn num_points<P: Profile>() -> usize {
 /// The initial fields (hashes through compute_v) are the primary
 /// introduction of child circuit commitments into the nested transcript.
 /// The remaining `stashed_*` fields are copies of values the child's nested
-/// unified instance exports, placed here so that the collapse circuit can
+/// unified instance exports, placed here so that the nested `fold` circuit can
 /// enforce them against [`PointsStage`] and so that this step can compute the
 /// child's expected instance claim value $k(y_n)$ from them. The collapse
 /// circuit binds the copies to the child's instance circuits: it folds the
@@ -57,17 +57,17 @@ pub struct ChildWitness<C: Affine, P: Profile> {
     // The `_10_p` accumulation order is `RxIndex::all`'s, which the `Index`
     // impl on `ChildOutput` reads the fields in; the field order itself is
     // not load-bearing.
-    /// Commitment from the child's first hashes circuit.
+    /// Commitment from the child's `transcript` circuit.
     pub hashes: C,
-    /// Commitment from the child's standalone collapse circuit.
+    /// Commitment from the child's native `fold` circuit.
     pub collapse: FixedVec<C, crate::internal::native::NumCollapse>,
-    /// Commitment from the child's compute_v circuit.
+    /// Commitment from the child's `batch_eval` circuit.
     pub compute_v: C,
-    /// Commitments from the child's nested challenge binding circuits.
+    /// Commitment from the child's nested challenge binding circuit.
     pub bind_challenges: FixedVec<C, NumBinders>,
-    /// Commitment from the child's endoscalar binding circuit.
+    /// Commitment from the child's final walk step.
     pub bind_endoscalar: C,
-    /// Commitments from the child's native endoscaling steps.
+    /// Commitments from the child's standalone native walk steps.
     pub endoscaling_steps: FixedVec<C, native::NumStepCircuits<P>>,
     /// Commitments from the circuits of the child's native extension.
     pub extension_circuits: FixedVec<C, native::NumExtensionCircuits<P>>,
@@ -234,23 +234,22 @@ pub struct Witness<C: Affine, P: Profile> {
 pub struct ChildOutput<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
     // Read by `RxIndex` through the `Index` impl below, in the `_10_p`
     // accumulation order; the field order itself is not load-bearing.
-    /// Point commitment from the child's first hashes circuit.
+    /// Point commitment from the child's `transcript` circuit.
     #[ragu(gadget)]
     pub hashes: Point<'dr, D, C>,
-    /// Point commitment from the child's standalone collapse circuit.
+    /// Point commitment from the child's native `fold` circuit.
     #[ragu(gadget)]
     pub collapse: FixedVec<Point<'dr, D, C>, crate::internal::native::NumCollapse>,
-    /// Point commitment from the child's compute_v circuit.
+    /// Point commitment from the child's `batch_eval` circuit.
     #[ragu(gadget)]
     pub compute_v: Point<'dr, D, C>,
-    /// Point commitments from the child's nested challenge binding circuits.
+    /// Point commitment from the child's nested challenge binding circuit.
     #[ragu(gadget)]
     pub bind_challenges: FixedVec<Point<'dr, D, C>, NumBinders>,
-    #[ragu(gadget)]
-    /// Point commitment from the child's endoscalar binding circuit.
+    /// Point commitment from the child's final walk step.
     #[ragu(gadget)]
     pub bind_endoscalar: Point<'dr, D, C>,
-    /// Point commitments from the child's native endoscaling steps.
+    /// Point commitments from the child's standalone native walk steps.
     #[ragu(gadget)]
     pub endoscaling_steps: FixedVec<Point<'dr, D, C>, native::NumStepCircuits<P>>,
     /// Point commitments from the circuits of the child's native extension.
@@ -312,7 +311,7 @@ pub struct ChildOutput<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> 
     /// The scalars of the child's nested unified instance.
     #[ragu(gadget)]
     pub nested: NestedValuesOutput<'dr, D>,
-    /// Public values shared by the child's compute-v and online helper claims.
+    /// Public values shared by the child's nested `fold` and online helper claims.
     #[ragu(gadget)]
     pub online_values: FixedVec<Element<'dr, D>, Present<P, Nested, 5>>,
     /// Common source-mesh coordinates and intersection values.

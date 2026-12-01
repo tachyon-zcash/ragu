@@ -112,7 +112,7 @@ pub(crate) const NUM_ENDOSCALING_STEPS: usize =
 /// [`NUM_ENDOSCALING_STEPS`].
 pub type NumSteps<P> = endoscalar::NumStepsLen<NumPoints<P>, Endoscalings<P>>;
 
-/// Standalone nested walk circuits in Standard.
+/// The standard profile's nested walk circuits: one per step.
 pub const NUM_ENDOSCALING_STEP_CIRCUITS: usize = NUM_ENDOSCALING_STEPS;
 
 /// Length of a profile's standalone nested walk trace list.

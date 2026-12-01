@@ -13,12 +13,12 @@
 //! with `idx` given by [`StageExt::generator_index_for_a`]. A native circuit
 //! can recompute exactly that point from the transcript challenges by
 //! endoscaling each generator by the challenge's bits.
-//! That recomputation is split between the proof's own `bind_challenges`
-//! circuits, which cover the challenges squeezed before `pre_beta` and
-//! the sign and export their sum through the unified instance, and the
-//! parent's native `fold`, which adds `pre_beta`'s term and holds the result
-//! against the commitment it walks: `pre_beta` is squeezed after the native
-//! `eval` stage carrying the binders' partials is committed.
+//! That recomputation is split between the proof's own `batch_eval` and
+//! `bind_challenges` circuits, which cover the challenges squeezed before
+//! `pre_beta` and the sign and export their sum through the unified
+//! instance, and the parent's native `fold`, which adds `pre_beta`'s term
+//! and holds the result against the commitment it walks: `pre_beta` is
+//! squeezed after the native `eval` stage carrying the partial is committed.
 //!
 //! ## Binding
 //!
@@ -29,14 +29,14 @@
 //!
 //! - The commitment the parent walks for the stage is the recomputed point.
 //!   native `fold` enforces the two equal on the [`BindingStage`]'s copy, and
-//!   the sign in that point is the one the step's last `bind_challenges`
+//!   the sign in that point is the one the step's `bind_challenges`
 //!   circuit derived from the step's input headers.
 //! - The parent's endoscaling steps fold that same copy into its $P_n$, the
 //!   commitment its nested batch opens. The batch opens the stage polynomial
 //!   at the parent's $x_n z_n$, with the step's other rx polynomials
 //!   ([`Batch::queries`]).
-//! - The parent's nested `fold` adds the opened evaluation to each of
-//!   the step's collapse and compute-v claims, and holds the fold of
+//! - The parent's nested `fold` adds the opened evaluation to the
+//!   step's nested `fold` claim, and holds the fold of
 //!   its children's claims against its own $A_n(x_n z_n)$.
 //!
 //! The stage's alpha is zero and the commitment scheme is binding, so the only

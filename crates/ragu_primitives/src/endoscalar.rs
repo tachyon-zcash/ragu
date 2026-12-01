@@ -229,8 +229,8 @@ impl<'dr, D: Driver<'dr>> EndoscalarChallenge<'dr, D> {
     /// so its constraints do not depend on the caller's allocator.
     ///
     /// Circuit callers use this after the prover has sampled an in-range
-    /// challenge. In fuse, `hashes_2` derives `pre_beta` from the transcript,
-    /// and `compute_v` reads it from the unified instance and decomposes it.
+    /// challenge. In fuse, `transcript` derives `pre_beta` from the transcript,
+    /// and `batch_eval` reads it from the unified instance and decomposes it.
     /// Native provers use [`Uendo::sample`] to sample fresh challenges.
     ///
     /// # Soundness

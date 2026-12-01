@@ -111,7 +111,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             &mut *rng,
         )?;
 
-        // The online batch's helper, traced first: compute-v takes its fold.
+        // The online batch's helper, traced first: the batch evaluation takes its fold.
         let challenges = Challenges {
             w: builder.w(),
             y: builder.y(),
@@ -221,7 +221,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         Ok(())
     }
 
-    /// Traces the nested collapse circuit with the saved stage witnesses
+    /// Traces the nested `fold` circuit with the saved stage witnesses
     /// and stores its Rx polynomial in the proof builder. The endoscaling traces
     /// are produced earlier by [`Self::compute_p`].
     pub(super) fn compute_nested_internal_circuits<RNG: CryptoRng>(
@@ -267,7 +267,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             ],
             coverage: Default::default(),
         };
-        // The online batch's helper, traced first: compute-v takes its fold.
+        // The online batch's helper, traced first: the batch evaluation takes its fold.
         let challenges = Challenges {
             w: nested::challenge::<C>(builder.w())?,
             y: nested::challenge::<C>(builder.y())?,

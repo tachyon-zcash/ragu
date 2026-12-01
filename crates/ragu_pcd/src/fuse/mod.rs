@@ -214,11 +214,11 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
     }
 
     /// [`fuse`](Self::fuse) as a prover that stages, as the target of its
-    /// left child's `hashes` claim, the bridge $k(y)$ over `header` in
+    /// left child's `transcript` claim, the bridge $k(y)$ over `header` in
     /// place of the one over its preamble's copy of the child's output
     /// header. With the header the child exported, the prover's fold agrees
     /// with the child's committed traces whatever its preamble witnesses, so
-    /// only `hashes`'s equality between the two can reject it.
+    /// only `transcript`'s equality between the two can reject it.
     #[cfg(all(test, not(ragu_pcd_targeted_tests)))]
     pub(crate) fn fuse_staging_left_bridge<'source, RNG: CryptoRng, S: Step<C>>(
         &self,

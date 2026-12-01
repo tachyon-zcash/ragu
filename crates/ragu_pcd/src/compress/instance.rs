@@ -90,7 +90,7 @@ pub(crate) struct Instance<C: Cycle> {
     /// nested instance exports.
     pub online_commitments: [C::HostCurve; NUM_ONLINE_FP_POLYS],
     /// What the step exposed of its online openings for the statement
-    /// claim's step binding, which its `hashes` claim takes after the
+    /// claim's step binding, which its `transcript` claim takes after the
     /// output header and the circuit id; none for a profile without a
     /// statement circuit.
     pub step_binding: Vec<C::CircuitField>,

@@ -55,13 +55,13 @@ pub struct NativeKy<F> {
     pub c: Option<F>,
     /// The unified internal circuits' $k(y)$.
     pub unified: F,
-    /// The `hashes` circuit's $k(y)$, over the unified instance and the
+    /// The `transcript` circuit's $k(y)$, over the unified instance and the
     /// proof's own output header and circuit id.
     pub unified_bridge: F,
     /// The `batch_eval` circuit's $k(y)$, over the unified instance and the
     /// profile's online batch exports.
     pub compute_v_bridge: F,
-    /// The `bind_endoscalar` circuit's $k(y)$, over the unified instance
+    /// The final walk step's $k(y)$, over the unified instance
     /// and the actual nested online commitment points; the unified $k(y)$
     /// for a profile without a nested online batch.
     pub bind_endoscalar: F,
@@ -126,12 +126,12 @@ impl<F: Field> native::claims::KySource for NativeKy<F> {
 }
 
 /// The targets of one proof's nested revdot claims at one nested $y$: the
-/// collapse instance with its online exports and the nested accumulator's
+/// `fold` instance with its online exports and the nested accumulator's
 /// own value $c_n$ for the raw claim.
 pub struct NestedKy<F> {
     /// The nested accumulator value $c_n$, the raw claim's target.
     pub c: F,
-    /// Collapse's unified instance followed by the online helper values.
+    /// The nested `fold`'s unified instance followed by the online helper values.
     pub collapse: F,
     /// The online helper's challenge and sum target, when active.
     pub online_helper: Option<F>,
@@ -423,7 +423,7 @@ pub struct NativeParts<'a, C: Cycle> {
     /// The points the native binding circuit exposes, in its output
     /// order ([`native_bound`]); none for a profile without one.
     pub nested_bound: &'a [C::NestedCurve],
-    /// The actual nested online stages, for the compute-v transcript-copy target.
+    /// The actual nested online stages, for the `batch_eval` transcript-copy target.
     pub nested_online_stages: &'a [C::NestedCurve],
     /// Common targets for the nested online walk points.
     pub nested_online_commitments: &'a [C::NestedCurve],
@@ -501,10 +501,10 @@ pub fn nested_online_values<C: ProfiledCycle>(
     ])
 }
 
-/// The nested collapse and online helper claims use the same five values.
-/// Collapse exports the authenticated lifts of w, alpha and beta. The
+/// The nested `fold` and online helper claims use the same five values.
+/// `fold` exports the authenticated lifts of w, alpha and beta. The
 /// helper exports those lifts, the unified x, y and u, and
-/// the same two sums. Collapse also exports the native online stage
+/// the same two sums. `fold` also exports the native online stage
 /// commitments, even when this profile has no nested helper. A profile
 /// that exports none of them keeps the unified target, `unified_ky`.
 #[allow(clippy::too_many_arguments)]
@@ -569,7 +569,7 @@ pub fn nested_online_ky<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile>
     Ok((compute_v, Some(finish_extension_ky(helper, dr)?)))
 }
 
-/// Host evaluation of the same targets used by the parent's collapse
+/// Host evaluation of the same targets used by the parent's nested `fold`
 /// circuit.
 pub fn nested_online_ky_of<C: ProfiledCycle>(
     instance: &nested_unified::Instance<C::HostCurve>,

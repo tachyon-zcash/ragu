@@ -30,7 +30,7 @@ fn census<P: Profile, Rk: Rank>(label: &str) -> Result<()> {
     type Host = <Pasta as Cycle>::HostCurve;
     let shape = Shape::of::<P>();
     // Walk length also enlarges the other circuits. Check every fixed circuit,
-    // rather than assuming a fitting walk and compute-v imply a fitting setup.
+    // rather than assuming a fitting walk and `batch_eval` imply a fitting setup.
     let params = if Rk::RANK == 13 {
         crate::pasta::baked()
     } else {

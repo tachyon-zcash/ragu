@@ -19,10 +19,10 @@
 //!   every output; one it cannot reach is an output the circuit never
 //!   constrains, which no cheat sweep would tell, so it fails here, before
 //!   fuzzing. And the inputs *alone* must force every output: the solver's
-//!   case analysis on booleans is what carries it through `compute_v`'s
+//!   case analysis on booleans is what carries it through `batch_eval`'s
 //!   endoscalar decomposition.
 //! * a wrong spec is refused — declaring a received commitment coordinate of
-//!   `hashes` as an output fails that check, so it is not vacuous on graphs
+//!   `transcript` as an output fails that check, so it is not vacuous on graphs
 //!   this size.
 //! * [`Prepared`] agrees with the full probe — the incremental probe the fuzz
 //!   target runs returns the full [`determinism_probe`]'s verdict (or a more
@@ -33,7 +33,7 @@
 //!   and no violation.
 //!
 //! The circuits are captured at three points of a small tree: the bootstrap
-//! base case (over two synthesized dummy children, where `collapse`
+//! base case (over two synthesized dummy children, where `fold`
 //! leaves `c` free by design), a fuse of two leaves, and a fuse of two such
 //! nodes. The
 //! census — wire counts, declarations, cheatable wires, sweep tallies — is

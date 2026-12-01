@@ -93,7 +93,7 @@ const _: () = assert!(
 pub type NumSteps<P> = endoscalar::NumStepsLen<NumPoints<P>, Endoscalings<P>>;
 
 /// Number of standalone native walk circuits for a walk of `steps` steps.
-/// The final step runs in `bind_endoscalar`.
+/// The final step runs in [`circuits::walk_step::Final`].
 pub(crate) const fn num_step_circuits(steps: usize) -> usize {
     steps - 1
 }
@@ -148,9 +148,9 @@ fn try_fixed_vec<T, L: Len, E>(
     Ok(FixedVec::new(values).expect("the index range fixes the vector length"))
 }
 
-/// The native rx polynomials that are not endoscaling steps: the hash,
-/// collapse and compute-v circuits', the binders', bind-endoscalar's and
-/// the eleven stages'.
+/// The native rx polynomials that are not standalone walk steps: the
+/// `transcript`, `fold` and `batch_eval` circuits', the binder's, the final
+/// walk step's and the eleven stages'.
 ///
 /// The application's rx and its stage's are not among them: a step folds
 /// its own application claim and opens both polynomials itself, so a proof
@@ -163,10 +163,12 @@ pub const NUM_BINDERS: usize = 1;
 /// The length of the standalone binder list.
 pub type NumBinders = ConstLen<NUM_BINDERS>;
 
-/// Fixed internal circuits and masks before the walk and extensions.
+/// The native internal circuits that are not standalone walk steps: the rx
+/// polynomials' circuits and stages, the four final stage masks, and the
+/// application stage's mask and final mask.
 pub const NUM_FIXED_INTERNAL: usize = NUM_FIXED_RX + 6;
 
-/// The standalone native fold trace.
+/// Length type for the native `fold` circuit's polynomials: one.
 pub type NumCollapse = ConstLen<1>;
 
 /// The minimum groups for the native quotient fold: fourteen groups with
@@ -623,9 +625,9 @@ pub enum RxIndex {
     BatchEval,
     /// A nested challenge binding circuit's rx polynomial.
     BindChallenges(u32),
-    /// The endoscalar binding circuit's rx polynomial.
+    /// The final walk step's rx polynomial.
     FinalWalkStep,
-    /// A native endoscaling step's rx polynomial.
+    /// A standalone native walk step's rx polynomial.
     WalkStep(u32),
     /// The rx polynomial of a circuit of the profile's native extension.
     ExtensionCircuit(u32),
@@ -662,7 +664,7 @@ impl RxIndex {
 
     /// All variants in canonical order.
     ///
-    /// This order matches the evaluation order in `poly_queries` (compute_v.rs)
+    /// This order matches the evaluation order in `poly_queries` (batch_eval.rs)
     /// and `_08_f.rs`, and drives the `Write` impl for `RxValues`. This is the
     /// standard profile's list; [`all`](Self::all) resizes its walk and adds
     /// the extension for any other.

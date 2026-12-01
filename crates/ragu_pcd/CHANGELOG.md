@@ -32,7 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Binding::batch`.
   `Profile::native_extension_rxs` is handed the step's six online openings.
   A step folds its own application claim, so in a profile with a statement
-  circuit its `hashes` exports the step binding's staged digest after its
+  circuit its `transcript` exports the step binding's staged digest after its
   output header and circuit id, and a proof and a compressed proof of such
   a profile carry them.
   A profile with a statement circuit reserves an application stage of at
@@ -126,52 +126,44 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Use the same Fuse checks across profiles. Native batch evaluation binds
-  the first challenge and a single binder checks the remaining seven and
-  the sign. The parent adds beta in native `fold`, which is separate from
-  `transcript`. The curve checks for the native walk run in its final step,
-  and the final nested walk step has its own circuit. Both proof schemas
-  move to version 14.
+- Consolidated the Fuse circuits along their existing stage chains. The
+  registry tags change and both proof schemas move to version 14.
+  - Native `transcript` replays the whole transcript and checks the
+    children's unified targets, where `hashes_1` and `hashes_2` did.
+  - Native `fold` checks both fold layers and holds the children's walked
+    commitments to their instances, adding each child's beta term to its
+    challenge binding, where `collapse` and `bind_beta` did.
+  - Native `batch_eval`, which was `compute_v`, also checks the first
+    nested challenge term. One `bind_challenges` circuit adds the other
+    seven and the base-case sign, where four circuits shared the eight.
+  - The final native walk step checks the walk's last batch, the curve
+    membership of every walk input and the walk stage's endoscalar, where
+    `bind_endoscalar` and the last `endoscaling_step` did.
+  - Nested `fold` also computes the nested batch evaluation, where
+    `collapse` and `compute_v` were two circuits.
 
-- For headers up to 19 fields, cut Aggregator decompression into 57 native
-  and 36 nested pages using the existing carry capacities and stages. The
-  smaller proof shape also removes one nested Fuse walk step. Both proof
-  schemas move to version 13.
+- The walks' endoscalar stages pack each digit's products into one gate:
+  the nested stage takes 72 gates where it took 119. The challenge binder
+  scales its fixed generators by `Endoscalar::group_scale_fixed`.
 
-- Pack the native walk's `WalkStage` and check the Standard walk's input
-  points in `bind_endoscalar`. Standard fits nine native endoscalings per
-  step and uses one fewer circuit. Both proof schemas move to version 10.
+- The Standard profile walks nine endoscalings a step on both sides, where
+  it walked eight. Its walks take 7 native and 8 nested steps where they
+  took 9 and 11, its fold 42 native and 34 nested claims where it took 59
+  and 42, and a proof 20 internal circuits where it took 32.
+  `Profile::NATIVE_ENDOSCALINGS_PER_STEP` and
+  `Profile::NESTED_ENDOSCALINGS_PER_STEP` still default to eight, which is
+  no longer the Standard profile's.
 
-- Pack the nested endoscalar stage into 72 gates. At the wallet rank,
-  Standard fits nine endoscalings per nested walk step and uses one
-  fewer circuit. The new layout moves the bridge-hash generator positions
-  and changes both proof schemas to version 9.
+- The consolidated circuits leave less room for the header. The Standard
+  profile takes headers of up to 284 field elements at the wallet rank,
+  where it took 647: the challenge binder fills the gate budget first.
 
-- For headers up to 19 fields, Aggregator uses 59 native and 37 nested
-  decompression pages. Its native batch evaluation binds the first nested
-  challenge, leaving one binder for the other seven. Both proof schemas
-  move to version 8.
-
-- Standard combines the first three challenge bindings with the native batch
-  evaluation. One binder checks the remaining five. Fixed-base multiplication
-  keeps the two circuits within the wallet rank's budget at wider headers.
-  Aggregator uses 62 native and 40 nested decompression pages at widths up to
-  19 fields. Both proof schemas move to version 7.
-
-- The nested `collapse` circuit also computes the nested batch evaluation.
-  Standard uses one trace for the circuit and one fewer standalone native
-  walk step. Aggregator uses two pages and one fewer nested decompression
-  page.
-
-- The final native walk step runs in `bind_endoscalar`. Each step checks
-  curve membership of the points it consumes. The shorter trace list
-  moves both proof schemas to version 6.
-
-- Consolidated native Fuse circuits with a shared stage chain. The hash
-  circuit replays the transcript in one trace, native `collapse` binds the
-  children's nested commitments, and two challenge binders check four
-  challenges each. The new layout changes the registry tags and moves the
-  uncompressed and compressed proof schemas to version 5.
+- `Aggregator` sets its page counts by header size. For headers of up to
+  19 field elements it cuts decompression into 57 native and 36 nested
+  pages, and of the Fuse circuits it pages nested `fold` alone. For wider
+  headers it cuts decompression into 68 and 42 pages, and also cuts native
+  `fold`, `batch_eval`, `bind_challenges` and the final walk step in two.
+  The native decompression carry stage holds 648 values.
 
 - The wallet rank, `WalletRank`, is now `R<14>`, where it was `R<13>`. The
   Standard profile's walk steps take eight endoscalings where they took

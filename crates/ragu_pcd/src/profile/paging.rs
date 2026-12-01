@@ -194,7 +194,7 @@ mod pinned {
 /// An internal circuit a profile can page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Circuit {
-    /// The native transcript circuit slot, which also checks collapse in Standard.
+    /// The native `transcript` circuit.
     Hashes,
     /// The native `fold` circuit.
     Collapse,

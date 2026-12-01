@@ -30,11 +30,11 @@
 //! - A committed trace fixes its instance: $k(Y)$ is a function of the
 //!   trace. The child's unified instance, output header and circuit id,
 //!   and in a profile with a statement circuit the step binding's
-//!   openings, are the instance of its `hashes` trace, and its unified
+//!   openings, are the instance of its `transcript` trace, and its unified
 //!   instance is the instance of its other circuits' traces. In a profile
 //!   with online batches, the child's helper sums, mesh claims and nested
 //!   online commitments are in the instances of its `batch_eval`,
-//!   `bind_endoscalar` and online helper traces.
+//!   final walk step and online helper traces.
 //! - This step folds those claims at $y$, with each $k(y)$ computed from
 //!   the wires here, and $y$ is squeezed after this stage is committed. A
 //!   wire that differs from the value the committed trace fixes makes
@@ -210,7 +210,7 @@ pub struct ProofInputs<
 
 /// The step's own output header, circuit id and online openings: the
 /// output header and circuit id are the application slots the step's
-/// `hashes` exports for its parent, and all three enter the step's own
+/// `transcript` exports for its parent, and all three enter the step's own
 /// application claim.
 #[derive(Gadget, Consistent)]
 pub struct OwnInputs<'dr, D: Driver<'dr>, const HEADER_SIZE: usize> {
@@ -239,7 +239,7 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
     /// - `unified_ky` = k(y) for `(unified, 0)`
     /// - `unified_bridge_ky` = k(y) for
     ///   `(unified, output_header, circuit_id, step_binding, 0)`, the
-    ///   instance this proof's `hashes` exported, whose step binding is
+    ///   instance this proof's `transcript` exported, whose step binding is
     ///   empty in a profile without a statement circuit
     ///
     /// The Horner evaluation order and trailing zero here define the numerical
@@ -272,7 +272,7 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
     /// Compute k(y) for the child's `batch_eval` circuit: k(y) for the
     /// unified instance followed by what the circuit exported for the
     /// profile's online batches, then the zero suffix (see
-    /// [`compute_v::Output`](crate::internal::native::circuits::batch_eval::Output)).
+    /// [`batch_eval::Output`](crate::internal::native::circuits::batch_eval::Output)).
     /// A profile without online batches exports nothing, so its target is
     /// `unified_ky`, the unified $k(y)$, and is not computed again.
     pub fn compute_v_bridge_ky(
@@ -346,7 +346,7 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
         ky::finish_extension_ky(target, dr).map(Some)
     }
 
-    /// The `bind_endoscalar` circuit's $k(y)$ for this child: k(y) for
+    /// The final walk step's $k(y)$ for this child: k(y) for
     /// `(unified, online_points, 0)`, the unified instance followed by the
     /// actual nested online walk points. A profile without a nested online
     /// batch keeps the unified target, `unified_ky`.
@@ -397,7 +397,7 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
         // For decompression, the step binding follows the header with a
         // flag of one and the staged transcript digest. The first left
         // opening exposes that digest as its point. `unified_ky_values`
-        // holds this wire to what `hashes` exported. Other steps use
+        // holds this wire to what `transcript` exported. Other steps use
         // the canonical unit header and two zeros.
         let own = {
             let mut ky = Horner::new(y);

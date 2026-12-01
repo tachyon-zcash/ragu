@@ -175,7 +175,7 @@ impl PageCount {
 /// The standalone steps of each walk share a page count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PageCounts {
-    /// Pages of the native transcript slot, including collapse in Standard.
+    /// The native `transcript` circuit's.
     pub hashes: PageCount,
     /// The native `fold` circuit's.
     pub collapse: PageCount,
@@ -317,7 +317,8 @@ pub trait Profile: Copy + Default + Eq + fmt::Debug + Send + Sync + 'static {
     /// step beside the stages it reserves at the profile's rank. The walk
     /// over the nested batch takes a step per so many points, so more per
     /// step is fewer steps and fewer polynomials, and the other side's walk
-    /// shortens with them. The standard profile's is the wallet rank's.
+    /// shortens with them. The default is eight; the standard profile sets
+    /// nine, which is what its own shape fits at the wallet rank.
     /// Both endoscaling counts must be nonzero, and their product must
     /// exceed four times the polynomials a native step takes times those a
     /// nested step takes (one each, and one more for each page and for the

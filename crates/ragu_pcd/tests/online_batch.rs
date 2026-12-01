@@ -193,7 +193,7 @@ type App = Application<'static, C, Rk, 2>;
 
 std::thread_local! { static ALTER_STAGE: Cell<Option<usize>> = const { Cell::new(None) }; }
 
-/// Alter only the copies that enter the transcript and compute-v. The
+/// Alter only the copies that enter the transcript and `batch_eval`. The
 /// helper's actual committed stage remains unchanged, including its cache.
 pub(crate) fn mutate_stage_commitment<P: Affine>(index: usize, point: P) -> P {
     if ALTER_STAGE.get() == Some(index) {

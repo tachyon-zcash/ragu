@@ -135,7 +135,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::P
     }
 }
 
-/// Witness for the native collapse circuit.
+/// Witness for the native fold circuit.
 pub struct Witness<'a, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters>
 {
     /// The binding stage: the children's walked commitments, for the
@@ -220,8 +220,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
         }
         let application_ky = preamble.application_ky(dr, &y, &zeta, &bridge_hash)?;
 
-        // The compute_v bridge k(y) values: the children's unified
-        // instances followed by what each child's compute_v exported for
+        // The `batch_eval` bridge k(y) values: the children's unified
+        // instances followed by what each child's `batch_eval` exported for
         // the profile's online batches.
         let (left_online, right_online) = if C::Profile::NESTED_ONLINE.is_empty() {
             (&[][..], &[][..])
@@ -278,7 +278,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
                 // The children's nested extension stages the binding
                 // names, then the commitments of their nested batch it
                 // names. The last are the preamble's copies, which the
-                // child's `bind_endoscalar` claim below holds to the
+                // child's final walk step claim below holds to the
                 // points its walk folded.
                 let bound = |child: &super::super::stages::points::ChildBinding<
                     'dr,
@@ -304,7 +304,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
             }
             None => (None, None),
         };
-        // The children's `bind_endoscalar` claims take their actual nested
+        // The children's final walk step claims take their actual nested
         // online walk points after the unified instance, so a point a
         // child's binding circuit exposes is the one its walk folded. A
         // profile without a nested online batch keeps the unified k(y)
@@ -400,7 +400,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
             (&preamble.right, &binding.right),
         ] {
             // Same order as nested::RxIndex::BRIDGES. These are the points
-            // the child's hash circuit absorbed before its challenges and
+            // the child's `transcript` circuit absorbed before its challenges and
             // the bridge hash that it exposes.
             let absorbed: [_; nested::RxIndex::BRIDGES.len()] = [
                 &child.unified.bridge_preamble_commitment,
@@ -429,7 +429,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
             })?;
             bound.challenges.enforce_equal(dr, &expected)?;
 
-            // The child's P_n as walked is the one its own bind_endoscalar
+            // The child's P_n as walked is the one its own final walk step
             // pinned to its instance.
             bound
                 .p

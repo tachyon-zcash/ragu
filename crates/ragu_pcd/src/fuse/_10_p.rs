@@ -308,7 +308,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
     /// Accumulates the nested batch into $p_n(X)$, in [`pcs::Batch::evaluated`]
     /// order after $f_n$, and runs the native endoscaling over the committed
     /// points: $P_n$ is the walk's last interstitial, which the native steps
-    /// enforce and `bind_endoscalar` pins to the unified instance.
+    /// enforce and the final walk step pins to the unified instance.
     #[allow(clippy::too_many_arguments)]
     fn compute_nested_p<RNG: rand::CryptoRng>(
         &self,

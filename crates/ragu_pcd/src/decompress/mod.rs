@@ -36,7 +36,7 @@
 //! - **Curve membership.** A side's circuit loads its stages unenforced,
 //!   so the curve equation a point's allocation emits does not reach it on
 //!   its own; each side holds every point its stages hold, the instance's
-//!   and the messages' commitments, to the curve, as `bind_endoscalar` does
+//!   and the messages' commitments, to the curve, as the final walk step does
 //!   for the fuse's points stages, and allocates the points the prover
 //!   supplies beside them, the runs' and the IPA's witness points, on it.
 //!   A side's own points are sums and scalings of those and of the
@@ -159,7 +159,7 @@
 //! header the statement circuit's claim holds to the header they verified
 //! ([`statement_ky`]). The same claim binds the step's circuit-id flag
 //! and the digest the step staged. The step opens the bootstrap's first
-//! slot at the staged digest and exports the point through `hashes_1`.
+//! slot at the staged digest and exports the point through `transcript`.
 //! The native side holds the digest to the compression transcript's
 //! last squeeze, fixing both IPAs' round messages before the step's $w$.
 //!
@@ -188,7 +188,7 @@
 //!   the native binding circuit exposes it. The native binding claim
 //!   holds it to the batch commitment the step's walk folded
 //!   ([`Binding::batch`](crate::profile::Binding::batch)). The parent
-//!   computes that claim's $k(y)$ and the step's `bind_endoscalar`
+//!   computes that claim's $k(y)$ and the step's final walk step
 //!   claim's from one copy of the commitment in its native preamble.
 //! - The argument is the host curve's. The polynomial was fixed before
 //!   $y$, and in the decompression step the digest fixed the round

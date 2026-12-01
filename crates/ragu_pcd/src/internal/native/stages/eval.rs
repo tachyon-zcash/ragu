@@ -17,9 +17,9 @@
 //! $f(X)$) at $u$ for all the queried polynomials.
 //!
 //! It also carries the partial sum from the first group of nested challenge
-//! terms. The profile checks it in `batch_eval` or a separate
-//! `bind_challenges` circuit. The final binder includes this partial in the
-//! nested challenge binding and pins the result to the unified instance.
+//! terms, the term of $w$. `batch_eval` checks it, and `bind_challenges`
+//! adds the other terms and the base-case sign to it and pins the
+//! resulting nested challenge binding to the unified instance.
 
 use alloc::vec::Vec;
 use core::marker::PhantomData;

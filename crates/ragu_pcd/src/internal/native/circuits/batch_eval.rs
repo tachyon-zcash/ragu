@@ -102,7 +102,7 @@ use crate::{
     },
 };
 
-/// Public output of the compute-v circuit: the unified instance and what
+/// Public output of the `batch_eval` circuit: the unified instance and what
 /// the profile's online batches export for the parent. A profile without
 /// online batches exports nothing, and the instance is the unified one.
 #[derive(Gadget, Write)]

@@ -164,7 +164,7 @@ fn rejects_what_the_decider_rejects() {
         proof.carry::<Value>(data)
     };
     let corruptions: [(&str, fn(&App, &mut Proof<Pasta, TestR>)); 3] = [
-        // Another in-domain circuit id: the decider's `hashes` target
+        // Another in-domain circuit id: the decider's `transcript` target
         // and mesh claim read it.
         ("other circuit id", |_, p| {
             p.circuit_id = CircuitIndex::new(1)
