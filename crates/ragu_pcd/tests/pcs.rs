@@ -375,6 +375,7 @@ mod folding {
         internal::{
             nested::{self, claims::KySource},
             revdot::{self, ClaimFolder},
+            transcript::{ChallengeMu, ChallengeMuPrime, ChallengeY},
         },
         profile::ProfiledCycle,
     };
@@ -442,7 +443,7 @@ mod folding {
                 (proof.nested_instance()?, y),
                 |dr, witness| {
                     let (instance, y) = witness.cast();
-                    let y = Element::alloc(dr, &mut (), y)?;
+                    let y = ChallengeY::new(Element::alloc(dr, &mut (), y)?);
                     let output = nested::unified::Output::<_, ragu_core::pasta::EqAffine>::alloc(
                         dr,
                         &mut (),
@@ -679,8 +680,8 @@ mod folding {
                 let (left_unified, right_unified) = unifieds.cast();
                 let allocator = &mut ();
 
-                let mu = Element::alloc(dr, allocator, mu)?;
-                let mu_prime = Element::alloc(dr, allocator, mu_prime)?;
+                let mu = ChallengeMu::new(Element::alloc(dr, allocator, mu)?);
+                let mu_prime = ChallengeMuPrime::new(Element::alloc(dr, allocator, mu_prime)?);
                 let left_c = Element::alloc(dr, allocator, left_c)?;
                 let right_c = Element::alloc(dr, allocator, right_c)?;
 

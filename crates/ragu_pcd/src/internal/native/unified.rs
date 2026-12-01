@@ -28,7 +28,13 @@ use ragu_primitives::{
     Element, Point, WithSuffix, allocator::Allocator, consistent::Consistent, io::Write,
 };
 
-use crate::proof::Proof;
+use crate::{
+    internal::transcript::{
+        ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU, ChallengeW,
+        ChallengeX, ChallengeY, ChallengeZ,
+    },
+    proof::Proof,
+};
 
 /// The gadget kind for internal circuit outputs.
 ///
@@ -42,13 +48,42 @@ pub type InternalOutputKind<C: Cycle> = Kind![C::CircuitField; WithSuffix<'_, _,
 /// Used for allocation sizing and verified by tests.
 pub const NUM_WIRES: usize = 39;
 
-/// Maps a field type to its `Output` gadget type.
+/// Maps a field type to its `Output` gadget type: a challenge, named by its
+/// alias, is an element there, since its tag does not reach the instance's
+/// wires.
 macro_rules! unified_output_type {
+    (Point, $dr:lifetime, $D:ty, $C:ty) => {
+        Point<$dr, $D, <$C as Cycle>::NestedCurve>
+    };
+    ($element_or_challenge:ident, $dr:lifetime, $D:ty, $C:ty) => {
+        Element<$dr, $D>
+    };
+}
+
+/// Maps a field type to the value its `OutputBuilder` slot holds: a
+/// challenge's slot holds it under its alias.
+macro_rules! unified_slot_type {
     (Point, $dr:lifetime, $D:ty, $C:ty) => {
         Point<$dr, $D, <$C as Cycle>::NestedCurve>
     };
     (Element, $dr:lifetime, $D:ty, $C:ty) => {
         Element<$dr, $D>
+    };
+    ($challenge:ident, $dr:lifetime, $D:ty, $C:ty) => {
+        $challenge<Element<$dr, $D>>
+    };
+}
+
+/// Converts a slot's value to its `Output` field, dropping a challenge's tag.
+macro_rules! unified_output_value {
+    (Point, $value:expr) => {
+        $value
+    };
+    (Element, $value:expr) => {
+        $value
+    };
+    ($challenge:ident, $value:expr) => {
+        $value.into_inner()
     };
 }
 
@@ -57,7 +92,7 @@ macro_rules! unified_instance_type {
     (Point, $C:ty) => {
         <$C as Cycle>::NestedCurve
     };
-    (Element, $C:ty) => {
+    ($element_or_challenge:ident, $C:ty) => {
         <$C as Cycle>::CircuitField
     };
 }
@@ -67,12 +102,13 @@ macro_rules! unified_wires {
     (Point) => {
         2
     };
-    (Element) => {
+    ($element_or_challenge:ident) => {
         1
     };
 }
 
-/// Creates a `Slot` initializer for a field (works for both Point and Element).
+/// Creates a `Slot` initializer for a field: a point, an element, or a
+/// challenge, which its slot tags as it allocates it.
 macro_rules! unified_slot_new {
     (Point, $field:ident, $instance:expr) => {
         Slot::new($instance.as_ref().map(|i| i.$field), |dr, _allocator, w| {
@@ -84,12 +120,19 @@ macro_rules! unified_slot_new {
             Element::alloc(dr, allocator, w)
         })
     };
+    ($challenge:ident, $field:ident, $instance:expr) => {
+        Slot::new($instance.as_ref().map(|i| i.$field), |dr, allocator, w| {
+            Element::alloc(dr, allocator, w).map($challenge::new)
+        })
+    };
 }
 
 /// Generates the unified instance types: `Output`, `Instance`, `OutputBuilder`.
 ///
 /// This macro reduces boilerplate by generating all related types from a single
-/// field definition. Each field is specified with its type (`Point` or `Element`).
+/// field definition. Each field is specified with its type: `Point`,
+/// `Element`, or the alias of the Fiat–Shamir challenge it holds, such as
+/// `ChallengeW`, for an element whose builder slot holds it tagged.
 macro_rules! define_unified_instance {
     (
         $(
@@ -192,7 +235,7 @@ macro_rules! define_unified_instance {
         /// Any slots not explicitly filled will be allocated during finalization.
         pub struct OutputBuilder<'dr, D: Driver<'dr>, A, C: Cycle<CircuitField = D::F>> {
             $(
-                pub $field: Slot<'dr, D, A, unified_output_type!($field_type, 'dr, D, C), unified_instance_type!($field_type, C)>,
+                pub $field: Slot<'dr, D, A, unified_slot_type!($field_type, 'dr, D, C), unified_instance_type!($field_type, C)>,
             )+
             instance: DriverValue<D, Instance<C>>,
         }
@@ -230,7 +273,7 @@ macro_rules! define_unified_instance {
             ) -> Result<(Output<'dr, D, C>, DriverValue<D, Instance<C>>)> {
                 $( let $field = self.$field.take(dr, allocator)?; )+
                 let output = Output {
-                    $( $field: $field.0, )+
+                    $( $field: unified_output_value!($field_type, $field.0), )+
                 };
                 let instance = self.instance.map(move |mut inst| {
                     $(
@@ -293,39 +336,39 @@ define_unified_instance! {
     /// absorbed and need not be canonical or fixed before $w$.
     bridge_hash_commitment: Point,
     /// Fiat-Shamir challenge $w$.
-    w: Element,
+    w: ChallengeW,
     /// Bridge commitment from the s_prime proof component.
     bridge_s_prime_commitment: Point,
     /// Fiat-Shamir challenge $y$.
-    y: Element,
+    y: ChallengeY,
     /// Fiat-Shamir challenge $z$.
-    z: Element,
+    z: ChallengeZ,
     /// Bridge commitment from the inner error proof component.
     bridge_inner_error_commitment: Point,
     /// First folding layer challenge $\mu$.
-    mu: Element,
+    mu: ChallengeMu,
     /// Bridge commitment from the outer error proof component.
     bridge_outer_error_commitment: Point,
     /// Second folding layer challenge $\mu'$.
-    mu_prime: Element,
+    mu_prime: ChallengeMuPrime,
     /// Final revdot claim value from the ab proof component.
     c: Element,
     /// Bridge commitment from the ab proof component.
     bridge_ab_commitment: Point,
     /// Polynomial commitment challenge $x$.
-    x: Element,
+    x: ChallengeX,
     /// Bridge commitment from the query proof component.
     bridge_query_commitment: Point,
     /// Query polynomial challenge $\alpha$.
-    alpha: Element,
+    alpha: ChallengeAlpha,
     /// Bridge commitment from the f proof component.
     bridge_f_commitment: Point,
     /// Final polynomial challenge $u$.
-    u: Element,
+    u: ChallengeU,
     /// Bridge commitment from the eval proof component.
     bridge_eval_commitment: Point,
     /// Pre-endoscalar beta challenge. Effective beta is derived in compute_v.
-    pre_beta: Element,
+    pre_beta: ChallengePreBeta,
     /// Expected evaluation at the challenge point for consistency verification.
     v: Element,
     /// The nested challenge stage's commitment without its $\beta$ term:
@@ -360,7 +403,8 @@ define_unified_instance! {
 /// same value is computed by multiple code paths.
 ///
 /// `W` is the native (non-circuit) value type for the field; `T` is the
-/// corresponding circuit gadget type.
+/// corresponding circuit gadget type, or for a challenge the element under
+/// the challenge's alias, such as `ChallengeW<Element>`.
 ///
 /// Each slot holds a pre-extracted `W` witness input value and an allocation
 /// function `W → T`. A circuit fills the slot using one of three methods,

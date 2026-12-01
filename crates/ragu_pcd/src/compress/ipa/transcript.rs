@@ -270,10 +270,11 @@ impl<'dr, C: Cycle, B: SelectableBackend> CycleTranscript<'dr, C, B> {
     }
 
     /// Squeezes a circuit-field challenge, after the commitment of the run
-    /// before it, if any.
+    /// before it, if any. It is untagged: the IPA and the compression name
+    /// the challenges they squeeze.
     fn squeeze(&mut self) -> Result<C::CircuitField> {
         self.flush()?;
-        let challenge = *self.transcript.challenge(&mut self.dr)?.value().take();
+        let challenge = *self.transcript.squeeze(&mut self.dr)?.value().take();
         super::fingerprint::record_challenge(&challenge);
         Ok(challenge)
     }

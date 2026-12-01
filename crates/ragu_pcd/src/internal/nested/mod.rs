@@ -39,7 +39,14 @@ pub mod circuits {
 }
 
 use crate::{
-    internal::{endoscalar, revdot::Parameters},
+    internal::{
+        endoscalar,
+        revdot::Parameters,
+        transcript::{
+            Challenge, ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
+            ChallengeW, ChallengeX, ChallengeY, ChallengeZ,
+        },
+    },
     profile::{CircuitSlot, MaskSlot, Profile, ProfiledCycle, Shape},
 };
 
@@ -262,36 +269,83 @@ pub fn challenge<C: Cycle>(native: C::CircuitField) -> Result<C::ScalarField> {
     Ok(lift_endoscalar(extract_endoscalar(native)?))
 }
 
-/// The native challenges the nested side consumes, in the order the
-/// challenge stage holds their lifts (see [`stages::challenges`]), with
-/// `pre_beta` last.
+/// The native challenges the nested side consumes. Each is tagged with its
+/// role (see [`Challenge`]), which names the position the challenge
+/// stage holds its lift at (see [`Lifted`]).
+///
+/// [`Lifted`]: stages::challenges::Lifted
 #[derive(Clone, Copy)]
 pub struct Challenges<F> {
-    pub w: F,
-    pub y: F,
-    pub z: F,
-    pub mu: F,
-    pub mu_prime: F,
-    pub x: F,
-    pub alpha: F,
-    pub u: F,
-    pub pre_beta: F,
+    pub w: ChallengeW<F>,
+    pub y: ChallengeY<F>,
+    pub z: ChallengeZ<F>,
+    pub mu: ChallengeMu<F>,
+    pub mu_prime: ChallengeMuPrime<F>,
+    pub x: ChallengeX<F>,
+    pub alpha: ChallengeAlpha<F>,
+    pub u: ChallengeU<F>,
+    pub pre_beta: ChallengePreBeta<F>,
 }
 
 impl<F: Copy> Challenges<F> {
-    /// The challenges in stage order, `pre_beta` last.
+    /// The challenges the `bind_challenges` circuits bind: all but
+    /// `pre_beta`.
+    pub fn bound(&self) -> BoundChallenges<F> {
+        BoundChallenges {
+            w: self.w,
+            y: self.y,
+            z: self.z,
+            mu: self.mu,
+            mu_prime: self.mu_prime,
+            x: self.x,
+            alpha: self.alpha,
+            u: self.u,
+        }
+    }
+
+    /// The challenges' values in stage order, `pre_beta` last.
     pub fn in_order(&self) -> [F; stages::challenges::NUM + 1] {
-        [
-            self.w,
-            self.y,
-            self.z,
-            self.mu,
-            self.mu_prime,
-            self.x,
-            self.alpha,
-            self.u,
-            self.pre_beta,
-        ]
+        let mut out = [*self.pre_beta; stages::challenges::NUM + 1];
+        out[..stages::challenges::NUM].copy_from_slice(&self.bound().in_order());
+        out
+    }
+}
+
+/// The native challenges squeezed before `pre_beta`, which the
+/// `bind_challenges` circuits bind: the prover commits the partial sums over
+/// their lifts before `pre_beta` is squeezed.
+#[derive(Clone, Copy)]
+pub struct BoundChallenges<F> {
+    pub w: ChallengeW<F>,
+    pub y: ChallengeY<F>,
+    pub z: ChallengeZ<F>,
+    pub mu: ChallengeMu<F>,
+    pub mu_prime: ChallengeMuPrime<F>,
+    pub x: ChallengeX<F>,
+    pub alpha: ChallengeAlpha<F>,
+    pub u: ChallengeU<F>,
+}
+
+impl<F: Copy> BoundChallenges<F> {
+    /// The challenges' values in stage order, each at the position its tag
+    /// names.
+    pub fn in_order(&self) -> [F; stages::challenges::NUM] {
+        fn place<F: Copy, T: stages::challenges::Lifted>(
+            out: &mut [F],
+            challenge: Challenge<F, T>,
+        ) {
+            out[T::INDEX] = *challenge;
+        }
+        let mut out = [*self.w; stages::challenges::NUM];
+        place(&mut out, self.w);
+        place(&mut out, self.y);
+        place(&mut out, self.z);
+        place(&mut out, self.mu);
+        place(&mut out, self.mu_prime);
+        place(&mut out, self.x);
+        place(&mut out, self.alpha);
+        place(&mut out, self.u);
+        out
     }
 }
 

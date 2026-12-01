@@ -45,7 +45,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
 {
     pub(super) fn compute_eval(
         &self,
-        bound_challenges: &[C::CircuitField; native::circuits::bind_challenges::NUM_BOUND],
+        bound_challenges: &nested::BoundChallenges<C::CircuitField>,
         left: &Proof<C, R>,
         right: &Proof<C, R>,
         application: &NativeApplication<C, R>,
@@ -61,10 +61,10 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         nested::stages::challenges::Witness<C::ScalarField>,
     )> {
         // The binding partials over the lifts of the challenges squeezed so
-        // far, in challenge-stage order; `u` is the last of them.
+        // far, in challenge-stage order.
         let mut lifts = [C::ScalarField::ZERO; native::circuits::bind_challenges::NUM_BOUND];
-        for (lift, challenge) in lifts.iter_mut().zip(bound_challenges) {
-            *lift = nested::challenge::<C>(*challenge)?;
+        for (lift, challenge) in lifts.iter_mut().zip(bound_challenges.in_order()) {
+            *lift = nested::challenge::<C>(challenge)?;
         }
         // The binding partials use only the eight lifts and the sign. Beta
         // is filled after `pre_beta` is squeezed, before this witness is committed.
@@ -81,7 +81,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             &nested_challenges,
         );
 
-        let u = bound_challenges[native::circuits::bind_challenges::NUM_BOUND - 1];
+        let u = *bound_challenges.u;
         let u_nested = nested::challenge::<C>(u)?;
 
         // ProofBuilder contains OnceCell fields and is therefore !Sync.

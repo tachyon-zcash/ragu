@@ -36,6 +36,7 @@ use crate::{
         native::stages::outer_error::{ChildKyValues, KyValues},
         nested,
         revdot::{self, Parameters},
+        transcript::{ChallengeMu, ChallengeW, ChallengeY},
     },
     profile::ProfiledCycle,
     proof::ProofBuilder,
@@ -49,7 +50,7 @@ use crate::{
 #[cfg(test)]
 fn staged_left_bridge_ky<'dr, D, C, const HEADER_SIZE: usize>(
     dr: &mut D,
-    y: &Element<'dr, D>,
+    y: &ChallengeY<Element<'dr, D>>,
     left: &native::stages::preamble::ProofInputs<'dr, D, C, HEADER_SIZE>,
     header: Option<&[C::CircuitField]>,
     honest: Element<'dr, D>,
@@ -88,9 +89,9 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         nested_claims: NestedFuseClaims<'rx, C::ScalarField, R>,
         nested_source: &NestedFuseProofSource<'rx, C, R>,
         nested_preamble: &nested::stages::preamble::Witness<C::HostCurve, C::Profile>,
-        w: &Element<'dr, D>,
-        y: &Element<'dr, D>,
-        mu: &Element<'dr, D>,
+        w: &ChallengeW<Element<'dr, D>>,
+        y: &ChallengeY<Element<'dr, D>>,
+        mu: &ChallengeMu<Element<'dr, D>>,
         sponge_state_elements: FixedVec<
             C::CircuitField,
             ragu_primitives::poseidon::PoseidonStateLen<C::CircuitField, C::CircuitPoseidon>,
@@ -107,9 +108,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
     where
         D: Driver<'dr, F = C::CircuitField>,
     {
-        let w = *w.value().take();
-        let y = *y.value().take();
-        let mu = *mu.value().take();
+        let (w, y, mu) = (w.take(), y.take(), mu.take());
         let bridge_hash = builder.bridge_hash_commitment();
         // A test's prover may stage its left child's bridge k(y) over
         // another header than its preamble's copy.
@@ -118,12 +117,12 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         let native_a =
             revdot::fold_inner_with_backend::<B, _, _, native::RevdotParameters<C::Profile>>(
                 &native_claims.a,
-                mu,
+                *mu,
             );
         let native_b =
             revdot::fold_inner_with_backend::<B, _, _, native::RevdotParameters<C::Profile>>(
                 &native_claims.b,
-                mu,
+                *mu,
             );
         drop(native_claims);
 
@@ -146,7 +145,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 let preamble = native::stages::preamble::Stage::<C, R, HEADER_SIZE>::default()
                     .witness(dr, preamble_witness.as_ref().map(|w| *w))?;
 
-                let y = Element::alloc(dr, allocator, y)?;
+                let y = ChallengeY::alloc(dr, allocator, y)?;
                 let (left_unified_ky, left_unified_bridge_ky) =
                     preamble.left.unified_ky_values(dr, &y)?;
                 #[cfg(test)]
@@ -197,11 +196,11 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 };
                 // The step's own application k(y), as collapse computes it
                 // from the same preamble wires, its w and its bridge hash.
-                let zeta = Element::alloc(dr, allocator, w)?;
+                let zeta = ChallengeW::alloc(dr, allocator, w)?;
                 let bridge_hash = Point::alloc(dr, bridge_hash)?;
                 let application_ky = preamble.application_ky(dr, &y, &zeta, &bridge_hash)?;
 
-                let mu = Element::alloc(dr, allocator, mu)?;
+                let mu = ChallengeMu::alloc(dr, allocator, mu)?;
 
                 // Build k(y) values in claim order.
                 let left_statement = preamble.left.statement_ky::<C::Profile>(dr, &y)?;
@@ -372,29 +371,29 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         nested_claims: NestedFuseClaims<'_, C::ScalarField, R>,
         nested_source: &NestedFuseProofSource<'_, C, R>,
         nested_preamble: &nested::stages::preamble::Witness<C::HostCurve, C::Profile>,
-        native_y: C::CircuitField,
-        native_mu: C::CircuitField,
+        native_y: ChallengeY<C::CircuitField>,
+        native_mu: ChallengeMu<C::CircuitField>,
         builder: &mut ProofBuilder<'_, C, R, B>,
     ) -> Result<(
         nested::stages::outer_error::Witness<C::HostCurve, C::Profile>,
         FixedVec<sparse::Polynomial<C::ScalarField, R>, NestedNumGroups<C::Profile>>,
         FixedVec<sparse::Polynomial<C::ScalarField, R>, NestedNumGroups<C::Profile>>,
     )> {
-        let nested_y = nested::challenge::<C>(native_y)?;
-        let nested_mu = nested::challenge::<C>(native_mu)?;
+        let nested_y = native_y.try_map(nested::challenge::<C>)?;
+        let nested_mu = native_mu.try_map(nested::challenge::<C>)?;
 
         let a = revdot::fold_inner_with_backend::<
             B,
             sparse::Polynomial<C::ScalarField, R>,
             _,
             nested::RevdotParameters<C::Profile>,
-        >(&nested_claims.a, nested_mu);
+        >(&nested_claims.a, *nested_mu);
         let b = revdot::fold_inner_with_backend::<
             B,
             sparse::Polynomial<C::ScalarField, R>,
             _,
             nested::RevdotParameters<C::Profile>,
-        >(&nested_claims.b, nested_mu);
+        >(&nested_claims.b, *nested_mu);
         drop(nested_claims);
 
         let randomizer_c = nested_inner_error_witness.randomizer_c;
@@ -417,8 +416,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                     nested::stages::preamble::Stage::<C::HostCurve, R, C::Profile>::default()
                         .witness(dr, nested_preamble.as_ref().map(|w| *w))?;
 
-                let nested_y = Element::alloc(dr, allocator, nested_y)?;
-                let nested_mu = Element::alloc(dr, allocator, nested_mu)?;
+                let nested_y = ChallengeY::alloc(dr, allocator, nested_y)?;
+                let nested_mu = ChallengeMu::alloc(dr, allocator, nested_mu)?;
                 let left_c = Element::alloc(dr, allocator, left_c)?;
                 let right_c = Element::alloc(dr, allocator, right_c)?;
 

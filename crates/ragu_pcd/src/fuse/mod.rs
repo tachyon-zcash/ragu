@@ -46,7 +46,13 @@ use udon::field::Field;
 
 use crate::{
     Application, Pcd, RAGU_TAG,
-    internal::{nested, transcript::Transcript},
+    internal::{
+        nested,
+        transcript::{
+            ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
+            ChallengeW, ChallengeX, ChallengeY, ChallengeZ, Transcript,
+        },
+    },
     profile::{
         ProfiledCycle, Source,
         online::{Phase, PreparationChallenges},
@@ -326,7 +332,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         let bridge_preamble_commitment =
             Point::constant(&mut dr, builder.bridge_preamble_commitment())?;
         bridge_preamble_commitment.write(&mut dr, &mut transcript)?;
-        let w = transcript.challenge(&mut dr)?;
+        let w: ChallengeW<_> = transcript.challenge(&mut dr)?;
 
         // The step's second phase: its circuit, with zeta = w and every
         // slot's polynomial at hand, whose openings the batch below proves.
@@ -338,7 +344,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             witness,
             (&left, left_data),
             (&right, right_data),
-            *w.value().take(),
+            w.take(),
             prepared,
             application_stage,
             &mut builder,
@@ -370,8 +376,8 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         let bridge_s_prime_commitment =
             Point::constant(&mut dr, builder.bridge_s_prime_commitment())?;
         bridge_s_prime_commitment.write(&mut dr, &mut transcript)?;
-        let y = transcript.challenge(&mut dr)?;
-        let z = transcript.challenge(&mut dr)?;
+        let y: ChallengeY<_> = transcript.challenge(&mut dr)?;
+        let z: ChallengeZ<_> = transcript.challenge(&mut dr)?;
         swap(&mut builder, &mut application);
 
         let native_source = NativeFuseProofSource {
@@ -418,7 +424,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             .map(|e| *e.value().take())
             .collect_fixed()?;
 
-        let mu = transcript.challenge(&mut dr)?;
+        let mu: ChallengeMu<_> = transcript.challenge(&mut dr)?;
 
         let (
             native_outer_error_witness,
@@ -445,7 +451,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         let bridge_outer_error_commitment =
             Point::constant(&mut dr, builder.bridge_outer_error_commitment())?;
         bridge_outer_error_commitment.write(&mut dr, &mut transcript)?;
-        let mu_prime = transcript.challenge(&mut dr)?;
+        let mu_prime: ChallengeMuPrime<_> = transcript.challenge(&mut dr)?;
 
         preparation.y = Some(*y.value().take());
         self.prepare_native_online(Phase::BeforeX, preparation, source, &mut builder)?;
@@ -463,7 +469,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         )?;
         let bridge_ab_commitment = Point::constant(&mut dr, builder.bridge_ab_commitment()?)?;
         bridge_ab_commitment.write(&mut dr, &mut transcript)?;
-        let x = transcript.challenge(&mut dr)?;
+        let x: ChallengeX<_> = transcript.challenge(&mut dr)?;
 
         preparation.x = Some(*x.value().take());
         self.prepare_native_online(Phase::BeforeAlpha, preparation, source, &mut builder)?;
@@ -486,7 +492,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         )?;
         let bridge_query_commitment = Point::constant(&mut dr, builder.bridge_query_commitment())?;
         bridge_query_commitment.write(&mut dr, &mut transcript)?;
-        let alpha = transcript.challenge(&mut dr)?;
+        let alpha: ChallengeAlpha<_> = transcript.challenge(&mut dr)?;
 
         let (native_f, nested_f) = self.compute_f(
             rng,
@@ -507,12 +513,20 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         )?;
         let bridge_f_commitment = Point::constant(&mut dr, builder.bridge_f_commitment())?;
         bridge_f_commitment.write(&mut dr, &mut transcript)?;
-        let u = transcript.challenge(&mut dr)?;
+        let u: ChallengeU<_> = transcript.challenge(&mut dr)?;
 
-        self.commit_native_online_eval(*u.value().take(), rng, &mut builder)?;
-        self.commit_nested_online_eval(*u.value().take(), rng, &mut builder)?;
-        let bound_challenges =
-            [&w, &y, &z, &mu, &mu_prime, &x, &alpha, &u].map(|challenge| *challenge.value().take());
+        self.commit_native_online_eval(u.take(), rng, &mut builder)?;
+        self.commit_nested_online_eval(u.take(), rng, &mut builder)?;
+        let bound_challenges = nested::BoundChallenges {
+            w: w.take(),
+            y: y.take(),
+            z: z.take(),
+            mu: mu.take(),
+            mu_prime: mu_prime.take(),
+            x: x.take(),
+            alpha: alpha.take(),
+            u: u.take(),
+        };
         let (eval_witness, nested_eval, nested_challenges_witness) = self.compute_eval(
             &bound_challenges,
             &left,
@@ -557,10 +571,10 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
                 let bridge_eval_commitment_point =
                     Point::constant(&mut dr, bridge_eval_commitment)?;
                 bridge_eval_commitment_point.write(&mut dr, &mut transcript)?;
-                let pre_beta = transcript.challenge(&mut dr)?;
+                let pre_beta: ChallengePreBeta<_> = transcript.challenge(&mut dr)?;
 
                 Ok((
-                    *pre_beta.value().take(),
+                    pre_beta.take().into_inner(),
                     (eval_rx, bridge_eval_rx, bridge_eval_commitment),
                 ))
             })?;
@@ -589,16 +603,17 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             &mut builder,
         )?;
 
-        // Set challenges on builder.
-        builder.set_w(*w.value().take());
-        builder.set_y(*y.value().take());
-        builder.set_z(*z.value().take());
-        builder.set_mu(*mu.value().take());
-        builder.set_mu_prime(*mu_prime.value().take());
-        builder.set_x(*x.value().take());
-        builder.set_alpha(*alpha.value().take());
-        builder.set_u(*u.value().take());
-        builder.set_pre_beta(pre_beta);
+        // Set challenges on builder. `pre_beta` left the transcript as a
+        // field element to be ground, so it is tagged again here.
+        builder.set_w(w.take());
+        builder.set_y(y.take());
+        builder.set_z(z.take());
+        builder.set_mu(mu.take());
+        builder.set_mu_prime(mu_prime.take());
+        builder.set_x(x.take());
+        builder.set_alpha(alpha.take());
+        builder.set_u(u.take());
+        builder.set_pre_beta(ChallengePreBeta::new(pre_beta));
 
         self.compute_native_internal_circuits(
             rng,

@@ -43,6 +43,7 @@ use crate::{
     internal::{
         native,
         nested::{claims::ky_values as nested_ky_values, unified as nested_unified},
+        transcript::ChallengeY,
     },
     ipa::IpaCycle,
     profile::{ProfiledCycle, Standard},
@@ -367,7 +368,8 @@ where
     for (position, theirs) in exported.iter().zip(output.exported.iter()) {
         run.commitment(*position).enforce_equal(dr, theirs)?;
     }
-    let y = run.lift(squeezed::Y)?;
+    // The side checks the claims at its own y, in the role of the fuse's.
+    let y = ChallengeY::new(run.lift(squeezed::Y)?);
     let targets = NestedTargets {
         c: run.scalar(nested_scalars::C),
         unified: output.ky(dr, &y)?,

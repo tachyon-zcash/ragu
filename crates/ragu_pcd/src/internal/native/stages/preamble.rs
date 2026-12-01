@@ -72,6 +72,7 @@ use crate::{
     internal::{
         ky,
         native::{online, unified},
+        transcript::{ChallengeW, ChallengeY},
     },
     profile::{Profile, ProfiledCycle},
     step::{InternalStepIndex, internal::padded},
@@ -247,7 +248,7 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
     pub fn unified_ky_values(
         &self,
         dr: &mut D,
-        y: &Element<'dr, D>,
+        y: &ChallengeY<Element<'dr, D>>,
     ) -> Result<(Element<'dr, D>, Element<'dr, D>)> {
         let mut ky = Horner::new(y);
         self.unified.write(dr, &mut ky)?;
@@ -277,7 +278,7 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
     pub fn compute_v_bridge_ky(
         &self,
         dr: &mut D,
-        y: &Element<'dr, D>,
+        y: &ChallengeY<Element<'dr, D>>,
         online_stages: &[Point<'dr, D, C::NestedCurve>],
         unified_ky: &Element<'dr, D>,
     ) -> Result<Element<'dr, D>> {
@@ -316,7 +317,7 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
     pub fn online_helper_ky(
         &self,
         dr: &mut D,
-        y: &Element<'dr, D>,
+        y: &ChallengeY<Element<'dr, D>>,
     ) -> Result<Option<Element<'dr, D>>> {
         if C::Profile::NATIVE_ONLINE.is_empty() {
             return Ok(None);
@@ -352,7 +353,7 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
     pub fn bind_endoscalar_ky(
         &self,
         dr: &mut D,
-        y: &Element<'dr, D>,
+        y: &ChallengeY<Element<'dr, D>>,
         unified_ky: &Element<'dr, D>,
     ) -> Result<Element<'dr, D>> {
         // A setup-fixed empty export preserves the existing unified target.
@@ -385,7 +386,7 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
     pub fn statement_ky<P: Profile>(
         &self,
         dr: &mut D,
-        y: &Element<'dr, D>,
+        y: &ChallengeY<Element<'dr, D>>,
     ) -> Result<Option<Element<'dr, D>>> {
         if crate::profile::native_extension::<P>().statement.is_none() {
             return Ok(None);
@@ -630,8 +631,8 @@ impl<'dr, D: Driver<'dr>, C: ProfiledCycle<CircuitField = D::F>, const HEADER_SI
     pub fn application_ky(
         &self,
         dr: &mut D,
-        y: &Element<'dr, D>,
-        zeta: &Element<'dr, D>,
+        y: &ChallengeY<Element<'dr, D>>,
+        zeta: &ChallengeW<Element<'dr, D>>,
         bridge_hash: &Point<'dr, D, C::NestedCurve>,
     ) -> Result<Element<'dr, D>> {
         let mut ky = Horner::new(y);
@@ -674,7 +675,7 @@ impl<'dr, D: Driver<'dr>, C: ProfiledCycle<CircuitField = D::F>, const HEADER_SI
         dr: &mut D,
         allocator: &mut impl Allocator<'dr, D>,
         is_base_case: &Boolean<'dr, D>,
-        zeta: &Element<'dr, D>,
+        zeta: &ChallengeW<Element<'dr, D>>,
     ) -> Result<()> {
         let bootstrap = InternalStepIndex::Bootstrap.circuit_index::<P>()?;
         let bootstrap = Element::constant(dr, bootstrap.omega_j());

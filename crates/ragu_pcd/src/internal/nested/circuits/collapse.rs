@@ -111,10 +111,10 @@ use crate::{
         nested::{
             RevdotParameters,
             claims::{TwoProofKySource, ky_values},
-            stages::{self, challenges},
-            unified,
+            stages, unified,
         },
         revdot,
+        transcript::{ChallengeMu, ChallengeMuPrime, ChallengeU, ChallengeX, ChallengeY},
     },
     profile::Profile,
 };
@@ -245,19 +245,13 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
         let mut unified = unified::OutputBuilder::new(witness.map(|w| w.instance));
 
         // The lifted challenges a parent opens this step at.
-        let pairs = &stages.challenges.pairs;
-        unified
-            .x
-            .receive(dr, allocator)?
-            .enforce_equal(dr, &pairs[stages::challenges::X].lift)?;
-        unified
-            .y
-            .receive(dr, allocator)?
-            .enforce_equal(dr, &pairs[stages::challenges::Y].lift)?;
-        unified
-            .u
-            .receive(dr, allocator)?
-            .enforce_equal(dr, &pairs[stages::challenges::U].lift)?;
+        let lifts = &stages.challenges;
+        let x: ChallengeX<_> = lifts.lift();
+        let y: ChallengeY<_> = lifts.lift();
+        let u: ChallengeU<_> = lifts.lift();
+        unified.x.receive(dr, allocator)?.enforce_equal(dr, &x)?;
+        unified.y.receive(dr, allocator)?.enforce_equal(dr, &y)?;
+        unified.u.receive(dr, allocator)?.enforce_equal(dr, &u)?;
 
         // The commitments a parent endoscales, in `unified` order.
         let last_interstitial = stages
@@ -295,11 +289,9 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
             instance.enforce_equal(dr, stage)?;
         }
 
-        let lifts = &stages.challenges.pairs;
-
         // Evaluate the children's instance copies at this step's challenge
         // stage y_n, which is also bound to the public copy above.
-        let y = &lifts[challenges::Y].lift;
+        let y = &y;
         let left_unified = stages.preamble.left.nested_instance().ky(dr, y)?;
         let right_unified = stages.preamble.right.nested_instance().ky(dr, y)?;
         // The binding circuit's k(y): the k(y) of the children's native
@@ -355,7 +347,8 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
         );
 
         // Layer 1: each group's fold must be the collapsed value witnessed.
-        let fold = revdot::ClaimFolder::new(&lifts[challenges::MU].lift);
+        let mu: ChallengeMu<_> = lifts.lift();
+        let fold = revdot::ClaimFolder::new(&mu);
         for (error_terms, collapsed) in stages
             .inner_error
             .error_terms
@@ -369,7 +362,8 @@ impl<C: Affine, R: Rank, P: Profile> MultiStageCircuit<C::Base, R> for Circuit<C
 
         // Layer 2: the fold of the collapsed values is c_n, outside the base
         // case.
-        let fold = revdot::ClaimFolder::new(&lifts[challenges::MU_PRIME].lift);
+        let mu_prime: ChallengeMuPrime<_> = lifts.lift();
+        let fold = revdot::ClaimFolder::new(&mu_prime);
         let computed_c = fold.fold_outer::<RevdotParameters<P>>(
             dr,
             &stages.outer_error.error_terms,

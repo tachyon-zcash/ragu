@@ -105,7 +105,10 @@ use super::super::{
 };
 use crate::{
     RAGU_TAG,
-    internal::{revdot, transcript::Transcript},
+    internal::{
+        revdot,
+        transcript::{ChallengeW, ChallengeY, ChallengeZ, Transcript},
+    },
     profile::ProfiledCycle,
 };
 
@@ -262,7 +265,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
         let mut transcript = Transcript::new(dr, C::circuit_poseidon(self.params), RAGU_TAG)?;
 
         // Derive w by absorbing bridge_preamble_commitment and squeezing
-        let w = {
+        let w: ChallengeW<_> = {
             let bridge_preamble_commitment = unified_output
                 .bridge_preamble_commitment
                 .receive(dr, allocator)?;
@@ -284,8 +287,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
                 .bridge_s_prime_commitment
                 .receive(dr, allocator)?;
             bridge_s_prime_commitment.write(dr, &mut transcript)?;
-            let y = transcript.challenge(dr)?;
-            let z = transcript.challenge(dr)?;
+            let y: ChallengeY<_> = transcript.challenge(dr)?;
+            let z: ChallengeZ<_> = transcript.challenge(dr)?;
             (y, z)
         };
         unified_output.y.provide(y.clone());

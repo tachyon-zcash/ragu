@@ -50,6 +50,10 @@ use crate::{
     internal::{
         native::{self, RxComponent, RxIndex, online},
         nested::{self},
+        transcript::{
+            ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
+            ChallengeW, ChallengeX, ChallengeY, ChallengeZ,
+        },
     },
     profile::{Profile, ProfiledCycle},
 };
@@ -660,15 +664,15 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
     /// The native challenges of this proof, in challenge-stage order.
     pub(crate) fn challenges(&self) -> nested::Challenges<C::CircuitField> {
         nested::Challenges {
-            w: self.w,
-            y: self.y,
-            z: self.z,
-            mu: self.mu,
-            mu_prime: self.mu_prime,
-            x: self.x,
-            alpha: self.alpha,
-            u: self.u,
-            pre_beta: self.pre_beta,
+            w: ChallengeW::new(self.w),
+            y: ChallengeY::new(self.y),
+            z: ChallengeZ::new(self.z),
+            mu: ChallengeMu::new(self.mu),
+            mu_prime: ChallengeMuPrime::new(self.mu_prime),
+            x: ChallengeX::new(self.x),
+            alpha: ChallengeAlpha::new(self.alpha),
+            u: ChallengeU::new(self.u),
+            pre_beta: ChallengePreBeta::new(self.pre_beta),
         }
     }
 

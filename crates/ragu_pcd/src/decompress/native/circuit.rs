@@ -52,6 +52,7 @@ use crate::{
             stages::{eval::generator_index, preamble::ProofInputs},
         },
         nested::{self, stages::challenges as challenge_stage},
+        transcript::ChallengeY,
     },
     ipa::{IPA_TAG, IpaCycle},
     profile::{ProfiledCycle, Standard},
@@ -590,7 +591,8 @@ where
     // instance, the output header and the circuit id, and the unified
     // one, which the standard profile's `compute_v` claim takes too,
     // having no online batch to export for.
-    let y = run.lift(squeezed::Y)?;
+    // The side checks the claims at its own y, in the role of the fuse's.
+    let y = ChallengeY::new(run.lift(squeezed::Y)?);
     let (unified, unified_bridge) = inputs.unified_ky_values(dr, &y)?;
     let targets = NativeTargets {
         c: run.scalar(native_scalars::C),

@@ -80,28 +80,35 @@ const _: () = assert!(nested::stages::challenges::NUM.is_multiple_of(2));
 /// order.
 pub const NUM_BOUND: usize = nested::stages::challenges::NUM;
 
-/// Reads the `i`-th challenge, in challenge-stage order, from the unified
-/// instance.
+/// Reads the challenge at challenge-stage position `i` from the unified
+/// instance, as the element the binder decomposes.
 ///
-/// Only the first [`NUM_BOUND`] challenges are bound here; a larger `i`
-/// panics.
+/// The stage's positions name the slots, so each challenge is read from its
+/// own slot whatever order the stage holds them in.
+///
+/// # Panics
+///
+/// Panics if `i` is not the position of one of the [`NUM_BOUND`] challenges
+/// bound here.
 fn read_challenge<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, C: Cycle<CircuitField = D::F>>(
     unified: &mut OutputBuilder<'dr, D, A, C>,
     dr: &mut D,
     allocator: &mut A,
     i: usize,
 ) -> Result<Element<'dr, D>> {
-    let slots: [_; NUM_BOUND] = [
-        &mut unified.w,
-        &mut unified.y,
-        &mut unified.z,
-        &mut unified.mu,
-        &mut unified.mu_prime,
-        &mut unified.x,
-        &mut unified.alpha,
-        &mut unified.u,
-    ];
-    slots[i].read(dr, allocator)
+    use nested::stages::challenges::{ALPHA, MU, MU_PRIME, U, W, X, Y, Z};
+
+    Ok(match i {
+        W => unified.w.read(dr, allocator)?.into_inner(),
+        Y => unified.y.read(dr, allocator)?.into_inner(),
+        Z => unified.z.read(dr, allocator)?.into_inner(),
+        MU => unified.mu.read(dr, allocator)?.into_inner(),
+        MU_PRIME => unified.mu_prime.read(dr, allocator)?.into_inner(),
+        X => unified.x.read(dr, allocator)?.into_inner(),
+        ALPHA => unified.alpha.read(dr, allocator)?.into_inner(),
+        U => unified.u.read(dr, allocator)?.into_inner(),
+        _ => panic!("challenge-stage position {i} holds no bound challenge"),
+    })
 }
 
 /// Circuit `K` of the nested challenge binding.
