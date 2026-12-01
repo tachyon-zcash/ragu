@@ -524,6 +524,25 @@ mod tests {
         ));
     }
 
+    /// Index lookup rejects output shapes that circuit construction and
+    /// polynomial extraction cannot use, including a value in tail padding.
+    #[test]
+    fn physical_indices_reject_invalid_stage_output_lengths() {
+        type Short = Values<6, 1, 3>;
+        assert!(matches!(
+            physical_stage_wire_indices::<Fp, R, Short>(|output| wires_of(&output)),
+            Err(Error::InvalidWitness(_))
+        ));
+
+        // Five declared values occupy one packed gate and one half-filled
+        // linear gate. A sixth output would otherwise map to its padding d.
+        type Long = Values<5, 1, 6>;
+        assert!(matches!(
+            physical_stage_wire_indices::<Fp, R, Long>(|output| wires_of(&output)),
+            Err(Error::GateBoundExceeded { .. })
+        ));
+    }
+
     /// Three values after [`First`]: two gates, the second half filled.
     #[derive(Default)]
     struct Second;

@@ -111,15 +111,31 @@ pub fn wires_of<'dr, F: Field, G: Gadget<'dr, Indexed<F>>>(gadget: &G) -> Result
 /// output gadget. An index counts all four wires of each reserved gate in
 /// `(a, b, c, d)` order, starting immediately after SYSTEM: a packed gate's
 /// values take all four, and a linear gate's its $a$ and $d$.
+///
+/// # Errors
+///
+/// Returns an error if the stage layout exceeds the rank, the output gadget
+/// exceeds its declared value count or does not fill its packed gates, or the
+/// stage witness or `select` fails.
 pub fn physical_stage_wire_indices<F: Field, R: Rank, S: Stage<F, R> + Default>(
     select: impl for<'dst> FnOnce(Bound<'dst, Indexed<F>, S::OutputKind>) -> Result<Vec<usize>>,
 ) -> Result<Vec<usize>> {
     let packed = S::packed_gates();
-    let (_, num_gates) = stage_dimensions(S::values(), packed)?;
+    let values = S::values();
+    let (packed_values, num_gates) = stage_dimensions(values, packed)?;
     check_stage_bounds::<R>(S::skip_gates(), num_gates)?;
     let mut counter = Emulator::counter();
     let stage = S::default();
     let gadget = stage.witness(&mut counter, Empty)?;
+    let num_wires = gadget.num_wires()?;
+    if num_wires > values {
+        return Err(ragu_core::Error::GateBoundExceeded { limit: num_gates });
+    }
+    if num_wires < packed_values {
+        return Err(ragu_core::Error::InvalidWitness(
+            "stage output does not fill its packed gates".into(),
+        ));
+    }
     let start = S::skip_gates() - 1;
     let packed_end = start + packed;
     let mut indices: Vec<_> = (4 * start..4 * packed_end).collect();
