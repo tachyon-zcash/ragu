@@ -74,7 +74,10 @@ fn wallet() -> Result<Application<'static, Pasta, WalletRank, HEADER_SIZE>> {
         .finalize(pasta)
 }
 
-fn prove_verify_compress<C, R>(app: &Application<'_, C, R, HEADER_SIZE>, seed: u64) -> Result<()>
+fn prove_verify_compress<C, R, const H: usize>(
+    app: &Application<'_, C, R, H>,
+    seed: u64,
+) -> Result<()>
 where
     C: Cycle<Params = PastaParams, CircuitField = Fp> + ProfiledCycle + IpaCycle,
     R: Rank,
@@ -114,6 +117,60 @@ fn both_profiles_prove_in_one_binary() -> Result<()> {
     // A wallet's compressed proof enters the aggregator: decompressed, it
     // verifies as a proof of the aggregator, fuses as a child of the
     // aggregator's own step, and the result compresses.
+    let wallet = aggregator.context().wallet();
+    let (leaf, _) = wallet.seed(&mut rng, WitnessLeaf { poseidon_params }, Fp::from(7))?;
+    let compressed = wallet.compress(&leaf, &mut rng)?;
+    let node = aggregator.decompress(&mut rng, &compressed)?;
+    assert_eq!(node.data(), leaf.data());
+    assert!(aggregator.verify_uncompressed(&node, &mut rng)?);
+    let (parent, _) =
+        aggregator.fuse(&mut rng, Hash2 { poseidon_params }, (), node.clone(), node)?;
+    assert!(aggregator.verify_uncompressed(&parent, &mut rng)?);
+    let compressed = aggregator.compress(&parent, &mut rng)?;
+    assert!(aggregator.verify_compressed(&compressed)?);
+    Ok(())
+}
+
+/// The aggregator at the widest header its decompression takes. Above 19
+/// header fields the profile cuts its decompression into more pages and
+/// also cuts native `fold`, `batch_eval`, `bind_challenges` and the final
+/// walk step into two pages each, which no proof at a narrower header goes
+/// through: the aggregator proves its own steps, decompresses a wallet
+/// proof, fuses it as a child of its own step, and verifies and compresses
+/// each.
+#[cfg(ragu_pcd_nightly_tests)]
+#[test]
+#[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
+fn the_aggregator_proves_at_the_widest_header() -> Result<()> {
+    const WIDE: usize = 195;
+    type Agg = Profiled<Pasta, Aggregator<WIDE>>;
+    let pages = <Aggregator<WIDE> as ragu_pcd::profile::Profile>::PAGE_COUNTS;
+    for count in [
+        pages.collapse,
+        pages.compute_v,
+        pages.bind_challenges,
+        pages.bind_endoscalar,
+        pages.nested_collapse,
+    ] {
+        assert!(
+            count.num_pages() > 1,
+            "the widest header pages these circuits"
+        );
+    }
+
+    let pasta = ragu_pcd::pasta::baked_aggregator();
+    let poseidon_params = Agg::circuit_poseidon(pasta);
+    let wallet = ApplicationBuilder::<Pasta, WalletRank, WIDE>::new()
+        .register(WitnessLeaf { poseidon_params })?
+        .register(Hash2 { poseidon_params })?
+        .finalize(pasta)?;
+    let mut rng = StdRng::seed_from_u64(6);
+    let aggregator = ApplicationBuilder::<Agg, AggregatorRank, WIDE>::new()
+        .register(WitnessLeaf { poseidon_params })?
+        .register(Hash2 { poseidon_params })?
+        .finalize_with(pasta, Decompression::new(wallet, &mut rng)?)?;
+    prove_verify_compress(&aggregator, 7)?;
+
     let wallet = aggregator.context().wallet();
     let (leaf, _) = wallet.seed(&mut rng, WitnessLeaf { poseidon_params }, Fp::from(7))?;
     let compressed = wallet.compress(&leaf, &mut rng)?;

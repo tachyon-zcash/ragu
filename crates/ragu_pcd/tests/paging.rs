@@ -245,11 +245,21 @@ fn aggregator_pages_fit_at_header_boundaries() -> Result<()> {
     Ok(())
 }
 
-/// The decompression's declared and minimum page counts.
+/// The pages the aggregator profile states for each fuse circuit and each
+/// side of the decompression at one header size, whether the circuit cuts
+/// in them, and the fewest it cuts in.
+#[cfg(ragu_pcd_nightly_tests)]
 macro_rules! fewest {
     ($profile:ty, $header:expr) => {{
+        use ragu_pcd::profile::paging::{native_census, nested_census};
+
+        type C = Profiled<Pasta, $profile>;
         let pasta = ragu_pcd::pasta::baked();
-        let census = <$profile>::decompression_census::<Pasta, AggregatorRank>(pasta, true)?;
+        let mut census = native_census::<C, AggregatorRank, $header>(pasta, 3, &[], true)?;
+        census.extend(nested_census::<C, AggregatorRank>(&[], true)?);
+        census.extend(<$profile>::decompression_census::<Pasta, AggregatorRank>(
+            pasta, true,
+        )?);
         let found: Found = census
             .into_iter()
             .map(|sizing| {
@@ -278,13 +288,25 @@ macro_rules! fewest {
 
 /// A census's findings on each circuit: its name, declared pages and the
 /// fewest the solver found with the current profile's shape.
+#[cfg(ragu_pcd_nightly_tests)]
 type Found = Vec<(&'static str, usize, usize)>;
 
-/// Checks the declared decompression cuts at sampled headers and reports
-/// the minimum page count the solver finds for each. A smaller minimum
-/// identifies spare pages that the declared proof shape still includes.
-/// Changing the declarations changes that shape and can affect the next
-/// census. The heavy-tests workflow runs this with the other ignored tests.
+/// Asserts the declared cuts fit at sampled headers, and that each count is
+/// the fewest pages its circuit cuts into at one of the header sizes it is
+/// declared for, printing the fewest the solver finds at each. The profile
+/// declares one set of counts for headers of up to 19 field elements and
+/// another for wider ones, so the samples are grouped by the counts declared
+/// at them, and each group includes its widest header. The narrow group also
+/// includes 12 and 16, where the native decompression carries the most
+/// values, and the wide group 189, where it takes the most pages.
+///
+/// A count above the fewest leaves pages with no gates of their own, each
+/// still a polynomial of every proof, which nothing else catches: the counts
+/// are set by hand and every other test only holds a circuit to fit them.
+/// Changing a count changes the profile's proof shape, which can change
+/// which smaller cuts fit, so the counts are lowered until this passes. The
+/// heavy-tests workflow runs it with the other ignored tests.
+#[cfg(ragu_pcd_nightly_tests)]
 #[test]
 #[ignore = "cuts every paged circuit of the aggregator into fewer pages at sampled headers"]
 fn fewest_aggregator() -> Result<()> {
@@ -293,6 +315,10 @@ fn fewest_aggregator() -> Result<()> {
     let sizes: Vec<(usize, Found)> = vec![
         fewest!(Aggregator<1>, 1),
         fewest!(Aggregator<4>, 4),
+        fewest!(Aggregator<12>, 12),
+        fewest!(Aggregator<16>, 16),
+        fewest!(Aggregator<19>, 19),
+        fewest!(Aggregator<20>, 20),
         fewest!(Aggregator<33>, 33),
         fewest!(Aggregator<100>, 100),
         fewest!(Aggregator<154>, 154),
@@ -300,22 +326,57 @@ fn fewest_aggregator() -> Result<()> {
         fewest!(Aggregator<189>, 189),
         fewest!(Aggregator<195>, 195),
     ];
-    let headers: Vec<usize> = sizes.iter().map(|(header, _)| *header).collect();
-    for circuit in 0..sizes[0].1.len() {
-        let (name, stated, _) = sizes[0].1[circuit];
-        // The most pages any header size takes.
-        let mut most = 0;
-        let mut each = Vec::new();
-        for (header, found) in &sizes {
-            let (_, _, fewest) = found[circuit];
-            most = most.max(fewest);
-            each.push(format!("{header}: {fewest}"));
+    // The samples by the counts the profile declares at them: each group's
+    // declared counts, then its samples' positions in `sizes`.
+    let mut groups: Vec<(Vec<usize>, Vec<usize>)> = Vec::new();
+    for (index, (_, found)) in sizes.iter().enumerate() {
+        let declared: Vec<usize> = found.iter().map(|&(_, count, _)| count).collect();
+        match groups.iter_mut().find(|(of, _)| *of == declared) {
+            Some((_, members)) => members.push(index),
+            None => groups.push((declared, vec![index])),
         }
-        println!(
-            "FEWEST headers {headers:?} {name}: states {stated:?}, takes {most:?} ({})",
-            each.join("; "),
-        );
     }
+    assert_eq!(
+        groups.len(),
+        2,
+        "the aggregator declares one set of counts for headers of up to 19 field elements \
+         and another for wider ones"
+    );
+    let mut above = Vec::new();
+    for (declared, members) in &groups {
+        let headers: Vec<usize> = members.iter().map(|&index| sizes[index].0).collect();
+        for (circuit, &stated) in declared.iter().enumerate() {
+            let name = sizes[members[0]].1[circuit].0;
+            // The most pages any header size of the group takes.
+            let mut most = 0;
+            let mut each = Vec::new();
+            for &index in members {
+                let (header, found) = &sizes[index];
+                let (found_name, _, fewest) = found[circuit];
+                assert_eq!(
+                    found_name, name,
+                    "the census names its circuits in one order"
+                );
+                most = most.max(fewest);
+                each.push(format!("{header}: {fewest}"));
+            }
+            println!(
+                "FEWEST headers {headers:?} {name}: states {stated}, takes {most} ({})",
+                each.join("; "),
+            );
+            if most != stated {
+                above.push(format!(
+                    "{name} at headers {headers:?}: states {stated}, takes {most}"
+                ));
+            }
+        }
+    }
+    assert!(
+        above.is_empty(),
+        "a count the aggregator states is above the fewest pages its circuit cuts into at the \
+         headers it is stated for: lower it, or sample the header size that takes it: \
+         {above:#?}"
+    );
     Ok(())
 }
 
