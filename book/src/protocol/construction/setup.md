@@ -318,9 +318,13 @@ commitment from each of the two child proofs to the opposite walk.
 Folding those commitments adds two endoscalings, or $2/k$ of a step
 before rounding.
 
-Each round therefore adds $2/k$ as many steps as the previous round.
-For $k > 2$, summing all rounds gives the initial number of steps
-multiplied by
+The first round counts the steps needed for the two batches before
+adding any commitments from standalone walk steps. Each later round
+counts the extra steps needed to fold the commitments added by the
+previous round, so its step count is the previous count times $2/k$.
+
+Divide each round's step count by the first round's count, so the series
+starts at $1$. For $k > 2$, the total multiplier is
 
 $$1 + \frac{2}{k} + \left(\frac{2}{k}\right)^2 + \cdots
   = \frac{1}{1 - 2/k} = \frac{k}{k - 2}.$$
