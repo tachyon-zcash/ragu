@@ -78,7 +78,7 @@ carry, so there is no second copy to compare. The native `bind_endoscalar`
 circuit enforces curve membership, ties the walk's bits to `pre_beta` and
 exports the endpoint.
 
-A parent's `bind_beta` circuit then holds the points that carry a child's own
+A parent's native `collapse` circuit then holds the points that carry a child's own
 commitments forward to what the child's circuits exported: its bridge
 commitments, its challenge stage and the commitments of its nested accumulator.
 The child's other commitments on the nested side are those of fresh traces. They

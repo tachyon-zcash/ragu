@@ -85,7 +85,7 @@ and at the root the decider settles it by evaluating the registry itself at a
 fresh point.
 
 The circuit identifier a proof names must be a point of the registry's domain. A
-fuse's own [`hashes_1`](../construction/internal_circuits.md#hashes-1) circuit
+fuse's own [`transcript`](../construction/internal_circuits.md#hashes) circuit
 enforces this for the identifier of the fuse's step circuit, and the decider or
 the verifier of a compressed proof checks the identifier that it reads from the
 root. Every domain point carries some wiring polynomial, and

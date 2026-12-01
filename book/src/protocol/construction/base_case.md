@@ -10,21 +10,21 @@ as both children of every leaf.
 
 A fuse is a **base case** when the output headers of both children, as its
 `preamble` stage holds them, are `Dummy` headers, whose suffix is $2$. The
-native [predicate](internal_circuits.md) $\text{base}$ is read by `collapse` and
-`bind_challenges[3]`, and the nested predicate $\text{base}_q$ by `Collapse`.
+native [predicate](internal_circuits.md) $\text{base}$ is read by `fold` and
+`bind_challenges[0]`, and the nested predicate $\text{base}_q$ by `Fold`.
 
 The prover sets $\sigma = +1$ when both headers end in $2$ and $\sigma = -1$
 otherwise. No nested circuit constrains $\sigma$. The native
-`bind_challenges[3]` places $\pm \Gamma_8$, the generator of the sign's
-position, in `nested_challenges_partial` according to $\text{base}$, and the
+`bind_challenges[0]` places $\pm \Gamma_8$, the generator of the sign's
+position, in `nested_challenges_binding` according to $\text{base}$, and the
 [binding chain](stage_contents.md#challenge-stage) of the challenge stage
 carries that sign to the polynomial that the nested claims are about.
 
 ## Waived Equalities {#waived}
 
 The base case waives two equalities, one on each side: $c = c^\ast$ in the
-native [`collapse`](internal_circuits.md#native-collapse), and $c_q = c_q^\ast$
-in the nested [`Collapse`](internal_circuits.md#nested-collapse).
+native [`fold`](internal_circuits.md#native-collapse), and $c_q = c_q^\ast$
+in the nested [`Fold`](internal_circuits.md#nested-collapse).
 
 Everything else stays enforced: the transcript, the targets, the first-layer
 fold relations for every group, both batch formulas, both walks, every binding
@@ -50,15 +50,15 @@ counterpart of a challenge equal to one.
 | $m(W, x, y)$ | $m(W, 1, 1)$, the true restriction |
 | $m_q(W, x_q, y_q)$ | $m_q(W, 1_q, 1_q)$, the true restriction |
 | $o_0$, $o_1$ | the padding polynomial |
-| the polynomials of the ten native internal circuits other than the endoscaling steps, and the stages `Preamble`, `InnerError`, `OuterError`, `Query` | $\mathbf{1}$ |
+| the polynomials of the five native internal circuits other than the standalone endoscaling steps, and the stages `Preamble`, `InnerError`, `OuterError`, `Query` | $\mathbf{1}$ |
 | `Eval` stage | a true stage with $\v{a}_0 = 1$: evaluations zero, and the partial sums of the challenge stage commitment |
-| the five native points input stages, `PointsWalk` and the $27$ native `EndoscalingStep` polynomials | a true native walk over placeholder points |
+| the five native points input stages, `PointsWalk` and the six native `WalkStep` polynomials | a true native walk over placeholder points |
 | $p_q$, $P_q$ | the Horner combination of the polynomials behind those placeholders, and the walk's output |
 | `ChallengeStage` | $\v{a}_0 = 0$, every lift $1_q$, $\sigma = +1$, $\beta_q = 1_q$ |
-| nested `Collapse`, `ComputeV` | $\mathbf{1}$ |
+| nested `Fold` | $\mathbf{1}$ |
 | `BridgeHash` | the stage of $O_1$ with $\v{a}_0 = 0$ |
 | the other eight bridge stages | true stages with $\v{a}_0 = 1$ over the commitments above, with every quotient coefficient, target, collapsed value, claimed value and evaluation zero |
-| `EndoscalarStage`, `PointsStage` and the $31$ nested `EndoscalingStep` polynomials | a true nested walk over placeholder points |
+| `EndoscalarStage`, `PointsStage` and the eight nested `WalkStep` polynomials | a true nested walk over placeholder points |
 | $p$, $P$ | the Horner combination of the polynomials behind those placeholders, and the walk's output |
 
 The placeholder points of each walk are commitments of polynomials that the
@@ -131,15 +131,15 @@ that the base case leaves free. A prover could give any fuse two `Dummy`
 headers, take the base case, and export an output header and an index of its
 choosing.
 
-`collapse` therefore [pins](internal_circuits.md#native-collapse) a fuse that
+`fold` therefore [pins](internal_circuits.md#native-collapse) a fuse that
 takes the base case: its index is that of `Bootstrap`, its output header is the
 unit header, and each of its output slots is opened at $\zeta = w$ to the value
-one. The claim of `collapse` is not among those that the fuse folds. A parent
+one. The claim of `fold` is not among those that the fuse folds. A parent
 or the decider enforces it, so the pin holds whatever $c$ the fuse states.
 
 The pin on the slots repeats, where it is enforced, what the step circuit of
 `Bootstrap` requires of its output slots. $O_0$ and $O_1$ are absorbed before
-$w$, and `compute_v`, whose claim is enforced like that of `collapse`, proves
+$w$, and `batch_eval`, whose claim is enforced like that of `fold`, proves
 the two openings over the same wires. Each output polynomial thus takes the
 value one at a point drawn after it was committed, and is the padding
 polynomial except with probability at most its degree over $|\F_p|$.

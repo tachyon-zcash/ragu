@@ -41,14 +41,11 @@ $[m_q(w_q, X, y_q)]$ is fixed by `BridgeAB`, and $[m_q(W, x_q, y_q)]$ by
 `BridgeF`. The first still precedes $x$, as [rung 8](rung_08.md) requires. The
 second follows $\alpha_q$, and [rung 11](rung_11.md) explains why that is sound.
 
-Two internal circuits,
-[`hashes_1`](../construction/internal_circuits.md#hashes-1) and
-[`hashes_2`](../construction/internal_circuits.md#hashes-2), recompute this
-transcript from the bridge commitments and expose the resulting challenges. The
-other internal circuits that take a challenge as a field element read it from
-the same shared public instance, called the
-[**unified instance**](../construction/proof.md#native-unified). The sponge
-state is handed from the first hashing circuit to the second through a stage.
+The internal [`transcript` circuit](../construction/internal_circuits.md#hashes)
+recomputes the transcript from the bridge commitments and exposes the
+challenges. The other internal circuits that take a challenge as a field
+element read it from the shared public
+[**unified instance**](../construction/proof.md#native-unified).
 
 The nested circuits run no transcript. Their challenges are the lifts of the
 native ones ([rung 11](rung_11.md)), written into a
@@ -62,7 +59,7 @@ challenges, which ties the nested side's challenges to the hash.
 One challenge cannot be bound this way within the same fuse. The binding
 circuits keep their running sums in the `eval` stage, and `pre_beta` is squeezed
 only after that stage is committed. The fuse therefore exports the combination
-without its $\beta_q$ term, and the parent's `bind_beta` circuit adds the term
+without its $\beta_q$ term, and the parent's native `fold` circuit adds the term
 and compares the result with the commitment the parent uses. The root has no
 parent, so the decider recomputes the root's whole challenge stage from the
 challenges and the root's circuit identifier, which determines the sign, and

@@ -103,7 +103,7 @@ absorbs the instance fields and the encoded output header in this order.
    commitments.
 6. The nested commitments $[A_{F,q}],[B_{F,q}]$, the nested proof commitments
    in rx order, the nested registry candidate's commitment, $P_{F,q}$,
-   `nested_challenges_partial` and the step's exported $\F_q$ commitments.
+   `nested_challenges_binding` and the step's exported $\F_q$ commitments.
 7. In one run, `bridge_alpha`, $c_{F,q},v_{F,q}$, the two children's nested
    $x,y$ pairs in left-to-right order, $A_{F,q}(u_{F,q}), B_{F,q}(u_{F,q})$,
    then the exported $\F_q$ openings, point then value.
@@ -152,7 +152,7 @@ claims in that order. The raw target is $c_F$ or $c_{F,q}$ from the instance.
 The verifier computes each circuit target at that curve's fresh $y$ from
 the instance and encoded output header, as in the
 [decider](../construction/decider.md#single-proof).
-`hashes_1` binds that header and the circuit index. Mask and
+`transcript` binds that header and the circuit index. Mask and
 selected-wire targets are zero.
 
 The step has already folded its application claim and two mask claims, and

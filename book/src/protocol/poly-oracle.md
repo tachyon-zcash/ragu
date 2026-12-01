@@ -145,7 +145,7 @@ The tuples of this section, such as `[app.L, app.R, app.O]`, list header
 fields only. They are projections of the public instances and not the
 instances themselves: the application's instance today also holds $\zeta$, the
 six opening pairs and the bridge digest, as [C4](#cap) lists, and the instance
-of `hashes_1` is the $k_{\text{bridge}}$ of
+of `hashes` is the $k_{\text{bridge}}$ of
 [Construction](construction/proof.md#native-unified), which holds the
 challenges and the bridge commitments of the unified instance.
 
@@ -225,8 +225,8 @@ Interestingly, the second half `S.fold.L/R = S.app.L/R` becomes easy: `S.fold` n
 
 In contrast, matching output `A/B.app.O = S.fold.L/R` becomes the cross-circuit copy-constraint.
 Because `fold` and `app`'s trace are prepared in the same step, the verification/folding circuit for `app`'s output is only in the next step.
-This requires the public instance of `hashes_1` to be `[unified_S, fold.O, id_S, 0, 1]` (the parent also loses the child's `circuit_id`, which the `Aggregator`'s statement `ky` reads, so it is exported too); that of `S.app` stays as `[app.L, app.R, app.O]`.
-`S.fold` already holds `S.app.O` to its own `Preamble` wires, which `hashes_1` exports as `fold.O`; then, in step `T.fold`, the `ky` of `S`'s `hashes_1` takes `T`'s preamble copy of `S`'s output header, so `T.fold.L = S.fold.O = S.app.O`.
+This requires the public instance of `hashes` to be `[unified_S, fold.O, id_S, 0, 1]` (the parent also loses the child's `circuit_id`, which the `Aggregator`'s statement `ky` reads, so it is exported too); that of `S.app` stays as `[app.L, app.R, app.O]`.
+`S.fold` already holds `S.app.O` to its own `Preamble` wires, which `hashes` exports as `fold.O`; then, in step `T.fold`, the `ky` of `S`'s `hashes` takes `T`'s preamble copy of `S`'s output header, so `T.fold.L = S.fold.O = S.app.O`.
 Note: the cost of header-carry check decreased as we only need to carry the output header in the public instance (a.k.a. `unified_bridge_ky`) instead of both left and right headers.
 
 We pedantically explain this variant here because it's highly relevant in our decision to fold polynomial queries within the same step rather than deferring it.
@@ -274,9 +274,7 @@ Native Internal Circuits:
 ┌────────────┬──────────────────────────────────────┐
 │ Last stage │               Checkers               │
 ├────────────┼──────────────────────────────────────┤
-│ Preamble   │ bind_beta                            │
-├────────────┼──────────────────────────────────────┤
-│ OuterError │ hashes_1, hashes_2                   │
+│ OuterError │ hashes                               │
 ├────────────┼──────────────────────────────────────┤
 │ InnerError │ collapse                             │
 ├────────────┼──────────────────────────────────────┤
@@ -367,7 +365,6 @@ Binding follows from the binding of the commitment: two points with the same dig
 The honest prover constructs the digest before $\zeta$; `w` absorbs `O1` through the `Preamble`, and the digest itself is not absorbed.
 The ordinary mask permits other encodings of the same `O1`, so an accepted digest need not equal the native recomputation and can be chosen after $\zeta$.
 It cannot be treated as a fixed input to a check at $\zeta$ without an additional binding to a value fixed beforehand.
-(Absorbing the digest would cost `hashes_1` one more Poseidon permutation, beyond its gate budget.)
 The native `Preamble` holds the resulting digest, and `BridgeSPrime` binds its commitment before the step's $y$.
 The step's `collapse` circuit enforces that this copy equals the digest in its unified instance, so the step's own application claim uses a point fixed before $y$.
 The digest joins the `unified` instance next to `bridge_preamble_commitment`, and the parent binds it to the `BridgeHash` stage it folds, as it binds the other bridge commitments.

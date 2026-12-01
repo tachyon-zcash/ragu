@@ -99,7 +99,7 @@ The [base case](construction/base_case.md) is the exception. A fuse whose two
 input headers are `Dummy` headers waives the last equality of the fold on each
 curve, so it establishes nothing about the claims that it folds. Its other
 checks stay in force, the collapsed values of the first layer among them, and
-`collapse` holds such a fuse to the `Bootstrap` step, the unit output header
+`fold` holds such a fuse to the `Bootstrap` step, the unit output header
 and padding output slots.
 
 The bounds are those of single tests. They assume that commitments are binding
@@ -209,12 +209,12 @@ $R_q[\texttt{BridgeHash}]$ with coordinates $(h_x,h_y)$. Round 1 fixes the
 stage's input $[o_1]$. The stage's free coefficients are still free when $w$
 is drawn, although the honest prover uses zero. The native `Preamble` records
 the resulting point, and `BridgeSPrime` binds that stage before $y$ and $z$.
-`collapse` enforces equality between this copy and the point in the unified
+`fold` enforces equality between this copy and the point in the unified
 instance that the parent binds to `BridgeHash`.
 
 ### Round 3. Commit the group quotients {#iop-round-3}
 
-1. $\mathcal{P}$ forms the $95$
+1. $\mathcal{P}$ forms the $42$
    [native claims](construction/claims.md#native-claims) at $(y,z)$ and pads
    the list to $98$ entries $(a_k,b_k;\ \text{tgt}_k)$.
 
@@ -222,20 +222,20 @@ instance that the parent binds to `BridgeHash`.
    - $k=2$ holds the step's circuit claim at $\text{id}$, with trace
      $r[\texttt{Application}]+r[\texttt{ApplicationStage}]$ and target
      $k_{\text{app}}(y)$.
-   - $k=3+2j+i$ holds child $i$'s circuit claim for internal circuit $j<37$.
+   - $k=3+2j+i$ holds child $i$'s circuit claim for internal circuit $j<11$.
      Its trace is the circuit's own polynomial plus the stages it loads.
-   - $k=40+j$ holds the mask claim at index $37\le j<55$, with target zero.
-     For $j<53$, take each polynomial in the list for $j$ from the left child
-     and then the right. Indices $53$ and $54$
+   - $k=14+j$ holds the mask claim at index $11\le j<28$, with target zero.
+     For $j<26$, take each polynomial in the list for $j$ from the left child
+     and then the right. Indices $26$ and $27$
      constrain $r[\texttt{ApplicationStage}]$ and $r[\texttt{Application}]$,
      respectively.
-   - Each remaining entry, $95\le k<98$, holds $(0,0;\ 0)$.
+   - Each remaining entry, $42\le k<98$, holds $(0,0;\ 0)$.
 
-   The $82$ [nested claims](construction/claims.md#nested-claims) at
+   The $34$ [nested claims](construction/claims.md#nested-claims) at
    $(y_q,z_q)$ are padded to $88$ entries. The list has the
    raw claims at $k = i$, the circuit claim of child $i$'s nested internal
-   circuit $j$ at $k = 2 + 2j + i$ for $j < 33$, the mask claims at
-   $k = 35 + j$ for $33 \le j < 47$, and six zero claims.
+   circuit $j$ at $k = 2 + 2j + i$ for $j < 9$, the mask claims at
+   $k = 11 + j$ for $9 \le j < 23$, and 54 zero claims.
 2. Each list is laid out over a [grid](construction/claims.md#randomizer) of
    $N$ groups of $M$ slots, with $(M,N)=(8,15)$ native and $(9,12)$ nested.
    Each group $g<N-1$ takes the next $M-1$ claims of the list in its slots
@@ -299,10 +299,10 @@ instance that the parent binds to `BridgeHash`.
 
 ### Round 6. Claim the opening values {#iop-round-6}
 
-1. Use the [180 native openings](construction/batch.md#native-openings)
-   $(\phi_h, \rho_h)_{h < 180}$ and the
-   [157 nested openings](construction/batch.md#nested-openings)
-   $(\phi_{q,h}, \rho_{q,h})_{h < 157}$ in table order. Each opening has a
+1. Use the [101 native openings](construction/batch.md#native-openings)
+   $(\phi_h, \rho_h)_{h < 101}$ and the
+   [85 nested openings](construction/batch.md#nested-openings)
+   $(\phi_{q,h}, \rho_{q,h})_{h < 85}$ in table order. Each opening has a
    claimed value $\vartheta_h$ or $\vartheta_{q,h}$. The children's batched
    openings use $v^{(i)}$ and $v_q^{(i)}$ from their instances. The native
    slot openings use the recorded $\eta_s$.
@@ -329,8 +329,8 @@ instance that the parent binds to `BridgeHash`.
 1. $\mathcal{P}$ forms each quotient using the polynomial's actual value at
    its opening point.
    $$\begin{aligned}
-   f(X)&=\sum_{h<180}\alpha^{179-h}\frac{\phi_h(X)-\phi_h(\rho_h)}{X-\rho_h},\\
-   f_q(X)&=\sum_{h<157}\alpha_q^{156-h}
+   f(X)&=\sum_{h<101}\alpha^{100-h}\frac{\phi_h(X)-\phi_h(\rho_h)}{X-\rho_h},\\
+   f_q(X)&=\sum_{h<85}\alpha_q^{84-h}
      \frac{\phi_{q,h}(X)-\phi_{q,h}(\rho_{q,h})}{X-\rho_{q,h}}.
    \end{aligned}$$
    The verifier uses the claimed values $\vartheta_h,\vartheta_{q,h}$ to
@@ -368,8 +368,8 @@ instance that the parent binds to `BridgeHash`.
    native and nested opening $h$ name. Multiple openings of one polynomial
    share its index. Equal polynomials in distinct slots or children keep
    separate indices. No opening names $p_\star$ or $p_{q,\star}$.
-2. $\mathcal{P}$ sends $\epsilon_j = \psi_j(u)$ for $j < 121$ and
-   $\epsilon_{q,j} = \psi_{q,j}(u_q)$ for $j < 107$. In the compiled protocol,
+2. $\mathcal{P}$ sends $\epsilon_j = \psi_j(u)$ for $j < 69$ and
+   $\epsilon_{q,j} = \psi_{q,j}(u_q)$ for $j < 59$. In the compiled protocol,
    `Eval` also holds the running sums after the first two, four and six lifts
    in the
    [challenge stage commitment](construction/stage_contents.md#challenge-stage).
@@ -386,8 +386,8 @@ instance that the parent binds to `BridgeHash`.
    sign ($+1$ if both input headers have suffix $2$, $-1$ otherwise), and
    $\beta_q$. Each occupies an $\v{a}$ wire with its $\v{d}$ wire zero,
    and the stage's free coefficients are zero. The native `bind_challenges`
-   circuits compute `nested_challenges_partial` from the eight challenges and
-   the headers. A parent's `bind_beta` adds the $\beta_q$ term and checks the
+   circuits compute `nested_challenges_binding` from the eight challenges and
+   the headers. A parent's `fold` adds the $\beta_q$ term and checks the
    stage commitment, as the
    [figure](construction/stage_contents.md#challenge-stage) of that chain
    shows. The
@@ -397,8 +397,8 @@ instance that the parent binds to `BridgeHash`.
 ### Final message {#iop-final}
 
 $\mathcal{P}$ forms the two batched polynomials
-$$p = \beta^{121} f + \sum_{j < 121} \beta^{120 - j} \psi_j,\qquad
-p_q = \beta_q^{107} f_q + \sum_{j < 107} \beta_q^{106 - j} \psi_{q,j}.$$
+$$p = \beta^{69} f + \sum_{j < 69} \beta^{68 - j} \psi_j,\qquad
+p_q = \beta_q^{59} f_q + \sum_{j < 59} \beta_q^{58 - j} \psi_{q,j}.$$
 It sends $c=\revdot{A}{B}$, $v=p(u)$, $c_q=\revdot{A_q}{B_q}$,
 $v_q=p_q(u_q)$ and the bridge-hash coordinates $(h_x,h_y)$.
 The [uncompressed proof](construction/proof.md#accumulator) carries $p,p_q$
@@ -419,9 +419,8 @@ During Fuse the prover constructs traces of the
 [circuits that enforce these checks](construction/internal_circuits.md). No
 party evaluates the checks at that time: the claims of those circuits join
 the output's frontier, as the [contract](#iop-contract) describes.
-The native `hashes_1` and `hashes_2` circuits replay the eight bridge
-commitments. `hashes_1` checks the sponge state saved in `OuterError`
-after `BridgeInnerError`. `hashes_2` resumes there to squeeze $\mu$.
+The native `transcript` circuit replays the eight bridge commitments and squeezes
+$\mu$ after absorbing `BridgeInnerError`.
 The nine squeezes must match the challenges in the native
 instance in order. Each raw $\F_p$ value
 $w,y,z,\mu,\mu',x,\alpha,u,\text{pre\_beta}$ must be below $2^{254}$.
@@ -432,9 +431,9 @@ Check $\omega_{\text{id}}^{|D|}=1$ for the native registry domain $D$.
 Check that $(h_x,h_y)$ are the coordinates of $R_q[\texttt{BridgeHash}]$
 and that the stage holds the same $[o_1]$ as `BridgePreamble`.
 
-1. Reject if $x = 0$, $z = 0$, or $u = \rho_h$ for some $h < 180$. On the
+1. Reject if $x = 0$, $z = 0$, or $u = \rho_h$ for some $h < 101$. On the
    nested side, reject if $x_q = 0$, $z_q = 0$, or $u_q = \rho_{q,h}$ for
-   some $h < 157$.
+   some $h < 85$.
 2. Compute the [native](construction/claims.md#native-targets) and
    [nested](construction/claims.md#nested-claims) claim targets. The target
    for the native step circuit is the Horner evaluation, in wire order,
@@ -443,10 +442,10 @@ and that the stage holds the same $[o_1]$ as `BridgePreamble`.
    Each header contributes its [field encoding](construction/setup.md#headers),
    including the padding and type suffix. The two input headers use the same
    wires as their children's $k_{\text{bridge}}^{(i)}(y)$ targets. Outside
-   the base case, these targets tie the headers to the children's `hashes_1`
-   traces committed before $w$. For each child, `hashes_1` checks the
+   the base case, these targets tie the headers to the children's `transcript`
+   traces committed before $w$. For each child, `transcript` checks the
    $k_{\rm uni}$ and $k_{\rm bridge}$ values in `OuterError`, and native
-   `collapse` checks $k_{\rm cv}$. The native batch uses the same six openings.
+   `fold` checks $k_{\rm cv}$. The native batch uses the same six openings.
    The registry point $\omega_{\text{id}}$ selects the step's wiring.
 3. Check every collapsed value on both curves, including in the base case.
    The targets are laid out over the grid of [round 3](#iop-round-3), with
@@ -458,15 +457,15 @@ and that the stage holds the same $[o_1]$ as `BridgePreamble`.
    $$\text{col}_{q,g} = \sum_{j<9}\ell_j^{(9)}(\mu_q)\,\text{tgt}_{q,g,j}
                       + V^{(9)}(\mu_q)\,\text{quo}_{q,g}(\mu_q).$$
 4. Outside the [base case](construction/base_case.md#waived), the native
-   `collapse` and nested `Collapse` circuits enforce, respectively,
+   `fold` and nested `Fold` circuits enforce, respectively,
    $$c=\sum_{g<15}\ell_g^{(15)}(\mu')\,\text{col}_g
       +V^{(15)}(\mu')\,\text{quo}'(\mu'),$$
    $$c_q=\sum_{g<12}\ell_g^{(12)}(\mu'_q)\,\text{col}_{q,g}
       +V^{(12)}(\mu'_q)\,\text{quo}'_q(\mu'_q).$$
    The base case applies when both children's output headers end in the
-   `Dummy` suffix $2$. Only these two equalities are waived. Native `collapse`
+   `Dummy` suffix $2$. Only these two equalities are waived. Native `fold`
    then requires the `Bootstrap` registry point, the unit output header, and
-   $(\xi_4,\eta_4)=(\xi_5,\eta_5)=(w,1)$. Nested `Collapse` reads the
+   $(\xi_4,\eta_4)=(\xi_5,\eta_5)=(w,1)$. Nested `Fold` reads the
    same decision from the sign in `ChallengeStage`.
 5. Reconstruct the folded openings. For claim $k$ of the list, evaluate the
    expression for $a_k$ using the component values claimed at $xz$ to obtain
@@ -489,36 +488,36 @@ and that the stage holds the same $[o_1]$ as `BridgePreamble`.
    Apply the same rule to the nested claims, registry openings, randomizers
    and weights for $A_q(x_qz_q)$ and $B_q(x_q)$.
 6. Check the two batched values using each opening's index from
-   [Round 8](#iop-round-8). Native `compute_v` enforces
-   $$v=\beta^{121}\sum_{h<180}\alpha^{179-h}
+   [Round 8](#iop-round-8). Native `batch_eval` enforces
+   $$v=\beta^{69}\sum_{h<101}\alpha^{100-h}
        \frac{\epsilon_{j(h)}-\vartheta_h}{u-\rho_h}
-       +\sum_{j<121}\beta^{120-j}\epsilon_j.$$
-   Nested `ComputeV` enforces
-   $$v_q=\beta_q^{107}\sum_{h<157}\alpha_q^{156-h}
+       +\sum_{j<69}\beta^{68-j}\epsilon_j.$$
+   Nested `Fold` enforces
+   $$v_q=\beta_q^{59}\sum_{h<85}\alpha_q^{84-h}
        \frac{\epsilon_{q,j_q(h)}-\vartheta_{q,h}}{u_q-\rho_{q,h}}
-       +\sum_{j<107}\beta_q^{106-j}\epsilon_{q,j}.$$
+       +\sum_{j<59}\beta_q^{58-j}\epsilon_{q,j}.$$
 7. Compute the commitments to the two batched polynomials in the same order.
    $$\begin{aligned}
-   P   &= \beta^{121}[f] + \sum_{j<121}\beta^{120-j}[\psi_j],\\
-   P_q &= \beta_q^{107}[f_q] + \sum_{j<107}\beta_q^{106-j}[\psi_{q,j}].
+   P   &= \beta^{69}[f] + \sum_{j<69}\beta^{68-j}[\psi_j],\\
+   P_q &= \beta_q^{59}[f_q] + \sum_{j<59}\beta_q^{58-j}[\psi_{q,j}].
    \end{aligned}$$
    This check belongs to the compiled protocol, where a commitment is a curve
    point and each side's circuits do the other side's group arithmetic.
    For $P$, the [nested walk](construction/walks.md#nested-walk) takes its
-   inputs from `PointsStage`. `Collapse` matches every input to its earlier
+   inputs from `PointsStage`. `Fold` matches every input to its earlier
    bridge stage, and checks curve membership of the walk points and the
-   endoscalar's bits and bit products. `ComputeV` checks that the endoscalar
-   lifts to $\beta_q$. `Collapse` also matches $x_q,y_q,u_q$ to
+   endoscalar's bits and bit products. It checks that the endoscalar lifts to $\beta_q$. `Fold` also matches $x_q,y_q,u_q$ to
    `ChallengeStage` and all 16 exported points of the
    [nested instance](construction/proof.md#nested-unified), including $P$,
    to their stage wires.
 
    For $P_q$, the [native walk](construction/walks.md#native-walk) reads the
-   nested commitments directly from their points stages. `bind_endoscalar`
-   checks their curve membership and the walk bits and bit products derived
-   from $\text{pre\_beta}$. It matches $P_q,[A_q],[B_q]$ and
+   nested commitments directly from their points stages. Each step checks
+   curve membership of the points it consumes. `walk_step` (final) performs the
+   final update and checks the walk bits and bit products derived from
+$\text{pre\_beta}$. It matches $P_q,[A_q],[B_q]$ and
    $[m_q(W,x_q,y_q)]$ to the native instance.
-   `bind_beta` checks each child's $14$ commitments in `PointsBinding`
+   native `fold` checks each child's $14$ commitments in `PointsBinding`
    against that child's native instance.
 
 ### Output {#iop-output}

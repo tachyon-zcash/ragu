@@ -10,7 +10,7 @@ out of scope for this section.**
 The input is a proof $\pi$ with the data $\delta$ of its output header. The
 decider derives $c$, $v$, $c_q$ and $v_q$ from the polynomials, and it
 recomputes or compares everything else that it reads, with one exception:
-`nested_challenges_partial` enters $U$ as stored, and the `bind_challenges`
+`nested_challenges_binding` enters $U$ as stored, and the `bind_challenges`
 claims of check 4 hold it to the challenges.
 
 ## Checks {#decider-checks}
@@ -38,14 +38,14 @@ following hold.
    $(w_q, y_q, z_q, \mu_q, \mu'_q, x_q, \alpha_q, u_q)$, the sign $\sigma$
    and $\beta_q$. The sign is $+1$ when `circuit_id` is the index of
    `Bootstrap` and $-1$ otherwise.
-8. For the $54$ pairs $(\phi_i, \Phi_i)$ of a native polynomial and its stored
+8. For the $29$ pairs $(\phi_i, \Phi_i)$ of a native polynomial and its stored
    commitment,
 
-   $$\sum_{i=0}^{53} \tau_r^{53-i} \cdot \Phi_i = \Big[ \sum_{i=0}^{53} \tau_r^{53-i} \, \phi_i \Big].$$
+   $$\sum_{i=0}^{28} \tau_r^{28-i} \cdot \Phi_i = \Big[ \sum_{i=0}^{28} \tau_r^{28-i} \, \phi_i \Big].$$
 
-   The polynomials are the $48$ rx polynomials, $A$, $B$, $m(W, x, y)$, $p$,
+   The polynomials are the $22$ rx polynomials, $A$, $B$, $m(W, x, y)$, $p$,
    $o_0$ and $o_1$.
-9. The same holds with $\tau_{q,r}$ for the $49$ nested pairs: the $45$ rx
+9. The same holds with $\tau_{q,r}$ for the $25$ nested pairs: the $21$ rx
    polynomials, $A_q$, $B_q$, $m_q(W, x_q, y_q)$ and $p_q$.
 10. The values `a` and `b` read from $r[\texttt{PointsAb}]$ and `registry_xy`
     read from $r[\texttt{PointsF}]$ are the coordinates of $[A_q]$, $[B_q]$ and
@@ -70,19 +70,19 @@ that is bounded as follows.
   the field of the side.
 - A mask claim over a list of $L$ polynomials, one of which violates a
   constraint, holds with probability at most
-  [$(4n - 2 + L)/|\F|$](claims.md#claims). The longest list has $28$ entries on
-  the native side and $31$ on the nested side.
+  [$(4n - 2 + L)/|\F|$](claims.md#claims). The longest list has $9$ entries on
+  the native side and $10$ on the nested side.
 - A stored restriction that is not that of the registry passes check 6 with
   probability at most $(4n - 1)/|\F|$, since the two differ by a polynomial of
   degree at most $4n - 1$.
 - A stored commitment that is not the commitment of its polynomial passes
-  check 8 with probability at most $53/|\F_p|$, and check 9 with probability
-  at most $48/|\F_q|$.[^rlc]
+  check 8 with probability at most $30/|\F_p|$, and check 9 with probability
+  at most $27/|\F_q|$.[^rlc]
 
 [^rlc]: By the linearity of the commitment, check 8 says that
-    $\sum_i \tau_r^{53-i} \cdot (\Phi_i - [\phi_i])$ is the identity. The group
+    $\sum_i \tau_r^{28-i} \cdot (\Phi_i - [\phi_i])$ is the identity. The group
     has prime order, so this is a polynomial in $\tau_r$ of degree at most
-    $53$, and it is nonzero when some $\Phi_i$ differs from $[\phi_i]$.
+    $30$, and it is nonzero when some $\Phi_i$ differs from $[\phi_i]$.
 
 ## Claims of a Single Proof {#single-proof}
 
@@ -90,38 +90,38 @@ The single-proof lists are the [claim lists](claims.md) with one proof in place
 of two children. A sum on an $a$ side is unchanged, and a Horner list has one
 entry per named polynomial instead of two.
 
-The native list has $53$ claims: the $37$ internal circuits and $16$ of the
-$18$ masks. It has no claim for the step circuit and none for the two
+The native list has $27$ claims, covering $12$ internal circuits and $15$ of the
+$17$ masks. It has no claim for the step circuit and none for the two
 masks of the application stage. The proof's own fuse folded those
 three claims, and the proof does not hold their polynomials. The same is true
 of the fuse's [randomizer claims](claims.md#randomizer) on both sides. The
 native raw claim is omitted as well, because its target $c$ is derived from
 the polynomials that it would test. The targets are computed from $\pi$, with
 $U$ assembled from the stored commitments, the stored challenges,
-`nested_challenges_partial` and the derived $c$ and $v$.
+`nested_challenges_binding` and the derived $c$ and $v$.
 
-The target of `hashes_1` is
+The target of `transcript` is
 [$k_{\text{bridge}}(\tau_y)$](proof.md#native-unified) over $U$, the output
 header that the decider was given, and the domain point of `circuit_id`:
 
 $$\text{Horner}_{\tau_y}[U_1, \dots, U_{39}, \text{hdr}(\delta), \omega_{\text{id}}, 0, 1].$$
 
-This claim is what holds the proof to $\delta$. The root's `hashes_1` exports
+This claim is what holds the proof to $\delta$. The root's `transcript` exports
 the header and the index that the root's step-circuit claim was folded with, and
 the decider stands where a parent would, with its own copy of each.
 
-The target of each of the other nine circuits with the
-[unified instance](proof.md#native-unified), `compute_v` among them, is
-$k_{\text{uni}}(\tau_y)$. The target of each `endoscaling_step` is $1$, and the
+The target of each of the other five circuits with the
+[unified instance](proof.md#native-unified), `batch_eval` among them, is
+$k_{\text{uni}}(\tau_y)$. The target of each `walk_step` is $1$, and the
 target of each mask claim is $0$.
 
 Check 2 keeps the index that the decider reads, here and in the
-[stage values](#stage-values), inside the domain in which the root's `hashes_1`
+[stage values](#stage-values), inside the domain in which the root's `transcript`
 placed its own copy.
 
-The nested list has $48$ claims: the raw claim, the $31$ endoscaling steps,
-`Collapse`, `ComputeV` and the $14$ masks. The raw claim is included and
-holds by construction. The target of `Collapse` and `ComputeV` is
+The nested list has $24$ claims, covering the raw claim, the $8$ endoscaling steps,
+`Fold` and the $14$ masks. The raw claim is included and
+holds by construction. The target of `Fold` is
 $k_q(\tau_{q,y})$ over the proof's own
 [nested instance](proof.md#nested-unified), with $E_0, \dots, E_{15}$ read from
 the stored native commitments.
@@ -161,9 +161,9 @@ the commitments $P$ and $P_q$, and checks 8 and 9 hold $p$ and $p_q$ to them.
 
 The decider does not examine the children's claims, the claim of the root's
 step circuit or the claims of the root's randomizers. They were folded into
-$(A, B)$ and $(A_q, B_q)$. The `collapse`
-and `Collapse` claims of checks 4 and 5 bind the derived $c$ and $c_q$ to the
-fold of the targets, and the `compute_v` and `ComputeV` claims, with the root's
+$(A, B)$ and $(A_q, B_q)$. The `fold`
+and `Fold` claims of checks 4 and 5 bind the derived $c$ and $c_q$ to the
+fold of the targets, and the native `batch_eval` and nested `Fold` claims, with the root's
 batched openings, bind the folded polynomials to the
 [claim lists](batch.md#ax-bx).
 

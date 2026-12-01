@@ -28,8 +28,8 @@ the value $v$ below.
 
 The prover commits $f$ before $u$ is drawn and the evaluations
 $\epsilon_j = \psi_j(u)$ before $\beta$ is fixed. The side's circuit, the native
-[`compute_v`](internal_circuits.md#native-compute-v) or the nested
-[`ComputeV`](internal_circuits.md#nested-compute-v), computes the value
+[`batch_eval`](internal_circuits.md#native-compute-v) or the nested
+[`Fold`](internal_circuits.md#nested-compute-v), computes the value
 
 $$v = \beta^{J} \sum_{h=0}^{Q-1} \alpha^{Q-1-h} \, \frac{\epsilon_{j(h)} - \vartheta_h}{u - \rho_h} + \sum_{j=0}^{J-1} \beta^{J-1-j} \, \epsilon_j.$$
 
@@ -88,14 +88,14 @@ and $\beta_q$ still apply to it.
     $Q - 1$ whose coefficients, the differences $\phi_h(\rho_h) - \vartheta_h$,
     are fixed before $\alpha$ when every opening is, and it is nonzero when an
     opening at $\rho$ is false. On the native side $S_\alpha$ and $S_u$ are the
-    field, and $Q_\rho$ is at most $72$. On the nested side they have $2^{143}$
-    elements, and $Q_\rho$ is at most $57$. $S_\beta$ has $2^{143}$ elements on
+    field, and $Q_\rho$ is at most $48$. On the nested side they have $2^{143}$
+    elements, and $Q_\rho$ is at most $36$. $S_\beta$ has $2^{143}$ elements on
     both sides, since $\beta$ and $\beta_q$ are lifts of one endoscalar.
 
 | | Native | Nested |
 |---|---|---|
-| $Q$ | 180 | 157 |
-| $J$ | 121 | 107 |
+| $Q$ | 110 | 94 |
+| $J$ | 75 | 65 |
 | $\alpha$, $u$ | $\alpha$, $u$ | $\alpha_q$, $u_q$ |
 | $\beta$ | $\text{lift}_p(\text{endo}(\text{pre\_beta}))$ | $\beta_q = \text{lift}_q(\text{endo}(\text{pre\_beta}))$ |
 | claimed values $\vartheta_h$ in | `query` stage | `BridgeQuery` stage |
@@ -174,8 +174,8 @@ depends on $x$ and $y$, so it is committed after $w$, the point at which this
 fuse opens it. The next fuse opens it at its own $w$, as openings $2$ and $3$
 do here for the children.
 
-The new restriction is then read at the domain points: opening $119 + j$ gives
-$s_j(x, y)$ for each of the $55$ fixed indices, and opening $12$ gives
+The new restriction is then read at the domain points: opening $67 + j$ gives
+$s_j(x, y)$ for each of the $28$ fixed indices, and opening $12$ gives
 $s_{\text{id}}(x, y)$ for the fuse's own step circuit. The nested chain is the
 same, with the nested registry.
 
@@ -212,7 +212,7 @@ argument for the batch treats as a case of its own.
 
 No stage holds a claimed value for the openings of $A$ at $xz$ and of $B$ at
 $x$, which are openings $17$ and $18$ of the [native list](#native-openings).
-The `compute_v` circuit computes $A(xz)$ and $B(x)$ from the other opened
+The `batch_eval` circuit computes $A(xz)$ and $B(x)$ from the other opened
 values, which binds the folded polynomials to the
 [claim list](claims.md#native-claims).
 
@@ -240,17 +240,17 @@ nested claims, with $x_q$, $z_q$, $\mu_q$ and $\mu'_q$.
 
 ## Native Openings {#native-openings}
 
-The $180$ native openings fall into five groups, by what they establish.
+The $101$ native openings fall into five groups, by what they establish.
 
 - Openings $0$ and $1$ are the children's own batched openings.
 - Openings $2$ to $12$ are the [registry chain](#registry-chain) and the value
   of the registry at the fuse's own step circuit.
-- Openings $13$ to $118$ concern $A$, $B$, the children's $A^{(i)}$ and
+- Openings $13$ to $66$ concern $A$, $B$, the children's $A^{(i)}$ and
   $B^{(i)}$, the two polynomials of the step circuit's trace, the two fold
   randomizers and every rx polynomial of the children, at $xz$ or $x$. The
   circuit [recomputes](#ax-bx) the values of $A$ and $B$ from the others.
-- Openings $119$ to $173$ read the registry at the fixed domain points.
-- Openings $174$ to $179$ are the online openings of the step.
+- Openings $67$ to $94$ read the registry at the fixed domain points.
+- Openings $95$ to $100$ are the online openings of the step.
 
 The claimed values in the last column are fields of the
 [`query` stage](stage_contents.md#native-query) unless stated otherwise.
@@ -270,27 +270,27 @@ The claimed values in the last column are fields of the
 | 17, 18 | $A$, $B$ | $xz$, $x$ | $\text{ax}$, $\text{bx}$, [computed in circuit](#ax-bx) |
 | 19, 20 | $r[\texttt{Application}]$, $r[\texttt{ApplicationStage}]$ | $xz$ | `application_at_xz`, `application_stage_at_xz` |
 | 21, 22 | $a_\star$, $b_\star$ | $xz$, $x$ | `randomizer_a_at_xz`, `randomizer_b_at_x` |
-| $23 + t$, $t < 48$ | $r^{(0)}[\cdot]$ in [rx order](setup.md#rx-order) | $xz$ | `left.rx` |
-| $71 + t$, $t < 48$ | $r^{(1)}[\cdot]$ in rx order | $xz$ | `right.rx` |
-| $119 + j$, $j < 55$ | $m(W, x, y)$ | $\omega_j$ | `fixed_registry` |
-| $174 + s$, $s < 6$ | the online slot polynomial $s$ | $\xi_s$ | $\eta_s$ from `preamble` |
+| $23 + t$, $t < 22$ | $r^{(0)}[\cdot]$ in [rx order](setup.md#rx-order) | $xz$ | `left.rx` |
+| $45 + t$, $t < 22$ | $r^{(1)}[\cdot]$ in rx order | $xz$ | `right.rx` |
+| $67 + j$, $j < 28$ | $m(W, x, y)$ | $\omega_j$ | `fixed_registry` |
+| $95 + s$, $s < 6$ | the online slot polynomial $s$ | $\xi_s$ | $\eta_s$ from `preamble` |
 
 ### Native Batched Polynomials {#native-p}
 
 | $j$ | Batched Polynomial $\psi_j$ |
 |---|---|
-| $52i + t$, $t < 48$ | $r^{(i)}[\cdot]$ in rx order |
-| $52i + 48$, $52i + 49$ | $A^{(i)}$, $B^{(i)}$ |
-| $52i + 50$ | $m(W, x^{(i)}, y^{(i)})$ |
-| $52i + 51$ | $p^{(i)}$ |
-| 104, 105 | $m(w, x^{(0)}, Y)$, $m(w, x^{(1)}, Y)$ |
-| 106, 107 | $r[\texttt{Application}]$, $r[\texttt{ApplicationStage}]$ |
-| 108 | $m(w, X, y)$ |
-| 109, 110 | $A$, $B$ |
-| 111 | $m(W, x, y)$ |
-| 112, 113 | $a_\star$, $b_\star$ |
-| 114 | $p_\star$ |
-| 115 to 120 | $o^{(0)}_0, o^{(0)}_1, o^{(1)}_0, o^{(1)}_1, o_0, o_1$ |
+| $26i + t$, $t < 22$ | $r^{(i)}[\cdot]$ in rx order |
+| $26i + 22$, $26i + 23$ | $A^{(i)}$, $B^{(i)}$ |
+| $26i + 24$ | $m(W, x^{(i)}, y^{(i)})$ |
+| $26i + 25$ | $p^{(i)}$ |
+| 52, 53 | $m(w, x^{(0)}, Y)$, $m(w, x^{(1)}, Y)$ |
+| 54, 55 | $r[\texttt{Application}]$, $r[\texttt{ApplicationStage}]$ |
+| 56 | $m(w, X, y)$ |
+| 57, 58 | $A$, $B$ |
+| 59 | $m(W, x, y)$ |
+| 60, 61 | $a_\star$, $b_\star$ |
+| 62 | $p_\star$ |
+| 63 to 68 | $o^{(0)}_0, o^{(0)}_1, o^{(1)}_0, o^{(1)}_1, o_0, o_1$ |
 
 ## Nested Openings {#nested-openings}
 
@@ -310,9 +310,9 @@ The claimed values are fields of the
 | 14, 15 | $A_q^{(1)}$, $B_q^{(1)}$ | $x_q z_q$, $x_q$ | `right.a_poly_at_xz`, `right.b_poly_at_x` |
 | 16, 17 | $A_q$, $B_q$ | $x_q z_q$, $x_q$ | $\text{ax}_q$, $\text{bx}_q$, [computed in circuit](#ax-bx) |
 | 18, 19 | $a_{q,\star}$, $b_{q,\star}$ | $x_q z_q$, $x_q$ | `randomizer_a_at_xz`, `randomizer_b_at_x` |
-| $20 + t$, $t < 45$ | $r_q^{(0)}[\cdot]$ in rx order | $x_q z_q$ | `left.rx` |
-| $65 + t$, $t < 45$ | $r_q^{(1)}[\cdot]$ in rx order | $x_q z_q$ | `right.rx` |
-| $110 + j$, $j < 47$ | $m_q(W, x_q, y_q)$ | $\omega_{q,j}$ | `fixed_registry` |
+| $20 + t$, $t < 21$ | $r_q^{(0)}[\cdot]$ in rx order | $x_q z_q$ | `left.rx` |
+| $41 + t$, $t < 21$ | $r_q^{(1)}[\cdot]$ in rx order | $x_q z_q$ | `right.rx` |
+| $62 + j$, $j < 23$ | $m_q(W, x_q, y_q)$ | $\omega_{q,j}$ | `fixed_registry` |
 
 The nested list has no opening at the index of a step circuit, because every
 nested circuit has a fixed registry index. It also has no online openings.
@@ -321,13 +321,13 @@ nested circuit has a fixed registry index. It also has no online openings.
 
 | $j$ | Batched Polynomial $\psi_{q,j}$ |
 |---|---|
-| $49i + t$, $t < 45$ | $r_q^{(i)}[\cdot]$ in rx order |
-| $49i + 45$, $49i + 46$ | $A_q^{(i)}$, $B_q^{(i)}$ |
-| $49i + 47$ | $m_q(W, x_q^{(i)}, y_q^{(i)})$ |
-| $49i + 48$ | $p_q^{(i)}$ |
-| 98, 99 | $m_q(w_q, x_q^{(0)}, Y)$, $m_q(w_q, x_q^{(1)}, Y)$ |
-| 100 | $m_q(w_q, X, y_q)$ |
-| 101, 102 | $A_q$, $B_q$ |
-| 103 | $m_q(W, x_q, y_q)$ |
-| 104, 105 | $a_{q,\star}$, $b_{q,\star}$ |
-| 106 | $p_{q,\star}$ |
+| $25i + t$, $t < 21$ | $r_q^{(i)}[\cdot]$ in rx order |
+| $25i + 21$, $25i + 22$ | $A_q^{(i)}$, $B_q^{(i)}$ |
+| $25i + 23$ | $m_q(W, x_q^{(i)}, y_q^{(i)})$ |
+| $25i + 24$ | $p_q^{(i)}$ |
+| 50, 51 | $m_q(w_q, x_q^{(0)}, Y)$, $m_q(w_q, x_q^{(1)}, Y)$ |
+| 52 | $m_q(w_q, X, y_q)$ |
+| 53, 54 | $A_q$, $B_q$ |
+| 55 | $m_q(W, x_q, y_q)$ |
+| 56, 57 | $a_{q,\star}$, $b_{q,\star}$ |
+| 58 | $p_{q,\star}$ |
