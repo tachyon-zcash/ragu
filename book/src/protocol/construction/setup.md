@@ -312,19 +312,19 @@ native walk. The nested counts are derived from the native ones. The tests of
 
 ### Walk Convergence {#walk-convergence}
 
-Suppose that on both sides, each point walk internal circuit contributes
-one rx polynomial and performs up to $k$ endoscalings. An extra circuit
-adds one commitment from each of the two child proofs to the opposite
-walk. Folding the two commitments takes two endoscalings, or $2/k$ of a
-circuit before rounding.
+Suppose each walk step uses one point walk internal circuit that
+contributes one rx polynomial, with capacity for $k$ endoscalings per
+circuit on both sides. The opposite walk folds one commitment to that
+polynomial from each child proof. This adds two endoscalings, or $2/k$
+of a step before rounding.
 
-The first round counts the circuits needed for the two batches before
-adding commitments from the point walk circuits. Each later round counts
-the extra circuits needed to fold the commitments from the previous
-round, so its circuit count is the previous count times $2/k$.
+The first round counts the steps needed for the two batches before
+including commitments from the point walk circuits. Each later round
+handles the commitments added by the previous round.
 
-Divide each round's circuit count by the first round's count, so the
-series starts at $1$. For $k > 2$, the total multiplier is
+Each round therefore adds $2/k$ as many steps as the previous round.
+For $k > 2$, summing all rounds gives the initial number of steps
+multiplied by
 
 $$1 + \frac{2}{k} + \left(\frac{2}{k}\right)^2 + \cdots
   = \frac{1}{1 - 2/k} = \frac{k}{k - 2}.$$
