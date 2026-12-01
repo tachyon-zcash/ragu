@@ -38,7 +38,7 @@ impl<F> Page<F> {
     }
 }
 
-/// A candidate layout for one side of the wallet Fuse.
+/// A candidate layout for a recorded relation at wallet rank.
 pub struct Plan<F> {
     /// Assigned pages, with their checked gate positions.
     pub pages: Vec<Page<F>>,
@@ -51,14 +51,14 @@ struct Piece {
     section: usize,
     component: usize,
     gates: usize,
-    stages: u16,
+    stages: u64,
 }
 
 #[derive(Clone, Default)]
 struct Bin {
     pieces: Vec<Piece>,
     gates: usize,
-    stages: u16,
+    stages: u64,
 }
 
 impl Bin {
@@ -73,20 +73,29 @@ fn gate_limit() -> usize {
     WalletRank::blind_gate()
 }
 
-fn fits(bin: &Bin, item: Piece, stage_costs: &[usize]) -> bool {
-    1 + bin.gates + item.gates + stage_costs[(bin.stages | item.stages) as usize] <= gate_limit()
+fn stage_cost(mut stages: u64, widths: &[usize]) -> usize {
+    let mut cost = 0;
+    while stages != 0 {
+        cost += widths[stages.trailing_zeros() as usize];
+        stages &= stages - 1;
+    }
+    cost
 }
 
-fn add_small(mut bins: Vec<Bin>, pieces: &[Piece], costs: &[usize]) -> Option<Vec<Bin>> {
+fn fits(bin: &Bin, item: Piece, widths: &[usize]) -> bool {
+    1 + bin.gates + item.gates + stage_cost(bin.stages | item.stages, widths) <= gate_limit()
+}
+
+fn add_greedily(mut bins: Vec<Bin>, pieces: &[Piece], costs: &[usize]) -> Option<Vec<Bin>> {
     for &piece in pieces {
         let best = bins
             .iter()
             .enumerate()
             .filter(|(_, bin)| fits(bin, piece, costs))
             .min_by_key(|(_, bin)| {
-                let reserve = costs[(bin.stages | piece.stages) as usize];
+                let reserve = stage_cost(bin.stages | piece.stages, costs);
                 (
-                    reserve - costs[bin.stages as usize],
+                    stage_cost(piece.stages & !bin.stages, costs),
                     Reverse(bin.gates + piece.gates + reserve),
                 )
             })
@@ -98,7 +107,7 @@ fn add_small(mut bins: Vec<Bin>, pieces: &[Piece], costs: &[usize]) -> Option<Ve
 
 fn search(bins: &mut [Bin], large: &[Piece], small: &[Piece], costs: &[usize]) -> Option<Vec<Bin>> {
     let Some((&piece, rest)) = large.split_first() else {
-        return add_small(bins.to_vec(), small, costs);
+        return add_greedily(bins.to_vec(), small, costs);
     };
     let mut choices: Vec<_> = bins
         .iter()
@@ -106,7 +115,7 @@ fn search(bins: &mut [Bin], large: &[Piece], small: &[Piece], costs: &[usize]) -
         .filter(|(_, bin)| fits(bin, piece, costs))
         .map(|(index, bin)| {
             (
-                Reverse(bin.gates + piece.gates + costs[(bin.stages | piece.stages) as usize]),
+                Reverse(bin.gates + piece.gates + stage_cost(bin.stages | piece.stages, costs)),
                 index,
             )
         })
@@ -128,11 +137,11 @@ fn search(bins: &mut [Bin], large: &[Piece], small: &[Piece], costs: &[usize]) -
 }
 
 fn refuse(reason: &str) -> Error {
-    Error::Initialization(format!("monolithic Fuse: {reason}").into())
+    Error::Initialization(format!("selective-stage paging: {reason}").into())
 }
 
 impl<F: Field> Plan<F> {
-    /// Buckets the recorded components into `pages` without a carry stage.
+    /// Buckets the recorded components into `pages` over their named stages.
     ///
     /// Each existing walk checkpoint gets a page. Other components can
     /// share that space. The search backtracks on the large components
@@ -144,6 +153,14 @@ impl<F: Field> Plan<F> {
     /// Returns an error if the search fails to place the components,
     /// including their stage dependencies and contiguous routines.
     pub fn build(sections: &[Section<F>], pages: usize) -> Result<Self> {
+        Self::pack(sections, pages, true)
+    }
+
+    pub(super) fn pack_greedily(sections: &[Section<F>], pages: usize) -> Result<Self> {
+        Self::pack(sections, pages, false)
+    }
+
+    fn pack(sections: &[Section<F>], pages: usize, backtrack: bool) -> Result<Self> {
         let mut sources = BTreeMap::new();
         for section in sections {
             for (name, span) in &section.stages {
@@ -154,17 +171,8 @@ impl<F: Field> Plan<F> {
         }
         let mut stages: Vec<_> = sources.into_iter().collect();
         stages.sort_by_key(|(name, span)| (span.start, *name));
-        assert!(stages.len() <= u16::BITS as usize);
-        let costs: Vec<usize> = (0..1usize << stages.len())
-            .map(|mask| {
-                stages
-                    .iter()
-                    .enumerate()
-                    .filter(|(index, _)| mask & (1 << index) != 0)
-                    .map(|(_, (_, span))| span.len())
-                    .sum()
-            })
-            .collect();
+        assert!(stages.len() <= u64::BITS as usize);
+        let costs: Vec<_> = stages.iter().map(|(_, span)| span.len()).collect();
         let mut bins = vec![Bin::default(); pages];
         let mut other = Vec::new();
         let mut walk = 0;
@@ -196,10 +204,14 @@ impl<F: Field> Plan<F> {
                 walk += 1;
             }
         }
-        other.sort_by_key(|item| Reverse((item.gates, costs[item.stages as usize])));
-        let (large, small) = other.split_at(other.partition_point(|item| item.gates > 300));
-        let bins = search(&mut bins, large, small, &costs)
-            .ok_or_else(|| refuse("the recorded components did not fit"))?;
+        other.sort_by_cached_key(|item| Reverse((item.gates, stage_cost(item.stages, &costs))));
+        let bins = if backtrack {
+            let (large, small) = other.split_at(other.partition_point(|item| item.gates > 300));
+            search(&mut bins, large, small, &costs)
+        } else {
+            add_greedily(bins, &other, &costs)
+        }
+        .ok_or_else(|| refuse("the recorded components did not fit"))?;
         place_stages(&mut stages, &bins, sections)?;
         let pages = bins
             .into_iter()

@@ -20,9 +20,11 @@ use udon::field::Field;
 use super::{native, nested};
 use crate::profile::{Profile, Profiled};
 
+mod decompression;
 mod placement;
 mod reference;
 mod replay;
+pub use decompression::{DecompressionReport, decompression};
 pub use placement::{Page, Plan};
 pub use reference::check_reference;
 pub use replay::PageCircuit;

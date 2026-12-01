@@ -168,3 +168,7 @@ name = "serialization"
 [[example]]
 name = "monolithic_fuse"
 required-features = ["baked", "test-utils"]
+
+[[example]]
+name = "decompression_paging"
+required-features = ["baked", "test-utils"]
