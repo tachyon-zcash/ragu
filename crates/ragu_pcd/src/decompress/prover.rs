@@ -427,7 +427,7 @@ where
     B: SelectableBackend,
 {
     let paged = common::planned::<C, S, WalletRank, R, HEADER_SIZE>(params, planned)?;
-    if paged.num_pages() != S::PAGES.num_pages() {
+    if paged.num_pages() != S::pages::<HEADER_SIZE>().num_pages() {
         return Err(Error::Initialization(
             "the decompression's whole circuit is in other pages than its side pins".into(),
         ));
@@ -1087,7 +1087,7 @@ impl<C: IpaCycle + ProfiledCycle<Profile = Standard>> Prepare<C> for Native {
         points.extend([
             instance.nested_registry_xy,
             instance.nested_p,
-            instance.nested_challenges_partial,
+            instance.nested_challenges_binding,
         ]);
         let (l, r) = (instance.left, instance.right);
         let mut elements = alloc::vec![

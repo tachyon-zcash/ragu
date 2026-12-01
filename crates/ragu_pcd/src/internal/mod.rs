@@ -23,7 +23,7 @@
 //! - [`ky`] — the $k(y)$ targets of a proof's revdot claims, computed one
 //!   way for every verifier
 //! - [`inverter`] — batch inversion of the quotient denominators the
-//!   `compute_v` circuits need
+//!   `batch_eval` circuits need
 //! - [`const_fns`] — compile-time helper functions for array construction
 //!
 //! [`revdot`], [`endoscalar`], [`transcript`], [`ky`] and [`inverter`] live
@@ -61,12 +61,12 @@
 //! |-----------------|---------------------------|-----------------------|-----------------------|
 //! | bridge          | $E_q$ points + scalars    | transcript absorption | transcript absorbs it |
 //! | points (native) | $E_p$ points + endoscalar | native walk, bindings | a bridge carries it   |
-//! | points (nested) | $E_q$ points              | nested walk           | [`collapse`] ties it  |
+//! | points (nested) | $E_q$ points              | nested walk           | [`fold`] ties it  |
 //!
 //! Commitment fields are named for their curve: `native_*` on the host
 //! curve ($E_q$), `nested_*` and `bridge_*` on the nested curve ($E_p$).
 //!
-//! [`collapse`]: nested::circuits::collapse
+//! [`fold`]: nested::circuits::fold
 //! [`Oracles::bridge_hash`]: crate::step::Oracles::bridge_hash
 
 /// Compile-time helpers for building the index lists' constant arrays.

@@ -8,7 +8,7 @@
 //! before division by $X - x_i$. Linearity gives the same quotient sum while
 //! requiring only one division per distinct point. The static query prefix is defined by
 //! [`STATIC_F_QUERIES`] and consumed by both this prover path and the
-//! `compute_v` circuit.
+//! `batch_eval` circuit.
 //!
 //! The nested quotient polynomial $f_n(X)$ is built the same way over the
 //! nested batch ([`pcs::Batch::queries`]), with $\alpha_n$ derived from

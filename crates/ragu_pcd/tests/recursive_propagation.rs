@@ -573,13 +573,13 @@ pub(crate) mod support {
             };
             let mut wires = wires_of(&child.unified.c)?;
             wires.extend(wires_of(&child.unified.pre_beta)?);
-            wires.extend(wires_of(&child.unified.nested_challenges_partial)?);
+            wires.extend(wires_of(&child.unified.nested_challenges_binding)?);
             Ok(wires)
         })?;
         let reader = StageReader::new(&parent.native_preamble_rx);
         let expected: Vec<_> = [child.native_c(), child.pre_beta()]
             .into_iter()
-            .chain(coordinates(child.nested_challenges_partial()))
+            .chain(coordinates(child.nested_challenges_binding()))
             .collect();
         assert_eq!(
             native_claims
@@ -659,6 +659,21 @@ pub(crate) mod support {
         });
     }
 
+    /// Returns the packed stage's wires in the logical endoscalar order.
+    /// Each `e1` entry still holds its complement.
+    pub(crate) fn packed_endoscalar_wires(wires: &[usize]) -> Vec<usize> {
+        let digits = ragu_primitives::ENDOSCALAR_DIGITS;
+        assert_eq!(wires.len(), 5 * digits + 2);
+        let mut ordered = wires[5 * digits..].to_vec();
+        for i in 0..digits {
+            ordered.extend([wires[4 * i + 1], wires[4 * i + 3], wires[4 * digits + i]]);
+        }
+        for i in 0..digits {
+            ordered.extend([wires[4 * i], wires[4 * i + 2]]);
+        }
+        ordered
+    }
+
     pub(crate) fn coordinates<P: Affine>(point: P) -> [P::Base; 2] {
         let (x, y) = point
             .coordinates()
@@ -714,7 +729,7 @@ pub(crate) mod support {
     }
 
     /// The wires carrying a child's deferred PCS claim into the root's
-    /// `compute_v`: $p_c(u)$ in the eval stage, and $v_c$ and $u_c$ in the
+    /// `batch_eval`: $p_c(u)$ in the eval stage, and $v_c$ and $u_c$ in the
     /// preamble stage's copy of the child's unified instance.
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub(crate) enum ChildWire {
@@ -1504,10 +1519,12 @@ mod commitments {
             // it contains every term except beta's. Rejection must still hold
             // after both commitment representations have been repaired.
             if coefficient
-                != crate::internal::native::circuits::bind_beta::generator_index::<C, R>()
+                != crate::internal::native::stages::eval::generator_index::<C, R>(
+                    crate::internal::nested::stages::challenges::BETA_INDEX,
+                )
             {
-                changed.nested_challenges_partial =
-                    (changed.nested_challenges_partial.to_projective()
+                changed.nested_challenges_binding =
+                    (changed.nested_challenges_binding.to_projective()
                         + C::nested_generators(app.params).g()[coefficient] * delta)
                         .to_affine();
             }
@@ -1530,10 +1547,7 @@ mod commitments {
         use udon::curve::Projective;
 
         use crate::internal::native::{
-            circuits::{
-                bind_beta,
-                bind_challenges::{NUM_BINDERS, NUM_BOUND},
-            },
+            circuits::bind_challenges::{FIRST_GROUP_LEN, NUM_BOUND, NUM_CHALLENGE_GROUPS},
             stages::eval::{BindingPartials, generator_index},
         };
 
@@ -1573,14 +1587,16 @@ mod commitments {
         }
         binding +=
             generators.g()[generator_index::<C, R>(nested::stages::challenges::SIGN_INDEX)] * sign;
-        let beta_term = generators.g()[bind_beta::generator_index::<C, R>()] * beta_lift[0];
+        let beta_term = generators.g()
+            [generator_index::<C, R>(nested::stages::challenges::BETA_INDEX)]
+            * beta_lift[0];
         assert_eq!(
             parent.nested_challenges_commitment(),
             (binding + beta_term).to_affine(),
             "challenge commitment is not the generator combination of the lifts"
         );
         assert_eq!(
-            parent.nested_challenges_partial(),
+            parent.nested_challenges_binding(),
             binding.to_affine(),
             "the exported binding is not the commitment without beta's term"
         );
@@ -1589,16 +1605,17 @@ mod commitments {
         //    the last binder's sum is the exported binding.
         let partials = BindingPartials::compute::<C, R, ReferenceBackend>(pasta, &challenges);
         let mut acc = ragu_core::pasta::Ep::identity();
-        for k in 0..NUM_BINDERS {
+        let split = FIRST_GROUP_LEN;
+        for (k, range) in [0..split, split..NUM_BOUND].into_iter().enumerate() {
             for (i, lift) in challenge_lifts
                 .iter()
                 .enumerate()
-                .take(2 * (k + 1))
-                .skip(2 * k)
+                .take(range.end)
+                .skip(range.start)
             {
                 acc += generators.g()[generator_index::<C, R>(i)] * *lift;
             }
-            if k + 1 == NUM_BINDERS {
+            if k + 1 == NUM_CHALLENGE_GROUPS {
                 acc += generators.g()
                     [generator_index::<C, R>(nested::stages::challenges::SIGN_INDEX)]
                     * sign;
@@ -1607,7 +1624,7 @@ mod commitments {
                 assert_eq!(partials.partials[k], acc.to_affine(), "partial {k}");
             }
         }
-        assert_eq!(parent.nested_challenges_partial(), partials.binding);
+        assert_eq!(parent.nested_challenges_binding(), partials.binding);
 
         Ok(())
     }

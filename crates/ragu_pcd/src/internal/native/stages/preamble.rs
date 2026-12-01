@@ -14,7 +14,7 @@
 //! circuit fixes at $\zeta = w$ (see [`online`]). It also holds the
 //! bridge-hash commitment used in the application instance. The `s_prime`
 //! bridge carries this stage's commitment, fixing that point before $y$
-//! is squeezed. `collapse` holds the point to the unified instance.
+//! is squeezed. `fold` holds the point to the unified instance.
 //!
 //! The step's own values need nothing earlier: the application claim that
 //! holds them is folded at $y$.
@@ -30,10 +30,10 @@
 //! - A committed trace fixes its instance: $k(Y)$ is a function of the
 //!   trace. The child's unified instance, output header and circuit id,
 //!   and in a profile with a statement circuit the step binding's
-//!   openings, are the instance of its `hashes_1` trace, and its unified
+//!   openings, are the instance of its `hashes` trace, and its unified
 //!   instance is the instance of its other circuits' traces. In a profile
 //!   with online batches, the child's helper sums, mesh claims and nested
-//!   online commitments are in the instances of its `compute_v`,
+//!   online commitments are in the instances of its `batch_eval`,
 //!   `bind_endoscalar` and online helper traces.
 //! - This step folds those claims at $y$, with each $k(y)$ computed from
 //!   the wires here, and $y$ is squeezed after this stage is committed. A
@@ -210,7 +210,7 @@ pub struct ProofInputs<
 
 /// The step's own output header, circuit id and online openings: the
 /// output header and circuit id are the application slots the step's
-/// `hashes_1` exports for its parent, and all three enter the step's own
+/// `hashes` exports for its parent, and all three enter the step's own
 /// application claim.
 #[derive(Gadget, Consistent)]
 pub struct OwnInputs<'dr, D: Driver<'dr>, const HEADER_SIZE: usize> {
@@ -221,8 +221,8 @@ pub struct OwnInputs<'dr, D: Driver<'dr>, const HEADER_SIZE: usize> {
     #[ragu(gadget)]
     pub circuit_id: Element<'dr, D>,
     /// The step's online openings, in slot order: the point each slot's
-    /// polynomial is opened at and the claimed evaluation. `collapse` folds
-    /// the application claim over them and `compute_v` folds them into the
+    /// polynomial is opened at and the claimed evaluation. `fold` folds
+    /// the application claim over them and `batch_eval` folds them into the
     /// batch, which is what holds the application's queries to the proved
     /// openings.
     #[ragu(gadget)]
@@ -239,7 +239,7 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
     /// - `unified_ky` = k(y) for `(unified, 0)`
     /// - `unified_bridge_ky` = k(y) for
     ///   `(unified, output_header, circuit_id, step_binding, 0)`, the
-    ///   instance this proof's `hashes_1` exported, whose step binding is
+    ///   instance this proof's `hashes` exported, whose step binding is
     ///   empty in a profile without a statement circuit
     ///
     /// The Horner evaluation order and trailing zero here define the numerical
@@ -269,10 +269,10 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
         ))
     }
 
-    /// Compute k(y) for the child's `compute_v` circuit: k(y) for the
+    /// Compute k(y) for the child's `batch_eval` circuit: k(y) for the
     /// unified instance followed by what the circuit exported for the
     /// profile's online batches, then the zero suffix (see
-    /// [`compute_v::Output`](crate::internal::native::circuits::compute_v::Output)).
+    /// [`compute_v::Output`](crate::internal::native::circuits::batch_eval::Output)).
     /// A profile without online batches exports nothing, so its target is
     /// `unified_ky`, the unified $k(y)$, and is not computed again.
     pub fn compute_v_bridge_ky(
@@ -397,7 +397,7 @@ impl<'dr, D: Driver<'dr, F = C::CircuitField>, C: ProfiledCycle, const HEADER_SI
         // For decompression, the step binding follows the header with a
         // flag of one and the staged transcript digest. The first left
         // opening exposes that digest as its point. `unified_ky_values`
-        // holds this wire to what `hashes_1` exported. Other steps use
+        // holds this wire to what `hashes` exported. Other steps use
         // the canonical unit header and two zeros.
         let own = {
             let mut ky = Horner::new(y);
@@ -588,7 +588,7 @@ pub struct Output<
     pub right: ProofInputs<'dr, D, C, HEADER_SIZE>,
     #[ragu(gadget)]
     pub own: OwnInputs<'dr, D, HEADER_SIZE>,
-    /// The bridge-hash commitment's coordinates. `collapse` equates these
+    /// The bridge-hash commitment's coordinates. `fold` equates these
     /// to the unified point, which supplies the curve-membership check.
     #[ragu(gadget)]
     pub bridge_hash_commitment: FixedVec<Element<'dr, D>, ConstLen<2>>,
@@ -621,7 +621,7 @@ impl<'dr, D: Driver<'dr>, C: ProfiledCycle<CircuitField = D::F>, const HEADER_SI
     ///
     /// `zeta` is the step's $w$ and `bridge_hash` the commitment of its
     /// bridge-hash stage, both from the unified instance. The openings are
-    /// the ones `compute_v` folds into the batch, so the instance the
+    /// the ones `batch_eval` folds into the batch, so the instance the
     /// circuit satisfied is held to the openings the batch proves by
     /// construction. The step's inputs are its children's output headers,
     /// read from the same wires their `unified_bridge_ky` values bind to
@@ -662,7 +662,7 @@ impl<'dr, D: Driver<'dr>, C: ProfiledCycle<CircuitField = D::F>, const HEADER_SI
     /// step's circuit enforces inside it: the step opens no output slot, so
     /// its adapter holds each to padding (see
     /// [`Adapter`](crate::step::internal::adapter::Adapter)). The
-    /// output commitments are absorbed before $w$, and `compute_v`, whose
+    /// output commitments are absorbed before $w$, and `batch_eval`, whose
     /// claim is enforced like this circuit's, proves the openings over
     /// these same wires. So each output polynomial takes the value one at
     /// a point chosen after it, and is the constant one except with

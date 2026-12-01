@@ -1,43 +1,31 @@
-//! Native circuits checking the nested challenge stage's partial commitment.
+//! Binds the nested challenges and base-case sign to a partial commitment.
 //!
-//! ## Operations
+//! ## Constraints
 //!
 //! The nested side reads its challenges from the nested challenge stage,
 //! whose commitment, with a zero alpha, is the linear combination
 //! $C_s = \sum_i \mathrm{lift}(\mathrm{ch}_i) \cdot G_{\mathrm{idx}(i)}$ of
-//! the nested-curve generators (see [`challenges`]). These native circuits
-//! recompute that point: each takes two challenges from the
-//! unified instance, decomposes them into bits ([`EndoscalarChallenge`]) and
-//! endoscales the matching constant generators by those bits
-//! ([`Endoscalar::group_scale`]), which yields exactly the lifted scalar
-//! times the generator. The sum so far is checked against the running
-//! partial the [`eval`] stage witnessed; circuit $k$ continues from partial
-//! $k - 1$. The last circuit also adds the base-case sign's term, reading the
-//! base case off the [`preamble`] as the native circuits do, and provides
-//! the sum as the instance's [`nested_challenges_partial`] slot: the
-//! challenge stage's commitment without its $\beta$ term, which the nested
-//! side reads the base case from and which a parent's
-//! [`bind_beta`](super::bind_beta) completes with $\beta$'s term and holds
-//! against the stage as walked. $\beta$ is squeezed after the eval stage is
-//! committed, so its term cannot be bound here.
-//!
-//! These checks fix the claimed partial to the expected generator sum. A
-//! parent carries that point to the stage polynomial the nested claims
-//! consume, through its [`bind_beta`](super::bind_beta), its endoscaling walk
-//! and its nested batch (see [`challenges`]).
+//! the nested-curve generators (see [`challenges`]). The native batch
+//! evaluation binds the first term to the partial in the [`eval`] stage.
+//! This circuit decomposes the other seven challenges
+//! ([`EndoscalarChallenge`]), scales their fixed generators, and adds
+//! those terms to the first partial. It derives the base-case sign from
+//! the child headers in [`preamble`] and adds the signed generator. The
+//! unified instance exports the resulting [`nested_challenges_binding`].
+//! The parent's [`fold`](super::fold) adds the beta term and compares the
+//! full commitment with the one in its walk.
 //!
 //! ## Staging
 //!
-//! Chained through [`eval`] for its partials. The last binding circuit reads
-//! [`preamble`] for base-case detection; the binding stage at the root and
-//! [`query`] are reserved but unused.
+//! Reserves the binding stage, [`preamble`], [`query`], and [`eval`].
+//! Its inputs come from [`preamble`] and [`eval`], both loaded unenforced.
 //!
 //! ## Instance
 //!
-//! Uses [`unified::Output`] via [`unified::InternalOutputKind`]. The circuits
-//! read challenges; the last covers [`nested_challenges_partial`].
+//! Uses [`unified::Output`] via [`unified::InternalOutputKind`]. The circuit
+//! reads challenges and covers [`nested_challenges_binding`].
 //!
-//! [`nested_challenges_partial`]: unified::Output::nested_challenges_partial
+//! [`nested_challenges_binding`]: unified::Output::nested_challenges_binding
 //!
 //! [`challenges`]: crate::internal::nested::stages::challenges
 //! [`eval`]: super::super::stages::eval
@@ -71,14 +59,14 @@ use super::super::{
 };
 use crate::{internal::nested, profile::ProfiledCycle};
 
-/// The number of binding circuits, with two challenges per circuit.
-pub const NUM_BINDERS: usize = nested::stages::challenges::NUM / 2;
-
-const _: () = assert!(nested::stages::challenges::NUM.is_multiple_of(2));
-
-/// The challenges the binders cover, two per circuit, in challenge-stage
-/// order.
+/// The challenges the binders cover, in challenge-stage order.
 pub const NUM_BOUND: usize = nested::stages::challenges::NUM;
+
+/// The two groups of terms, with one intermediate commitment.
+pub const NUM_CHALLENGE_GROUPS: usize = 2;
+
+/// One challenge term is checked in the native batch evaluation.
+pub const FIRST_GROUP_LEN: usize = 1;
 
 /// Reads the challenge at challenge-stage position `i` from the unified
 /// instance, as the element the binder decomposes.
@@ -111,25 +99,57 @@ fn read_challenge<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, C: Cycle<CircuitFie
     })
 }
 
-/// Circuit `K` of the nested challenge binding.
+/// Checks the first group's partial commitment, as part of the native
+/// evaluation circuit.
+pub(super) fn enforce_first_group<'dr, C, R, D>(
+    dr: &mut D,
+    params: &C::Params,
+    partial: &Point<'dr, D, C::NestedCurve>,
+    challenge: Element<'dr, D>,
+) -> Result<()>
+where
+    C: ProfiledCycle<CircuitField = D::F>,
+    R: Rank,
+    D: Driver<'dr>,
+{
+    challenge_term::<C, R, D>(dr, params, 0, challenge)?.enforce_equal(dr, partial)
+}
+
+fn challenge_term<'dr, C, R, D>(
+    dr: &mut D,
+    params: &C::Params,
+    i: usize,
+    challenge: Element<'dr, D>,
+) -> Result<Point<'dr, D, C::NestedCurve>>
+where
+    C: ProfiledCycle<CircuitField = D::F>,
+    R: Rank,
+    D: Driver<'dr>,
+{
+    let challenge = EndoscalarChallenge::from_element(dr, challenge)?;
+    let bits = Endoscalar::extract(challenge);
+    let generator = C::nested_generators(params).g()[native_eval::generator_index::<C, R>(i)];
+    bits.group_scale_fixed(dr, generator)
+}
+
+/// Circuit that completes the partial nested challenge binding.
 ///
 /// See the [module-level documentation] for details.
 ///
 /// [module-level documentation]: self
-pub struct Circuit<'params, C: Cycle, R, const HEADER_SIZE: usize, const K: usize> {
+pub struct Circuit<'params, C: Cycle, R, const HEADER_SIZE: usize> {
     params: &'params C::Params,
     _marker: PhantomData<R>,
 }
 
-impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, const K: usize>
-    Circuit<'params, C, R, HEADER_SIZE, K>
+impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize>
+    Circuit<'params, C, R, HEADER_SIZE>
 {
     /// Creates a new multi-stage circuit.
     ///
     /// `params` provides the nested-curve generators the challenge stage is
     /// committed with.
     pub fn new(params: &'params C::Params) -> MultiStage<C::CircuitField, R, Self> {
-        const { assert!(K < NUM_BINDERS) };
         MultiStage::new(Circuit {
             params,
             _marker: PhantomData,
@@ -142,7 +162,7 @@ pub struct Witness<'a, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> {
     /// The unified instance containing the challenges and accumulated
     /// coverage.
     pub unified: unified::Instance<C>,
-    /// Witness for the preamble stage, used by the last binding circuit to
+    /// Witness for the preamble stage, used by the binding circuit to
     /// derive the base-case condition from the child headers.
     pub preamble_witness: &'a native_preamble::Witness<'a, C, R, HEADER_SIZE>,
     /// Witness for the query stage (reserved, unused).
@@ -151,8 +171,8 @@ pub struct Witness<'a, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> {
     pub eval_witness: &'a native_eval::Witness<C>,
 }
 
-impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, const K: usize>
-    MultiStageCircuit<C::CircuitField, R> for Circuit<'_, C, R, HEADER_SIZE, K>
+impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> MultiStageCircuit<C::CircuitField, R>
+    for Circuit<'_, C, R, HEADER_SIZE>
 {
     type Last = native_eval::Stage<C, R, HEADER_SIZE>;
 
@@ -195,76 +215,37 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, const K: usize>
         let mut unified_output = OutputBuilder::new(witness.map(|w| w.unified));
         let generators = C::nested_generators(self.params);
 
-        // Continue the running sum from the previous circuit's partial, or
-        // start it.
-        let mut acc: Option<Point<'dr, D, C::NestedCurve>> =
-            (K > 0).then(|| eval.partials[K - 1].clone());
-
-        for i in 2 * K..2 * (K + 1) {
+        let mut acc = eval.partials[0].clone();
+        for i in FIRST_GROUP_LEN..NUM_BOUND {
             let challenge = read_challenge(&mut unified_output, dr, allocator, i)?;
-            let challenge = EndoscalarChallenge::from_element(dr, challenge)?;
-            let bits = Endoscalar::extract(challenge);
-
-            let generator = generators.g()[native_eval::generator_index::<C, R>(i)];
-            let generator = Point::constant(dr, generator)?;
-            let term = bits.group_scale(dr, &generator)?;
-
-            acc = Some(match acc {
-                None => term,
-                Some(sum) => {
-                    NonzeroBank::scope(dr, |dr, bank| sum.add_incomplete(dr, &term, bank))?
-                }
-            });
+            let term = challenge_term::<C, R, D>(dr, self.params, i, challenge)?;
+            acc = NonzeroBank::scope(dr, |dr, bank| acc.add_incomplete(dr, &term, bank))?;
         }
-
-        let acc = acc.expect("two terms were added");
-
-        // The last circuit adds the base-case sign's term, plus or minus the
-        // generator of the challenge stage's sign value, and provides the sum
-        // as the instance's slot; the others check it against the eval
-        // stage's next partial.
-        if K + 1 == NUM_BINDERS {
-            let is_base_case = preamble.is_base_case(dr, allocator)?;
-            let generator = generators.g()
-                [native_eval::generator_index::<C, R>(nested::stages::challenges::SIGN_INDEX)];
-            let generator = Point::constant(dr, generator)?;
-            let negate = is_base_case.not(dr);
-            let term = generator.conditional_negate(dr, &negate)?;
-            let acc = NonzeroBank::scope(dr, |dr, bank| acc.add_incomplete(dr, &term, bank))?;
-            unified_output.nested_challenges_partial.provide(acc);
-        } else {
-            acc.enforce_equal(dr, &eval.partials[K])?;
-        }
+        // Add the base-case sign and bind the partial commitment. The
+        // parent's fold adds the beta term.
+        let is_base_case = preamble.is_base_case(dr, allocator)?;
+        let generator = generators.g()
+            [native_eval::generator_index::<C, R>(nested::stages::challenges::SIGN_INDEX)];
+        let generator = Point::constant(dr, generator)?;
+        let negate = is_base_case.not(dr);
+        let term = generator.conditional_negate(dr, &negate)?;
+        acc = NonzeroBank::scope(dr, |dr, bank| acc.add_incomplete(dr, &term, bank))?;
+        unified_output.nested_challenges_binding.provide(acc);
 
         let (output, aux) = unified_output.finish(dr, allocator)?;
         Ok(WithAux::new(output, aux))
     }
 }
 
-/// Invokes `$body` with `$circuit` bound to the binding circuit numbered by
-/// the runtime index `$k`.
+/// Invokes `$body` with the standalone challenge binder.
 #[macro_export]
 macro_rules! with_binder {
     ($k:expr, $C:ty, $R:ty, $H:expr, $params:expr, |$circuit:ident| $body:expr) => {{
-        use $crate::internal::native::circuits::bind_challenges::Circuit;
-        match $k {
-            0 => {
-                let $circuit = Circuit::<$C, $R, $H, 0>::new($params);
-                $body
-            }
-            1 => {
-                let $circuit = Circuit::<$C, $R, $H, 1>::new($params);
-                $body
-            }
-            2 => {
-                let $circuit = Circuit::<$C, $R, $H, 2>::new($params);
-                $body
-            }
-            3 => {
-                let $circuit = Circuit::<$C, $R, $H, 3>::new($params);
-                $body
-            }
-            _ => panic!("no binding circuit {}", $k),
-        }
+        assert_eq!($k, 0, "there is one standalone challenge binder");
+        let $circuit =
+            $crate::internal::native::circuits::bind_challenges::Circuit::<$C, $R, $H>::new(
+                $params,
+            );
+        $body
     }};
 }

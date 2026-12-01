@@ -1,4 +1,4 @@
-//! Batch inversion of the quotient denominators the `compute_v` circuits
+//! Batch inversion of the quotient denominators the `batch_eval` circuits
 //! need, on either side of the cycle.
 
 use alloc::{vec, vec::Vec};

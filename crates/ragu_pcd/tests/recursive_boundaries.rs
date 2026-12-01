@@ -202,7 +202,6 @@ mod registry {
             OuterErrorFinalStaged,
             EvalFinalStaged,
             PointsWalkFinalStaged,
-            PreambleFinalStaged,
         ]
         .into_iter()
         .map(InternalCircuitIndex::circuit_index::<crate::profile::Standard>)
@@ -374,12 +373,18 @@ mod stages {
             .iter()
             .map(|&wire| reader.read_physical(wire))
             .collect();
+        let complement_e1 = |values: &mut [F]| {
+            for digit in values[2..ENDOSCALAR_BITS].chunks_exact_mut(3) {
+                digit[1] = F::ONE - digit[1];
+            }
+        };
+        complement_e1(&mut values);
         assert_eq!(values.len(), ENDOSCALAR_BITS + ENDOSCALAR_PRODUCTS);
         let (bits, products) = values.split_at_mut(ENDOSCALAR_BITS);
         assert!(bits.iter().all(|bit| *bit == F::ZERO || *bit == F::ONE));
-        let packed = Uendo::from_le_bits(bits.iter().map(|bit| *bit == F::ONE));
+        let encoded = Uendo::from_le_bits(bits.iter().map(|bit| *bit == F::ONE));
         let original = lifted(bits);
-        assert_eq!(original, ragu_primitives::lift_endoscalar(packed));
+        assert_eq!(original, ragu_primitives::lift_endoscalar(encoded));
 
         // Digit i's sign wire weighs -2 * 3^(digits - 1 - i) times its
         // unsigned value, so a change of `delta` on the earlier digit is
@@ -399,6 +404,7 @@ mod stages {
         }
         assert!(bits.iter().any(|bit| *bit != F::ZERO && *bit != F::ONE));
         assert_eq!(lifted(bits), original);
+        complement_e1(&mut values);
         support::set_wires(poly, wires, &values);
     }
 
@@ -467,10 +473,18 @@ mod stages {
         assert!(app.verify_differential(&sibling, inputs.verifier_rng())?);
         let (native_wires, nested_wires) = match mutation {
             Mutation::Bits(_) | Mutation::Product(_) => (
-                physical_stage_wire_indices::<_, R, WalkStage<EpAffine, crate::profile::Standard>>(
-                    |stage| wires_of(&stage.endoscalar),
-                )?,
-                physical_stage_wire_indices::<Fq, R, EndoscalarStage>(|stage| wires_of(&stage))?,
+                support::packed_endoscalar_wires(&physical_stage_wire_indices::<
+                    _,
+                    R,
+                    WalkStage<EpAffine, crate::profile::Standard>,
+                >(|stage| {
+                    wires_of(&stage.endoscalar)
+                })?),
+                support::packed_endoscalar_wires(&physical_stage_wire_indices::<
+                    Fq,
+                    R,
+                    EndoscalarStage,
+                >(|stage| wires_of(&stage))?),
             ),
             Mutation::Point(_) => (
                 physical_stage_wire_indices::<_, R, WalkStage<EpAffine, crate::profile::Standard>>(

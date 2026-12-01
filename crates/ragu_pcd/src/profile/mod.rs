@@ -172,28 +172,22 @@ impl PageCount {
 /// declared because they size the proof; the registration fails if the
 /// pages do not have the room.
 ///
-/// A walk's steps all have one count.
+/// The standalone steps of each walk share a page count.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PageCounts {
-    /// The native `hashes_1` circuit's.
-    pub hashes_1: PageCount,
-    /// The native `hashes_2` circuit's.
-    pub hashes_2: PageCount,
-    /// The native `collapse` circuit's.
+    /// Pages of the native transcript slot, including collapse in Standard.
+    pub hashes: PageCount,
+    /// The native `fold` circuit's.
     pub collapse: PageCount,
-    /// The native `compute_v` circuit's.
+    /// The native `batch_eval` circuit's.
     pub compute_v: PageCount,
     /// Each native `bind_challenges` circuit's.
     pub bind_challenges: PageCount,
-    /// The native `bind_beta` circuit's.
-    pub bind_beta: PageCount,
-    /// The native `bind_endoscalar` circuit's.
+    /// Pages of the final native walk step.
     pub bind_endoscalar: PageCount,
-    /// The nested `collapse` circuit's.
+    /// Pages of the nested `fold` circuit, including the batch evaluation.
     pub nested_collapse: PageCount,
-    /// The nested `compute_v` circuit's.
-    pub nested_compute_v: PageCount,
-    /// Each step's of the native walk.
+    /// Each standalone step's of the native walk.
     pub endoscaling_step: PageCount,
     /// Each step's of the nested walk.
     pub nested_endoscaling_step: PageCount,
@@ -206,15 +200,12 @@ impl PageCounts {
     /// Every circuit cut as `cut` says, with the walks' steps whole.
     pub const fn uniform(cut: PageCount) -> Self {
         PageCounts {
-            hashes_1: cut,
-            hashes_2: cut,
+            hashes: cut,
             collapse: cut,
             compute_v: cut,
             bind_challenges: cut,
-            bind_beta: cut,
             bind_endoscalar: cut,
             nested_collapse: cut,
-            nested_compute_v: cut,
             endoscaling_step: PageCount::WHOLE,
             nested_endoscaling_step: PageCount::WHOLE,
         }
@@ -335,10 +326,9 @@ pub trait Profile: Copy + Default + Eq + fmt::Debug + Send + Sync + 'static {
     /// meet this. A product only just past that bound converges slowly:
     /// the shape's solver gives up after 256 passes and panics
     /// ([`Shape::solve`]).
-    const NATIVE_ENDOSCALINGS_PER_STEP: usize = native::ENDOSCALINGS_PER_STEP;
+    const NATIVE_ENDOSCALINGS_PER_STEP: usize = 8;
     /// The endoscalings a nested endoscaling step performs, likewise.
-    const NESTED_ENDOSCALINGS_PER_STEP: usize = nested::ENDOSCALINGS_PER_STEP;
-
+    const NESTED_ENDOSCALINGS_PER_STEP: usize = 8;
     /// The pages the profile cuts each of the fuse's internal circuits
     /// into (see [`PageCounts`]). The default leaves every circuit whole.
     ///
@@ -1700,6 +1690,8 @@ pub struct Standard;
 
 impl Profile for Standard {
     const NAME: &'static str = "standard";
+    const NATIVE_ENDOSCALINGS_PER_STEP: usize = native::ENDOSCALINGS_PER_STEP;
+    const NESTED_ENDOSCALINGS_PER_STEP: usize = nested::ENDOSCALINGS_PER_STEP;
     const BUILT_IN: Option<BuiltIn> = Some(BuiltIn(TypeId::of::<Self>));
     const NATIVE_EXTENSION: usize = 0;
     const NESTED_EXTENSION: usize = 0;
@@ -1882,7 +1874,8 @@ impl Shape {
     /// a constant layout, an invalid shape fails at compile time.
     pub const fn of<P: Profile>() -> Self {
         let mut shape = Self::solve_with_online(
-            P::NATIVE_EXTENSION
+            native::NUM_FIXED_RX
+                + P::NATIVE_EXTENSION
                 + if P::NATIVE_ONLINE.is_empty() {
                     0
                 } else {
@@ -1928,7 +1921,7 @@ impl Shape {
         nested_endoscalings: usize,
     ) -> Self {
         Self::solve_with_online(
-            native_extension,
+            native::NUM_FIXED_RX + native_extension,
             nested_extension,
             nested_online,
             0,
@@ -1937,12 +1930,13 @@ impl Shape {
         )
     }
 
-    /// As [`solve`](Self::solve), with the step's online Fp polynomials,
+    /// As [`solve`](Self::solve), taking the native fixed and extension rx
+    /// count together, with the step's online Fp polynomials,
     /// and each walk given as the endoscalings a step performs and the
     /// polynomials a step takes: one, or one more for each page a paged
     /// step adds and for its carry stage.
     const fn solve_with_online(
-        native_extension: usize,
+        native_fixed_rx: usize,
         nested_extension: usize,
         nested_online: usize,
         native_online: usize,
@@ -1954,7 +1948,7 @@ impl Shape {
         loop {
             let shape = Self::with_native_steps(
                 native_steps,
-                native_extension,
+                native_fixed_rx,
                 nested_extension,
                 nested_online,
                 native_online,
@@ -1974,14 +1968,14 @@ impl Shape {
     /// imply, whose `native_steps` is the count the resulting batch needs.
     const fn with_native_steps(
         native_steps: usize,
-        native_extension: usize,
+        native_fixed_rx: usize,
         nested_extension: usize,
         nested_online: usize,
         native_online: usize,
         (native_endoscalings, native_step_rxs): (usize, usize),
         (nested_endoscalings, nested_step_rxs): (usize, usize),
     ) -> Self {
-        let native_rx = native::NUM_FIXED_RX + native_steps * native_step_rxs + native_extension;
+        let native_rx = native_fixed_rx + native::num_step_circuits(native_steps) * native_step_rxs;
         let nested_points = nested::num_endoscaling_points(native_rx) + native_online;
         let nested_steps = endoscalar::num_steps(nested_endoscalings, nested_points);
         let nested_rx = nested::NUM_FIXED_RX + nested_steps * nested_step_rxs + nested_extension;

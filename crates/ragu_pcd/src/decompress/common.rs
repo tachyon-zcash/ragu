@@ -230,10 +230,11 @@ pub(crate) trait Side<C: Cycle>: Copy + Default + Send + Sync + 'static {
     /// How many flags the side takes from the other side, whose digits
     /// follow the foreign scalars' in that side's digits stage.
     const FLAGS: usize;
-    /// What the aggregator profile pins for the side's whole circuit
-    /// ([`SideCircuit::Circuit`]): the pages it is cut into and the values
-    /// its carry stage holds.
+    /// The widest header's pin, with the carry capacity used at all widths.
     const PAGES: PageCount;
+
+    /// The pages of the side's whole circuit at this header width.
+    fn pages<const HEADER_SIZE: usize>() -> PageCount;
     /// The points the side's whole circuit exposes for a proof at rank
     /// `K`: the other side's stage commitments it absorbed or recomputed,
     /// in the order the profile's [`Binding`](crate::profile::Binding)
@@ -305,10 +306,8 @@ pub(crate) type WholeCarry<C, S, K, R, const HEADER_SIZE: usize> =
 pub(crate) type WholePages<'p, C, S, K, R, const HEADER_SIZE: usize> =
     Pages<<S as Side<C>>::F, R, <S as SideCircuit<C, K, R, HEADER_SIZE>>::Circuit<'p>>;
 
-/// Cuts side `S`'s whole circuit into the pages the side pins
-/// ([`Side::PAGES`]), in polynomials of rank `R`, over the carry stage the
-/// side pins. Where the circuit cuts into fewer, some pages hold no gates
-/// of its own, so one count holds for every header size.
+/// Cuts side `S`'s whole circuit into its [pinned pages](Side::pages)
+/// at this header width, in polynomials of rank `R`.
 ///
 /// # Errors
 ///
@@ -325,12 +324,13 @@ where
 {
     let tables = tables::<C, S, K, R, HEADER_SIZE>()?;
     let circuit = S::circuit(tables, params);
-    match Pages::cut(circuit, S::PAGES.num_pages()) {
+    let pages = S::pages::<HEADER_SIZE>();
+    match Pages::cut(circuit, pages.num_pages()) {
         Err(Error::GateBoundExceeded { limit }) => Err(Error::Initialization(
             alloc::format!(
                 "the decompression's {:?} leave its whole circuit too little room, in \
                  polynomials of {limit} gates",
-                S::PAGES
+                pages
             )
             .into(),
         )),
@@ -881,8 +881,7 @@ pub(crate) fn ab_layout<C: ProfiledCycle<Profile = Standard>, K: Rank>()
 
 /// The coefficient degree of a stage polynomial's alpha:
 /// [`StageExt::rx`](ragu_circuits::staging::StageExt::rx) puts it at the
-/// SYSTEM gate alone, gate zero, whose $a$ wire `stage_wire_degree` numbers
-/// $2n - 1$.
+/// SYSTEM gate alone, whose $a$ wire is at degree $2n - 1$.
 fn alpha_degree<K: Rank>() -> usize {
     2 * K::n() - 1
 }
@@ -1307,7 +1306,7 @@ where
                                 endoscalar
                             }
                         };
-                        endoscalar.group_scale(dr, &point)?
+                        endoscalar.group_scale_inline(dr, &point)?
                     }
                     None => point,
                 };
@@ -1376,7 +1375,7 @@ where
             acc = NonzeroBank::scope(dr, |dr, bank| {
                 let mut acc = acc;
                 for add in stretch {
-                    let scaled = endoscalar.group_scale(dr, &acc)?;
+                    let scaled = endoscalar.group_scale_inline(dr, &acc)?;
                     acc = match add {
                         Some(add) => {
                             let add = add.point(dr)?;
@@ -1731,9 +1730,9 @@ where
             let scaled = Point::alloc(dr, value)?;
             let endoscalar = self.endoscalar(dr, &round_challenge(j))?;
             endoscalar
-                .group_scale(dr, &scaled)?
+                .group_scale_inline(dr, &scaled)?
                 .enforce_equal(dr, &self.message_point(l(j)))?;
-            let scaled_r = endoscalar.group_scale(dr, &self.message_point(r(j)))?;
+            let scaled_r = endoscalar.group_scale_inline(dr, &self.message_point(r(j)))?;
             left = NonzeroBank::scope(dr, |dr, bank| {
                 left.add_incomplete(dr, &scaled, bank)?
                     .add_incomplete(dr, &scaled_r, bank)

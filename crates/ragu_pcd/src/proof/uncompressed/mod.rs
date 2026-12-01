@@ -178,16 +178,14 @@ pub struct Proof<C: Cycle, R: Rank> {
     pub(crate) native_registry_xy_poly: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_eval_rx: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_p_poly: sparse::Polynomial<C::CircuitField, R>,
-    pub(crate) native_hashes_1_rx: sparse::Polynomial<C::CircuitField, R>,
-    pub(crate) native_hashes_2_rx: sparse::Polynomial<C::CircuitField, R>,
-    pub(crate) native_collapse_rx: sparse::Polynomial<C::CircuitField, R>,
+    pub(crate) native_hashes_rx: sparse::Polynomial<C::CircuitField, R>,
+    pub(crate) native_collapse_rx: Vec<sparse::Polynomial<C::CircuitField, R>>,
     pub(crate) native_compute_v_rx: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_bind_challenges_rxs: Vec<sparse::Polynomial<C::CircuitField, R>>,
-    pub(crate) native_bind_beta_rx: sparse::Polynomial<C::CircuitField, R>,
     // The native endoscaling walk over the nested batch's commitments: the
-    // endoscalar binding circuit, the steps, the five points stages holding
-    // the walk's inputs (see `native::stages::points`) and the walk stage
-    // holding the endoscalar's bits and the interstitials.
+    // endoscalar binding circuit with the final step, the standalone steps,
+    // the five points input stages, and the walk stage holding the
+    // endoscalar's bits and the interstitials.
     pub(crate) native_bind_endoscalar_rx: sparse::Polynomial<C::CircuitField, R>,
     pub(crate) native_endoscaling_step_rxs: Vec<sparse::Polynomial<C::CircuitField, R>>,
     /// The rx polynomials of the circuits of the profile's native extension.
@@ -208,7 +206,7 @@ pub struct Proof<C: Cycle, R: Rank> {
     /// In a profile with a statement circuit, the opening point of the
     /// left input's first slot (see [`online::step_binding`]). That point
     /// exposes the staged digest in a decompression step. The step's
-    /// `hashes_1` exports the point after the output header and circuit id.
+    /// `hashes` exports the point after the output header and circuit id.
     /// The parent binds its copy to that export. Empty for a profile without
     /// a statement circuit.
     pub(crate) step_binding: Vec<C::CircuitField>,
@@ -251,17 +249,14 @@ pub struct Proof<C: Cycle, R: Rank> {
     // commitment): the lifts of this step's native challenges, the
     // base-case sign and the lift of `pre_beta`.
     pub(crate) nested_challenges_rx: sparse::Polynomial<C::ScalarField, R>,
-    // The challenge stage's commitment without its beta term: the sum the
-    // `bind_challenges` circuits recompute from the transcript challenges,
-    // carried by the native unified instance so that a parent can complete
-    // it and hold it against the stage it walks.
-    pub(crate) nested_challenges_partial: C::NestedCurve,
+    // The nested challenge binding exported in the native unified instance.
+    // Standard stores the full commitment. A separate collapse adds beta.
+    pub(crate) nested_challenges_binding: C::NestedCurve,
 
     // Nested instance circuits (ScalarField, NestedCurve commitments): the
     // collapse circuit pins the nested unified instance to the stages and
-    // verifies the nested fold; compute-v checks the nested batch evaluation.
+    // verifies the nested fold and checks the nested batch evaluation.
     pub(crate) nested_collapse_rx: sparse::Polynomial<C::ScalarField, R>,
-    pub(crate) nested_compute_v_rx: sparse::Polynomial<C::ScalarField, R>,
 
     // Nested endoscaling commitment caches
     pub(crate) nested_endoscaling_step_commitments: Vec<Cached<C::NestedCurve>>,
@@ -283,7 +278,6 @@ pub struct Proof<C: Cycle, R: Rank> {
 
     // Nested instance circuit commitment caches
     pub(crate) nested_collapse_commitment: Cached<C::NestedCurve>,
-    pub(crate) nested_compute_v_commitment: Cached<C::NestedCurve>,
 
     // Challenges
     pub(crate) w: C::CircuitField,
@@ -306,12 +300,10 @@ pub struct Proof<C: Cycle, R: Rank> {
     pub(crate) native_registry_xy_commitment: Cached<C::HostCurve>,
     pub(crate) native_eval_commitment: Cached<C::HostCurve>,
     pub(crate) native_p_commitment: Cached<C::HostCurve>,
-    pub(crate) native_hashes_1_commitment: Cached<C::HostCurve>,
-    pub(crate) native_hashes_2_commitment: Cached<C::HostCurve>,
-    pub(crate) native_collapse_commitment: Cached<C::HostCurve>,
+    pub(crate) native_hashes_commitment: Cached<C::HostCurve>,
+    pub(crate) native_collapse_commitment: Vec<Cached<C::HostCurve>>,
     pub(crate) native_compute_v_commitment: Cached<C::HostCurve>,
     pub(crate) native_bind_challenges_commitments: Vec<Cached<C::HostCurve>>,
-    pub(crate) native_bind_beta_commitment: Cached<C::HostCurve>,
     pub(crate) native_bind_endoscalar_commitment: Cached<C::HostCurve>,
     pub(crate) native_endoscaling_step_commitments: Vec<Cached<C::HostCurve>>,
     pub(crate) native_extension_circuit_commitments: Vec<Cached<C::HostCurve>>,
@@ -384,8 +376,8 @@ impl<C: ProfiledCycle, R: Rank> Proof<C, R> {
     /// components so that missing entries cannot panic and trailing ones
     /// cannot be ignored.
     pub(crate) fn well_formed(&self) -> bool {
-        let native_steps = native::NumSteps::<C::Profile>::len();
-        let nested_steps = nested::NumSteps::<C::Profile>::len();
+        let native_steps = native::NumStepCircuits::<C::Profile>::len();
+        let nested_steps = nested::NumStepCircuits::<C::Profile>::len();
         let native_extension = crate::profile::native_extension::<C::Profile>();
         let nested_extension = crate::profile::nested_extension::<C::Profile>();
 
@@ -409,6 +401,8 @@ impl<C: ProfiledCycle, R: Rank> Proof<C, R> {
                     crate::profile::online::stages::Nested,
                     2,
                 >::len()
+            && self.native_collapse_rx.len() == native::NumCollapse::len()
+            && self.native_collapse_commitment.len() == native::NumCollapse::len()
             && self.native_bind_challenges_rxs.len() == native::NUM_BINDERS
             && self.native_bind_challenges_commitments.len() == native::NUM_BINDERS
             && self.native_endoscaling_step_rxs.len() == native_steps
@@ -437,14 +431,12 @@ impl<C: Cycle, R: Rank> core::ops::Index<RxIndex> for Proof<C, R> {
             OuterError => &self.native_outer_error_rx,
             Query => &self.native_query_rx,
             Eval => &self.native_eval_rx,
-            Hashes1 => &self.native_hashes_1_rx,
-            Hashes2 => &self.native_hashes_2_rx,
-            Collapse => &self.native_collapse_rx,
-            ComputeV => &self.native_compute_v_rx,
+            Transcript => &self.native_hashes_rx,
+            Fold => &self.native_collapse_rx[0],
+            BatchEval => &self.native_compute_v_rx,
             BindChallenges(k) => &self.native_bind_challenges_rxs[k as usize],
-            BindBeta => &self.native_bind_beta_rx,
-            BindEndoscalar => &self.native_bind_endoscalar_rx,
-            EndoscalingStep(step) => &self.native_endoscaling_step_rxs[step as usize],
+            FinalWalkStep => &self.native_bind_endoscalar_rx,
+            WalkStep(step) => &self.native_endoscaling_step_rxs[step as usize],
             ExtensionCircuit(k) => &self.native_extension_circuit_rxs[k as usize],
             ExtensionStage(k) => &self.native_extension_stage_rxs[k as usize],
             PointsBinding => &self.native_points_binding_rx,
@@ -473,11 +465,10 @@ impl<C: Cycle, R: Rank> core::ops::Index<nested::RxIndex> for Proof<C, R> {
     fn index(&self, idx: nested::RxIndex) -> &sparse::Polynomial<C::ScalarField, R> {
         use nested::RxIndex::*;
         match idx {
-            EndoscalingStep(step) => &self.nested_endoscaling_step_rxs[step as usize],
+            WalkStep(step) => &self.nested_endoscaling_step_rxs[step as usize],
             ExtensionCircuit(k) => &self.nested_extension_circuit_rxs[k as usize],
             ExtensionStage(k) => &self.nested_extension_stage_rxs[k as usize],
-            Collapse => &self.nested_collapse_rx,
-            ComputeV => &self.nested_compute_v_rx,
+            Fold => &self.nested_collapse_rx,
             EndoscalarStage => &self.nested_endoscalar_rx,
             PointsStage => self.nested_points_rx.as_ref(),
             BridgePreamble => self.bridge_preamble_rx.as_ref(),
@@ -599,18 +590,13 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
         self.nested_challenges_commitment.0
     }
 
-    /// The nested challenge stage's commitment without its $\beta$ term, as
-    /// the native unified instance carries it.
-    pub(crate) fn nested_challenges_partial(&self) -> C::NestedCurve {
-        self.nested_challenges_partial
+    /// The nested challenge binding carried by the native unified instance.
+    pub(crate) fn nested_challenges_binding(&self) -> C::NestedCurve {
+        self.nested_challenges_binding
     }
 
     pub(crate) fn nested_collapse_commitment(&self) -> C::NestedCurve {
         self.nested_collapse_commitment.0
-    }
-
-    pub(crate) fn nested_compute_v_commitment(&self) -> C::NestedCurve {
-        self.nested_compute_v_commitment.0
     }
 
     /// This proof's nested unified instance, as its collapse circuit
@@ -733,14 +719,12 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
             OuterError => self.native_outer_error_commitment.0,
             Query => self.native_query_commitment.0,
             Eval => self.native_eval_commitment.0,
-            Hashes1 => self.native_hashes_1_commitment.0,
-            Hashes2 => self.native_hashes_2_commitment.0,
-            Collapse => self.native_collapse_commitment.0,
-            ComputeV => self.native_compute_v_commitment.0,
+            Transcript => self.native_hashes_commitment.0,
+            Fold => self.native_collapse_commitment[0].0,
+            BatchEval => self.native_compute_v_commitment.0,
             BindChallenges(k) => self.native_bind_challenges_commitments[k as usize].0,
-            BindBeta => self.native_bind_beta_commitment.0,
-            BindEndoscalar => self.native_bind_endoscalar_commitment.0,
-            EndoscalingStep(step) => self.native_endoscaling_step_commitments[step as usize].0,
+            FinalWalkStep => self.native_bind_endoscalar_commitment.0,
+            WalkStep(step) => self.native_endoscaling_step_commitments[step as usize].0,
             ExtensionCircuit(k) => self.native_extension_circuit_commitments[k as usize].0,
             ExtensionStage(k) => self.native_extension_stage_commitments[k as usize].0,
             PointsBinding => self.native_points_binding_commitment.0,
@@ -840,7 +824,7 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
     pub(crate) fn nested_rx_commitment(&self, idx: nested::RxIndex) -> C::NestedCurve {
         use nested::RxIndex::*;
         match idx {
-            EndoscalingStep(step) => self.nested_endoscaling_step_commitment(step),
+            WalkStep(step) => self.nested_endoscaling_step_commitment(step),
             ExtensionCircuit(k) => self.nested_extension_circuit_commitments[k as usize].0,
             ExtensionStage(k) => self.nested_extension_stage_commitments[k as usize].0,
             EndoscalarStage => self.nested_endoscalar_commitment(),
@@ -855,8 +839,7 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
             BridgeF => self.bridge_f_commitment,
             BridgeEval => self.bridge_eval_commitment,
             ChallengeStage => self.nested_challenges_commitment.0,
-            Collapse => self.nested_collapse_commitment.0,
-            ComputeV => self.nested_compute_v_commitment.0,
+            Fold => self.nested_collapse_commitment.0,
         }
     }
 }

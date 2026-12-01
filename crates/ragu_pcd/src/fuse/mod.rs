@@ -40,7 +40,7 @@ pub(crate) use _01_application::NativeApplication;
 use claims::{NativeFuseProofSource, NestedFuseProofSource};
 use ragu_circuits::polynomials::Rank;
 use ragu_core::{Error, Result, drivers::emulator::Emulator, maybe::Maybe};
-use ragu_primitives::{GadgetExt, Point, Uendo, vec::CollectFixed};
+use ragu_primitives::{GadgetExt, Point, Uendo};
 use rand::CryptoRng;
 use udon::field::Field;
 
@@ -158,7 +158,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
     /// case, and, if given, the circuit id. The step's application trace is
     /// left as the step computed it, so its claim no longer matches the
     /// data the preamble witnesses; the base case leaves the folded claim
-    /// free, so only the base-case pin in `collapse` can reject the proof.
+    /// free, so only the base-case pin in `fold` can reject the proof.
     #[cfg(all(test, not(ragu_pcd_targeted_tests)))]
     pub(crate) fn fuse_forging_dummy_inputs<'source, RNG: CryptoRng, S: Step<C>>(
         &self,
@@ -214,11 +214,11 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
     }
 
     /// [`fuse`](Self::fuse) as a prover that stages, as the target of its
-    /// left child's `hashes_1` claim, the bridge $k(y)$ over `header` in
+    /// left child's `hashes` claim, the bridge $k(y)$ over `header` in
     /// place of the one over its preamble's copy of the child's output
     /// header. With the header the child exported, the prover's fold agrees
     /// with the child's committed traces whatever its preamble witnesses, so
-    /// only `hashes_1`'s equality between the two can reject it.
+    /// only `hashes`'s equality between the two can reject it.
     #[cfg(all(test, not(ragu_pcd_targeted_tests)))]
     pub(crate) fn fuse_staging_left_bridge<'source, RNG: CryptoRng, S: Step<C>>(
         &self,
@@ -413,17 +413,6 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             Point::constant(&mut dr, builder.bridge_inner_error_commitment())?;
         bridge_inner_error_commitment.write(&mut dr, &mut transcript)?;
 
-        // Clone-then-save: `save_state` consumes the transcript, but we need
-        // the original to keep squeezing. Both paths apply the same permutation.
-        let saved_transcript_state = transcript
-            .clone()
-            .save_state(&mut dr)
-            .expect("save_state should succeed after absorbing")
-            .into_elements()
-            .into_iter()
-            .map(|e| *e.value().take())
-            .collect_fixed()?;
-
         let mu: ChallengeMu<_> = transcript.challenge(&mut dr)?;
 
         let (
@@ -445,7 +434,6 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             &w,
             &y,
             &mu,
-            saved_transcript_state,
             &mut builder,
         )?;
         let bridge_outer_error_commitment =
@@ -539,7 +527,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             &randomizers,
             &builder,
         )?;
-        builder.set_nested_challenges_partial(eval_witness.partials.binding);
+        builder.set_nested_challenges_binding(eval_witness.partials.binding);
 
         // Rejection-sample the eval-stage alphas until the squeezed `pre_beta`
         // lands in range as an endoscalar challenge. Unlike the single-shot
@@ -582,8 +570,8 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         builder.set_bridge_eval_rx(bridge_eval_rx, bridge_eval_commitment);
 
         // Every nested challenge is now known: commit the nested challenge
-        // stage with a zero alpha. Its expected commitment is computed by this
-        // step's native binders and completed with beta by the parent's.
+        // stage with a zero alpha. The parent's fold adds beta to the
+        // partial commitment checked by the native binder.
         let nested_challenges =
             self.commit_nested_challenges(nested_challenges_witness, pre_beta, &mut builder)?;
 

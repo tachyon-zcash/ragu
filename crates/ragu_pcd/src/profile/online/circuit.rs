@@ -1,6 +1,6 @@
 //! The independent online opening fold, with explicit public challenge inputs,
 //! and the arithmetic online batches share on either field, which the
-//! `compute_v` circuits and the fuse use too.
+//! `batch_eval` circuits and the fuse use too.
 
 use alloc::vec::Vec;
 use core::marker::PhantomData;
@@ -35,7 +35,7 @@ use super::{
 };
 use crate::profile::Profile;
 
-/// Public values shared by the batch helper and the fuse's `compute_v` target.
+/// Public values shared by the batch helper and the fuse's `batch_eval` target.
 #[derive(Clone)]
 pub(crate) struct Instance<F, P: Profile, S: Side> {
     /// The authenticated enclosing-step challenges. On the native side `beta`
@@ -423,7 +423,7 @@ impl Layout {
     ///
     /// `queries` must be the shared `OnlineQuery` wires, `evaluations` the
     /// `OnlineEval` wires, and `challenges` authenticated by the containing
-    /// circuit's instance. The caller binds both returned sums to `compute_v`.
+    /// circuit's instance. The caller binds both returned sums to `batch_eval`.
     ///
     /// # Errors
     ///
@@ -485,7 +485,7 @@ impl Layout {
 /// Multiplies `value` by `base` raised to a setup-fixed `exponent`.
 ///
 /// Square-and-multiply costs about $\log_2$ of the exponent in
-/// multiplications, rather than one per power. `compute_v` uses it to shift
+/// multiplications, rather than one per power. `batch_eval` uses it to shift
 /// its existing folds below the online batch's terms.
 pub(crate) fn mul_pow<'dr, D: Driver<'dr>>(
     dr: &mut D,
@@ -507,7 +507,7 @@ pub(crate) fn mul_pow<'dr, D: Driver<'dr>>(
 }
 
 /// Appends opening terms to a quotient fold in descriptor order.
-/// Used by both online helpers and by both `compute_v` circuits.
+/// Used by both online helpers and by both `batch_eval` circuits.
 pub(crate) fn append_quotients<'a, 'dr: 'a, D: Driver<'dr> + 'a>(
     dr: &mut D,
     horner: &mut Horner<'_, 'dr, D>,

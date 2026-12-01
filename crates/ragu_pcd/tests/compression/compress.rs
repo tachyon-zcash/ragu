@@ -164,7 +164,7 @@ fn rejects_what_the_decider_rejects() {
         proof.carry::<Value>(data)
     };
     let corruptions: [(&str, fn(&App, &mut Proof<Pasta, TestR>)); 3] = [
-        // Another in-domain circuit id: the decider's `hashes_1` target
+        // Another in-domain circuit id: the decider's `hashes` target
         // and mesh claim read it.
         ("other circuit id", |_, p| {
             p.circuit_id = CircuitIndex::new(1)
@@ -405,7 +405,7 @@ fn rejects_tampered_messages() {
         p.instance.nested_p = p.instance.nested_registry_xy
     });
     tamper("challenge stage commitment", &|p| {
-        p.instance.nested_challenges_partial = -p.instance.nested_challenges_partial
+        p.instance.nested_challenges_binding = -p.instance.nested_challenges_binding
     });
     tamper("bridge commitment", &|p| {
         let bridge = nested_position::<crate::profile::Standard>(nested::RxComponent::Rx(

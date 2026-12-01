@@ -182,7 +182,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             self.params,
             &nested_challenges,
         );
-        builder.set_nested_challenges_partial(binding.binding);
+        builder.set_nested_challenges_binding(binding.binding);
         builder.set_native_eval_rx(
             native::stages::eval::Stage::<C, R, HEADER_SIZE>::rx(
                 C::CircuitField::ONE,
@@ -192,12 +192,10 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         );
         // native_p_poly: deferred until after endoscaling computation,
         // since the real p commitment is the PointsStage last interstitial.
-        builder.set_native_hashes_1_rx(ones_host.clone());
-        builder.set_native_hashes_2_rx(ones_host.clone());
+        builder.set_native_hashes_rx(ones_host.clone());
         builder.set_native_collapse_rx(ones_host.clone());
         builder.set_native_compute_v_rx(ones_host.clone());
         builder.set_native_bind_challenges_rxs(vec![ones_host.clone(); native::NUM_BINDERS]);
-        builder.set_native_bind_beta_rx(ones_host.clone());
         builder.set_native_bind_endoscalar_rx(ones_host.clone());
         // The dummy carries the profile's extension polynomials as it does
         // the fuse's own circuits', as all-ones traces.
@@ -287,7 +285,6 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             .expect("trivial challenge stage rx"),
         );
         builder.set_nested_collapse_rx(ones_nested.clone());
-        builder.set_nested_compute_v_rx(ones_nested.clone());
 
         // Bridge polynomials: compute via Stage::rx() with trivial witnesses
         // so that traces are valid for their witnesses (not just ones).
@@ -475,12 +472,10 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         {
             let registry_xy_commitment = builder.native_registry_xy_commitment();
             let trivial_child_witness = nested::stages::preamble::ChildWitness {
-                hashes_1: host_commitment,
-                hashes_2: host_commitment,
-                collapse: host_commitment,
+                hashes: host_commitment,
+                collapse: FixedVec::from_fn(|_| host_commitment),
                 compute_v: host_commitment,
-                bind_challenges: [host_commitment; native::NUM_BINDERS],
-                bind_beta: host_commitment,
+                bind_challenges: FixedVec::from_fn(|_| host_commitment),
                 bind_endoscalar: host_commitment,
                 extension_circuits: FixedVec::from_fn(|_| host_commitment),
                 extension_stages: FixedVec::from_fn(|_| host_commitment),

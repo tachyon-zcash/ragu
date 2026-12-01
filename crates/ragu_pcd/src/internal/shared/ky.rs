@@ -55,10 +55,10 @@ pub struct NativeKy<F> {
     pub c: Option<F>,
     /// The unified internal circuits' $k(y)$.
     pub unified: F,
-    /// The `hashes_1` circuit's $k(y)$, over the unified instance and the
+    /// The `hashes` circuit's $k(y)$, over the unified instance and the
     /// proof's own output header and circuit id.
     pub unified_bridge: F,
-    /// The `compute_v` circuit's $k(y)$, over the unified instance and the
+    /// The `batch_eval` circuit's $k(y)$, over the unified instance and the
     /// profile's online batch exports.
     pub compute_v_bridge: F,
     /// The `bind_endoscalar` circuit's $k(y)$, over the unified instance
@@ -126,15 +126,13 @@ impl<F: Field> native::claims::KySource for NativeKy<F> {
 }
 
 /// The targets of one proof's nested revdot claims at one nested $y$: the
-/// nested unified instance's $k(y)$, and the nested accumulator's own value
-/// $c_n$ for the raw claim, which both verifiers check.
+/// collapse instance with its online exports and the nested accumulator's
+/// own value $c_n$ for the raw claim.
 pub struct NestedKy<F> {
     /// The nested accumulator value $c_n$, the raw claim's target.
     pub c: F,
-    /// The nested unified instance's $k(y)$.
-    pub unified: F,
-    /// Compute-v's unified instance followed by the online helper values.
-    pub compute_v: F,
+    /// Collapse's unified instance followed by the online helper values.
+    pub collapse: F,
     /// The online helper's challenge and sum target, when active.
     pub online_helper: Option<F>,
     /// The binding circuit's $k(y)$, for a profile whose nested extension
@@ -153,12 +151,8 @@ impl<F: Field> nested::claims::KySource for NestedKy<F> {
         once(F::ONE)
     }
 
-    fn unified_ky(&self) -> impl Iterator<Item = F> + Clone {
-        once(self.unified)
-    }
-
-    fn compute_v_ky(&self) -> impl Iterator<Item = F> {
-        once(self.compute_v)
+    fn collapse_ky(&self) -> impl Iterator<Item = F> {
+        once(self.collapse)
     }
 
     fn online_helper_ky(&self) -> impl Iterator<Item = F> {
@@ -386,7 +380,7 @@ pub fn native_ky_from_header<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize
 
 /// The nested unified instance's $k(y)$ of `proof` at the nested `y`, with
 /// $c_n$ and $v_n$ derived from the proof's polynomials.
-#[cfg(any(test, feature = "test-utils"))]
+#[cfg(test)]
 pub fn nested_ky<C: Cycle, R: Rank>(
     proof: &Proof<C, R>,
     y: C::ScalarField,
@@ -484,21 +478,7 @@ pub fn native_ky_of<C: ProfiledCycle, const HEADER_SIZE: usize>(
     })
 }
 
-/// The nested unified instance's $k(y)$ at the nested `y` from the
-/// instance's values, as the decider's `nested_ky` computes it from a proof.
-pub fn nested_ky_of<C: Cycle>(
-    instance: &nested_unified::Instance<C::HostCurve>,
-    y: C::ScalarField,
-) -> Result<C::ScalarField> {
-    Emulator::emulate_wireless((instance, y), |dr, witness| {
-        let (instance, y) = witness.cast();
-        let y = alloc_y(dr, y)?;
-        let output = nested_unified::Output::<_, C::HostCurve>::alloc(dr, &mut (), instance)?;
-        Ok(*output.ky(dr, &y)?.value().take())
-    })
-}
-
-/// Values shared by the nested compute-v and online helper targets. The
+/// Values shared by the nested fold and online helper targets. The
 /// transcript supplies the challenge lifts; only the two sums are carried.
 pub fn nested_online_values<C: ProfiledCycle>(
     challenges: &nested::Challenges<C::CircuitField>,
@@ -521,10 +501,10 @@ pub fn nested_online_values<C: ProfiledCycle>(
     ])
 }
 
-/// The nested compute-v and online helper claims use the same five values.
-/// Compute-v exports the authenticated lifts of w, alpha and beta. The
+/// The nested collapse and online helper claims use the same five values.
+/// Collapse exports the authenticated lifts of w, alpha and beta. The
 /// helper exports those lifts, the unified x, y and u, and
-/// the same two sums. Compute-v also exports the native online stage
+/// the same two sums. Collapse also exports the native online stage
 /// commitments, even when this profile has no nested helper. A profile
 /// that exports none of them keeps the unified target, `unified_ky`.
 #[allow(clippy::too_many_arguments)]

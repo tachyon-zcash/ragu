@@ -14,7 +14,6 @@ use ragu_core::{
 use ragu_primitives::{
     Element,
     consistent::Consistent,
-    poseidon::{PoseidonStateLen, SpongeState},
     vec::{CollectFixed, FixedVec, Len},
 };
 
@@ -29,7 +28,7 @@ pub struct ChildKyValues<F> {
     pub unified: F,
     /// k(y) for the header-unified binding.
     pub unified_bridge: F,
-    /// k(y) for the `compute_v` circuit: the unified instance with the
+    /// k(y) for the `batch_eval` circuit: the unified instance with the
     /// child's online batch exports.
     pub compute_v_bridge: F,
 }
@@ -45,8 +44,7 @@ pub struct KyValues<F> {
 /// Witness data for the outer error stage (layer 2).
 ///
 /// Contains $N - 1$ quotient coefficients for the second layer of reduction, plus the
-/// $N$ collapsed values from layer 1 folding, and the saved sponge state for
-/// bridging the transcript between hashes_1 and hashes_2.
+/// $N$ collapsed values from layer 1 folding and the child instance evaluations.
 pub struct Witness<C: Cycle, FP: revdot::Parameters> {
     /// Layer-2 quotient coefficients in ascending power order.
     pub error_terms: FixedVec<C::CircuitField, NumErrorTerms<FP::NumGroups>>,
@@ -57,11 +55,6 @@ pub struct Witness<C: Cycle, FP: revdot::Parameters> {
 
     /// $k(y)$ evaluation values.
     pub ky: KyValues<C::CircuitField>,
-
-    /// Sponge state elements saved after absorbing bridge_inner_error_commitment.
-    /// Carries the Fiat-Shamir transcript from hashes_1 into hashes_2.
-    pub sponge_state_elements:
-        FixedVec<C::CircuitField, PoseidonStateLen<C::CircuitField, C::CircuitPoseidon>>,
 }
 
 /// k(y) output gadgets for a single child proof.
@@ -73,7 +66,7 @@ pub struct ChildKyOutputs<'dr, D: Driver<'dr>> {
     /// k(y) for the header-unified binding.
     #[ragu(gadget)]
     pub unified_bridge: Element<'dr, D>,
-    /// k(y) for the `compute_v` circuit: the unified instance with the
+    /// k(y) for the `batch_eval` circuit: the unified instance with the
     /// child's online batch exports.
     #[ragu(gadget)]
     pub compute_v_bridge: Element<'dr, D>,
@@ -83,12 +76,7 @@ pub struct ChildKyOutputs<'dr, D: Driver<'dr>> {
 ///
 /// This is stage communication data, not part of the circuit's public instance.
 #[derive(Gadget, Consistent)]
-pub struct Output<
-    'dr,
-    D: Driver<'dr>,
-    FP: revdot::Parameters,
-    Poseidon: ragu_core::PoseidonPermutation<D::F>,
-> {
+pub struct Output<'dr, D: Driver<'dr>, FP: revdot::Parameters> {
     /// Layer-2 quotient coefficients in ascending power order.
     #[ragu(gadget)]
     pub error_terms: FixedVec<Element<'dr, D>, NumErrorTerms<FP::NumGroups>>,
@@ -101,10 +89,6 @@ pub struct Output<
     /// k(y) values for right child proof.
     #[ragu(gadget)]
     pub right: ChildKyOutputs<'dr, D>,
-    /// Sponge state saved after absorbing bridge_inner_error_commitment.
-    /// Carries the Fiat-Shamir transcript from hashes_1 into hashes_2.
-    #[ragu(gadget)]
-    pub sponge_state: SpongeState<'dr, D, Poseidon>,
 }
 
 /// The outer error stage (layer 2) of the fuse witness.
@@ -118,14 +102,11 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
 {
     type Parent = super::preamble::Stage<C, R, HEADER_SIZE>;
     type Witness<'source> = &'source Witness<C, FP>;
-    type OutputKind = Kind![C::CircuitField; Output<'_, _, FP, C::CircuitPoseidon>];
+    type OutputKind = Kind![C::CircuitField; Output<'_, _, FP>];
 
     fn values() -> usize {
-        // N - 1 quotient coefficients + N collapsed values + 6 ky values + sponge state elements
-        NumErrorTerms::<FP::NumGroups>::len()
-            + FP::NumGroups::len()
-            + 6
-            + PoseidonStateLen::<C::CircuitField, C::CircuitPoseidon>::len()
+        // N - 1 quotient coefficients + N collapsed values + 6 ky values
+        NumErrorTerms::<FP::NumGroups>::len() + FP::NumGroups::len() + 6
     }
 
     fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = C::CircuitField>>(
@@ -169,20 +150,11 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters
                 witness.as_ref().map(|w| w.ky.right.compute_v_bridge),
             )?,
         };
-        let sponge_state = SpongeState::from_elements(FixedVec::try_from_fn(|i| {
-            Element::alloc(
-                dr,
-                allocator,
-                witness.as_ref().map(|w| w.sponge_state_elements[i]),
-            )
-        })?);
-
         Ok(Output {
             error_terms,
             collapsed,
             left,
             right,
-            sponge_state,
         })
     }
 }

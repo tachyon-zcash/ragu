@@ -32,7 +32,7 @@ pub use self::online::{Slot0, Slot1};
 ///   internal [`Bootstrap`] step. It is the only suffix that triggers the base
 ///   case; no application [`Step`] can declare it as an input, and the one
 ///   internal circuit whose input suffix is a witness constrains it away. A
-///   step's circuit is not enforced in the base case, so the `collapse`
+///   step's circuit is not enforced in the base case, so the `fold`
 ///   circuit also holds a step that takes the base case to be the bootstrap
 ///   step, which is what confines the base case to genuine bootstrapping.
 ///
@@ -206,7 +206,7 @@ impl<F: Field> Header<F> for () {
 /// can declare it: application headers cannot encode to a reserved suffix,
 /// and [`finalize`](crate::ApplicationBuilder::finalize) rejects any other
 /// internal step that tries. A prover that witnesses the suffix without
-/// declaring it is held to the bootstrap step by the `collapse` circuit.
+/// declaring it is held to the bootstrap step by the `fold` circuit.
 pub(crate) struct Dummy;
 
 impl<F: Field> Header<F> for Dummy {

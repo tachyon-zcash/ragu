@@ -1,16 +1,13 @@
-//! What the nested internal circuits share: the witness of every stage a
-//! fuse step commits, and the loading of all of them.
+//! The nested fold's witness and stage loading.
 //!
-//! The nested stages form one chain, from the endoscalar stage to the
-//! challenge stage. The [`collapse`](super::collapse) and
-//! [`compute_v`](super::compute_v) circuits both end on its last stage,
-//! so each reserves the whole chain and
-//! loads it here. Every stage is loaded unenforced: output contracts are not
-//! emitted here, though each wire still holds a coefficient of its committed
-//! stage polynomial. The collapse circuit enforces curve membership of the
-//! points stage and the hoisted endoscalar stage's contract, boolean bits
-//! with product wires the products of those bits, once for all consuming
-//! circuits.
+//! [`load_all`] loads the complete chain for [`fold`](super::fold) and its
+//! [batch evaluation](super::batch_eval). The order is the endoscalar,
+//! bridge hash, points, preamble, $s'$, inner error, outer error, $a$ and
+//! $b$, query, $f$, eval, and challenge stages.
+//!
+//! Each stage is loaded unenforced. The wires are the coefficients of
+//! the committed stage polynomials. The fold checks curve membership
+//! and the endoscalar bits and products shared by the walk circuits.
 
 use ragu_circuits::{polynomials::Rank, staging::StageBuilder};
 use ragu_core::{
@@ -94,7 +91,9 @@ where
     let dr = dr.finish();
 
     let loaded = Loaded {
-        endoscalar: endoscalar.unenforced(dr, witness.as_ref().map(|w| w.endoscalar))?,
+        endoscalar: endoscalar
+            .unenforced(dr, witness.as_ref().map(|w| w.endoscalar))?
+            .unpack(dr)?,
         bridge_hash: bridge_hash.unenforced(dr, witness.as_ref().map(|w| w.bridge_hash))?,
         points: points.unenforced(dr, witness.as_ref().map(|w| w.points))?,
         preamble: preamble.unenforced(dr, witness.as_ref().map(|w| w.preamble))?,

@@ -6,7 +6,7 @@
 //! the $\beta_n$-weighted sum of $f_n(u_n)$ and these values.
 //!
 //! The child evaluations have no individual opening constraints in this
-//! stage; [`compute_v`] accumulates them into $v_n$. The bridge commitment
+//! stage; [`batch_eval`] accumulates them into $v_n$. The bridge commitment
 //! is absorbed before `pre_beta` is squeezed, so these values are committed
 //! before its nested counterpart $\beta_n$ is derived. Changing these
 //! values requires recomputing the commitment and challenge; a cancellation
@@ -15,12 +15,12 @@
 //!
 //! At the decider, [`Proof::nested_v`] derives $v_n$ from the retained
 //! polynomial $p_n$. The nested revdot claims bind this value to the
-//! `compute_v` trace, and the commitment checks bind $p_n$ to $P_n$.
+//! `batch_eval` trace, and the commitment checks bind $p_n$ to $P_n$.
 //! Preserve this aggregate binding, the commitment's position before
 //! `pre_beta`, and the ordering shared with [`Batch::evaluated`].
 //!
 //! [`Batch::evaluated`]: crate::internal::nested::pcs::Batch::evaluated
-//! [`compute_v`]: crate::internal::nested::circuits::compute_v
+//! [`batch_eval`]: crate::internal::nested::circuits::batch_eval
 
 use core::marker::PhantomData;
 

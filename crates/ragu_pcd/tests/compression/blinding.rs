@@ -24,14 +24,14 @@ fn rejects_recompressed_blinded_trace_commitments() {
             .unwrap()
     );
 
-    // Hashes1 is the report's source component. The polynomial and data
+    // Hashes is the report's source component. The polynomial and data
     // remain honest; only the commitment acquires a known nonzero blind.
     for base in [
         *Pasta::host_generators(app.params).h(),
         *Pasta::host_u(app.params),
     ] {
         let (mut proof, ()) = honest.clone().into_parts();
-        proof.native_hashes_1_commitment.0 = (proof.native_hashes_1_commitment.0.to_projective()
+        proof.native_hashes_commitment.0 = (proof.native_hashes_commitment.0.to_projective()
             + (base * Fp::from(0x462)))
         .to_affine();
         let blinded = proof.carry::<()>(());
@@ -52,7 +52,7 @@ fn rejects_recompressed_blinded_trace_commitments() {
         *Pasta::nested_u(app.params),
     ] {
         let (mut proof, ()) = honest.clone().into_parts();
-        proof.nested_compute_v_commitment.0 = (proof.nested_compute_v_commitment.0.to_projective()
+        proof.nested_collapse_commitment.0 = (proof.nested_collapse_commitment.0.to_projective()
             + (base * Fq::from(0x462)))
         .to_affine();
         let blinded = proof.carry::<()>(());

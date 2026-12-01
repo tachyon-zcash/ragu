@@ -44,17 +44,16 @@ fn check_products<'w, F: Field, Cir: Circuit<F>>(
 ) -> Result<()> {
     assert_eq!(endoscalar.len(), ENDOSCALAR_BITS + ENDOSCALAR_PRODUCTS);
     let honest = capture_with_stage_rows(circuit, make_witness()?, &stage_values.rows)?;
+    let stage_values = stage_values.rows.as_flattened();
     let rec = &honest.recorder;
     assert!(playback(circuit, make_witness()?, rec.values.clone())?);
     let mut fixed = honest.stage_wires.clone();
     fixed.extend(&honest.instance);
 
-    let stage_value = |index: usize| stage_values.rows[index / 4][index % 4];
-
     for digit in 0..ENDOSCALAR_DIGITS {
-        let s = stage_value(endoscalar[2 + 3 * digit]);
-        let e1 = stage_value(endoscalar[3 + 3 * digit]);
-        let e2 = stage_value(endoscalar[4 + 3 * digit]);
+        let s = stage_values[endoscalar[2 + 3 * digit]];
+        let e1 = F::ONE - stage_values[endoscalar[3 + 3 * digit]];
+        let e2 = stage_values[endoscalar[4 + 3 * digit]];
         let p = honest.stage_wires[endoscalar[ENDOSCALAR_BITS + 2 * digit]];
         let q = honest.stage_wires[endoscalar[ENDOSCALAR_BITS + 2 * digit + 1]];
         for bit in [s, e1, e2] {
@@ -66,6 +65,10 @@ fn check_products<'w, F: Field, Cir: Circuit<F>>(
         for product in ["p", "q"] {
             let mut changed = rec.values.clone();
             if product == "p" {
+                // This assignment is already ruled out by q * !e1 = 0.
+                if e1 == F::ZERO && s == F::ONE {
+                    continue;
+                }
                 changed[p] = F::ONE - changed[p];
                 changed[q] = changed[p] * s;
             } else {
@@ -106,6 +109,7 @@ impl<C: ProfiledCycle> InternalCircuitVisitor<C> for ProductOwners {
                 WalletRank,
                 WalkStage<C::NestedCurve, C::Profile>,
             >(|walk| wires_of(&walk.endoscalar))?;
+            let indices = support::packed_endoscalar_wires(&indices);
             check_products(&spec.name, circuit, stage_values, &indices, make_witness)?;
             self.native += 1;
         }
@@ -123,6 +127,7 @@ impl<C: ProfiledCycle> InternalCircuitVisitor<C> for ProductOwners {
             let indices = physical_stage_wire_indices::<C::ScalarField, WalletRank, EndoscalarStage>(
                 |endo| wires_of(&endo),
             )?;
+            let indices = support::packed_endoscalar_wires(&indices);
             check_products(&spec.name, circuit, stage_values, &indices, make_witness)?;
             self.nested += 1;
         }

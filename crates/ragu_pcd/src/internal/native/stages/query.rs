@@ -1,6 +1,6 @@
 //! Query stage for fuse operations.
 //!
-//! Witnesses the claimed polynomial evaluations needed for the `compute_v`
+//! Witnesses the claimed polynomial evaluations needed for the `batch_eval`
 //! circuit to verify the $f(u)$ quotient polynomial. Each child proof's `rx`
 //! polynomials are evaluated at $xz$:
 //!

@@ -371,7 +371,7 @@ fn no_op_edits() -> Vec<Corruption<C>> {
     let mut out = Vec::new();
     for (coeff, delta) in [(0, 0u64), (Proof::<C, R>::num_coeffs(), 7), (usize::MAX, 7)] {
         out.push(Corruption::NativeCoeff {
-            component: RxComponent::Rx(NativeRx::Hashes1),
+            component: RxComponent::Rx(NativeRx::Hashes),
             coeff,
             delta: Fp::from(delta),
         });
@@ -743,7 +743,7 @@ fn coordinated_corruptions_reject_and_cancelling_ones_do_not() {
         data: fixture.data,
     };
     let first = both.proof.corrupt(Corruption::NativeCoeff {
-        component: RxComponent::Rx(NativeRx::Hashes1),
+        component: RxComponent::Rx(NativeRx::Hashes),
         coeff: 0,
         delta: Fp::from(3u64),
     });
@@ -769,12 +769,12 @@ fn coordinated_corruptions_reject_and_cancelling_ones_do_not() {
         data: fixture.data,
     };
     cancelled.proof.corrupt(Corruption::NativeCoeff {
-        component: RxComponent::Rx(NativeRx::Hashes1),
+        component: RxComponent::Rx(NativeRx::Hashes),
         coeff: 0,
         delta: Fp::from(3u64),
     });
     cancelled.proof.corrupt(Corruption::NativeCoeff {
-        component: RxComponent::Rx(NativeRx::Hashes1),
+        component: RxComponent::Rx(NativeRx::Hashes),
         coeff: 0,
         delta: -Fp::from(3u64),
     });

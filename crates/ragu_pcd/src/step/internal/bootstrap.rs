@@ -2,7 +2,7 @@
 //!
 //! This is the only step declaring [`Dummy`] inputs, and so the only circuit
 //! whose proof can take the base case: its fuse skips the child revdot claim
-//! (see [`collapse`]). [`finalize`] runs it once over two synthesized
+//! (see [`fold`]). [`finalize`] runs it once over two synthesized
 //! [`dummy_pcd`] proofs to produce the bootstrap proof, which [`seed`] then
 //! consumes as an ordinary, fully verified child of every seed step.
 //!
@@ -14,7 +14,7 @@
 //! prover of any step can witness `Dummy` input suffixes in its preamble,
 //! and the step's circuit, whose input suffixes are constants (or, for
 //! rerandomization, a wire held away from `Dummy`), is then not enforced.
-//! The confinement is the base-case pin in [`collapse`], whose claim the
+//! The confinement is the base-case pin in [`fold`], whose claim the
 //! parent or the decider enforces: a step that takes the base case has this
 //! step's circuit id, the unit output header and padding output slots.
 //! Conversely, a proof with this circuit id that does not take the base case
@@ -34,7 +34,7 @@
 //! [`dummy_pcd`]: crate::Application::dummy_pcd
 //! [`finalize`]: crate::ApplicationBuilder::finalize
 //! [`seed`]: crate::Application::seed
-//! [`collapse`]: crate::internal::native::circuits::collapse
+//! [`fold`]: crate::internal::native::circuits::fold
 
 use ragu_core::{
     Cycle, Result,

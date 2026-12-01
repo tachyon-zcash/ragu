@@ -22,37 +22,29 @@ use ragu_core::{Result, drivers::Driver};
 use ragu_primitives::{Element, vec::Len};
 use udon::field::Field;
 
-use super::{InternalCircuitIndex, NUM_BINDERS, NumSteps, RxComponent, RxIndex};
+use super::{InternalCircuitIndex, NUM_BINDERS, NumStepCircuits, RxComponent, RxIndex};
 use crate::{
     internal::revdot::{Builder, Source, sum_polynomials},
     profile::{Profile, paging},
 };
 
 /// Number of circuits using unified $k(y)$ in [`build`] before
-/// [`compute_v`]: [`hashes_2`] and [`collapse`].
+/// [`batch_eval`]: [`fold`].
 ///
-/// These circuits use [`unified::InternalOutputKind`]. [`hashes_1`] comes
+/// These circuits use [`unified::InternalOutputKind`]. [`transcript`] comes
 /// before them and uses `unified_bridge_ky`, because its public inputs
 /// include the step's own output header and circuit id (see
-/// [`hashes_1::Output`]), and [`compute_v`] uses `compute_v_bridge_ky`,
+/// [`transcript::Output`]), and [`batch_eval`] uses `compute_v_bridge_ky`,
 /// because its public inputs include the profile's online batch exports
 /// (see [`compute_v::Output`]).
 ///
-/// [`hashes_1`]: crate::internal::native::circuits::hashes_1
-/// [`hashes_1::Output`]: crate::internal::native::circuits::hashes_1::Output
-/// [`hashes_2`]: crate::internal::native::circuits::hashes_2
-/// [`collapse`]: crate::internal::native::circuits::collapse
-/// [`compute_v`]: crate::internal::native::circuits::compute_v
-/// [`compute_v::Output`]: crate::internal::native::circuits::compute_v::Output
+/// [`transcript`]: crate::internal::native::circuits::transcript
+/// [`transcript::Output`]: crate::internal::native::circuits::transcript::Output
+/// [`fold`]: crate::internal::native::circuits::fold
+/// [`batch_eval`]: crate::internal::native::circuits::batch_eval
+/// [`compute_v::Output`]: crate::internal::native::circuits::batch_eval::Output
 /// [`unified::InternalOutputKind`]: crate::internal::native::unified::InternalOutputKind
-const NUM_UNIFIED_CIRCUITS_BEFORE_COMPUTE_V: usize = 2;
-
-/// Number of circuits using unified $k(y)$ in [`build`] after
-/// [`compute_v`]: the [`NUM_BINDERS`] `bind_challenges` circuits,
-/// and `bind_beta`; `bind_endoscalar` exports its own point target.
-///
-/// [`compute_v`]: crate::internal::native::circuits::compute_v
-const NUM_UNIFIED_CIRCUITS_AFTER_COMPUTE_V: usize = 1 + NUM_BINDERS;
+const NUM_UNIFIED_CIRCUITS_BEFORE_COMPUTE_V: usize = 1;
 
 /// The points stages the walk's inputs are committed in, in chain order.
 const POINTS_INPUT_STAGES: [RxIndex; 5] = [
@@ -146,17 +138,13 @@ impl<'m, 'rx, P: Profile, F: Field, R: Rank, B: ragu_backend::Backend>
 /// The polynomial of a pageable circuit's own slot.
 fn own(circuit: paging::Circuit) -> RxIndex {
     match circuit {
-        paging::Circuit::Hashes1 => RxIndex::Hashes1,
-        paging::Circuit::Hashes2 => RxIndex::Hashes2,
-        paging::Circuit::Collapse => RxIndex::Collapse,
-        paging::Circuit::ComputeV => RxIndex::ComputeV,
+        paging::Circuit::Hashes => RxIndex::Transcript,
+        paging::Circuit::Collapse => RxIndex::Fold,
+        paging::Circuit::ComputeV => RxIndex::BatchEval,
         paging::Circuit::BindChallenges(k) => RxIndex::BindChallenges(k),
-        paging::Circuit::BindBeta => RxIndex::BindBeta,
-        paging::Circuit::BindEndoscalar => RxIndex::BindEndoscalar,
-        paging::Circuit::EndoscalingStep(step) => RxIndex::EndoscalingStep(step),
-        paging::Circuit::NestedCollapse
-        | paging::Circuit::NestedComputeV
-        | paging::Circuit::NestedEndoscalingStep(_) => {
+        paging::Circuit::BindEndoscalar => RxIndex::FinalWalkStep,
+        paging::Circuit::EndoscalingStep(step) => RxIndex::WalkStep(step),
+        paging::Circuit::NestedCollapse | paging::Circuit::NestedEndoscalingStep(_) => {
             unreachable!("a native circuit")
         }
     }
@@ -165,14 +153,12 @@ fn own(circuit: paging::Circuit) -> RxIndex {
 /// The pageable circuit whose own slot polynomial `own` is.
 fn pageable(own: RxIndex) -> paging::Circuit {
     match own {
-        RxIndex::Hashes1 => paging::Circuit::Hashes1,
-        RxIndex::Hashes2 => paging::Circuit::Hashes2,
-        RxIndex::Collapse => paging::Circuit::Collapse,
-        RxIndex::ComputeV => paging::Circuit::ComputeV,
+        RxIndex::Transcript => paging::Circuit::Hashes,
+        RxIndex::Fold => paging::Circuit::Collapse,
+        RxIndex::BatchEval => paging::Circuit::ComputeV,
         RxIndex::BindChallenges(k) => paging::Circuit::BindChallenges(k),
-        RxIndex::BindEndoscalar => paging::Circuit::BindEndoscalar,
-        RxIndex::BindBeta => paging::Circuit::BindBeta,
-        RxIndex::EndoscalingStep(step) => paging::Circuit::EndoscalingStep(step),
+        RxIndex::FinalWalkStep => paging::Circuit::BindEndoscalar,
+        RxIndex::WalkStep(step) => paging::Circuit::EndoscalingStep(step),
         _ => unreachable!("a pageable circuit's own polynomial"),
     }
 }
@@ -212,17 +198,8 @@ fn page_stages<P: Profile>(placement: &paging::Placement) -> Vec<RxIndex> {
 fn loaded<P: Profile>(circuit: paging::Circuit) -> Vec<RxIndex> {
     use RxIndex::*;
     match circuit {
-        paging::Circuit::Hashes1 => alloc::vec![Preamble, OuterError],
-        paging::Circuit::Hashes2 => alloc::vec![OuterError],
-        paging::Circuit::Collapse => {
-            let bound = crate::profile::native_extension::<P>().binding.is_some()
-                || !P::NESTED_ONLINE.is_empty();
-            bound
-                .then_some(PointsBinding)
-                .into_iter()
-                .chain([Preamble, InnerError, OuterError])
-                .collect()
-        }
+        paging::Circuit::Hashes => alloc::vec![Preamble, OuterError],
+        paging::Circuit::Collapse => alloc::vec![PointsBinding, Preamble, InnerError, OuterError],
         paging::Circuit::ComputeV => (!P::NESTED_ONLINE.is_empty())
             .then_some(PointsBinding)
             .into_iter()
@@ -230,16 +207,13 @@ fn loaded<P: Profile>(circuit: paging::Circuit) -> Vec<RxIndex> {
             .collect(),
         // A binder reserves the points-binding stage without loading it.
         paging::Circuit::BindChallenges(_) => alloc::vec![Preamble, Query, Eval],
-        paging::Circuit::BindBeta => alloc::vec![PointsBinding, Preamble],
         paging::Circuit::BindEndoscalar | paging::Circuit::EndoscalingStep(_) => {
             POINTS_INPUT_STAGES
                 .into_iter()
                 .chain([PointsWalk])
                 .collect()
         }
-        paging::Circuit::NestedCollapse
-        | paging::Circuit::NestedComputeV
-        | paging::Circuit::NestedEndoscalingStep(_) => {
+        paging::Circuit::NestedCollapse | paging::Circuit::NestedEndoscalingStep(_) => {
             unreachable!("a native circuit")
         }
     }
@@ -253,7 +227,7 @@ fn loaded<P: Profile>(circuit: paging::Circuit) -> Vec<RxIndex> {
 /// application claim is the step's own.
 ///
 /// This ordering must match the $k(y)$ ordering in
-/// [`collapse`](crate::internal::native::circuits::collapse)
+/// [`fold`](crate::internal::native::circuits::fold)
 /// and `compute_outer_error` in the fuse implementation.
 pub fn build<P: Profile, S, Pr>(source: &S, processor: &mut Pr) -> Result<()>
 where
@@ -294,32 +268,24 @@ where
     for id in InternalCircuitIndex::all::<P>() {
         use InternalCircuitIndex::*;
         match id {
-            // hashes_1: Hashes1 + Preamble + OuterError
-            Hashes1Circuit => {
-                for rxs in per_proof(source, [Hashes1].into_iter().chain(last(Hashes1))) {
+            // hashes: Transcript + Preamble + OuterError
+            TranscriptCircuit => {
+                for rxs in per_proof(source, [Transcript].into_iter().chain(last(Transcript))) {
                     processor.internal_circuit_claim(id, rxs.into_iter());
                 }
             }
 
-            // hashes_2: Hashes2 + OuterError
-            Hashes2Circuit => {
-                for rxs in per_proof(source, [Hashes2].into_iter().chain(last(Hashes2))) {
+            // collapse: Fold + PointsBinding + Preamble + InnerError + OuterError.
+            FoldCircuit => {
+                for rxs in per_proof(source, [Fold].into_iter().chain(last(Fold))) {
                     processor.internal_circuit_claim(id, rxs.into_iter());
                 }
             }
 
-            // collapse: Collapse + Preamble + InnerError + OuterError,
-            // and PointsBinding when extension targets use child stage points.
-            CollapseCircuit => {
-                for rxs in per_proof(source, [Collapse].into_iter().chain(last(Collapse))) {
-                    processor.internal_circuit_claim(id, rxs.into_iter());
-                }
-            }
-
-            // compute_v: ComputeV + Preamble + Query + Eval, plus PointsBinding
+            // compute_v: BatchEval + Preamble + Query + Eval, plus PointsBinding
             // when it exports the nested online input-stage commitment.
-            ComputeVCircuit => {
-                for rxs in per_proof(source, [ComputeV].into_iter().chain(last(ComputeV))) {
+            BatchEvalCircuit => {
+                for rxs in per_proof(source, [BatchEval].into_iter().chain(last(BatchEval))) {
                     processor.internal_circuit_claim(id, rxs.into_iter());
                 }
             }
@@ -332,27 +298,20 @@ where
                 }
             }
 
-            // bind_beta: BindBeta + PointsBinding + Preamble
-            BindBetaCircuit => {
-                for rxs in per_proof(source, [BindBeta].into_iter().chain(last(BindBeta))) {
-                    processor.internal_circuit_claim(id, rxs.into_iter());
-                }
-            }
-
-            // bind_endoscalar: BindEndoscalar + every points input stage +
+            // bind_endoscalar: FinalWalkStep + every points input stage +
             // PointsWalk
-            BindEndoscalarCircuit => {
-                let stages = last(BindEndoscalar);
-                for rxs in per_proof(source, [BindEndoscalar].into_iter().chain(stages)) {
+            FinalWalkStepCircuit => {
+                let stages = last(FinalWalkStep);
+                for rxs in per_proof(source, [FinalWalkStep].into_iter().chain(stages)) {
                     processor.internal_circuit_claim(id, rxs.into_iter());
                 }
             }
 
             // endoscaling step k: its rx + every points input stage +
             // PointsWalk (k(y) = 1)
-            EndoscalingStep(step) => {
-                let stages = last(RxIndex::EndoscalingStep(step));
-                let loaded = [RxIndex::EndoscalingStep(step)].into_iter().chain(stages);
+            WalkStep(step) => {
+                let stages = last(RxIndex::WalkStep(step));
+                let loaded = [RxIndex::WalkStep(step)].into_iter().chain(stages);
                 for rxs in per_proof(source, loaded) {
                     processor.internal_circuit_claim(id, rxs.into_iter());
                 }
@@ -445,15 +404,11 @@ where
 
             // Final stage mask claims
             InnerErrorFinalStaged => {
-                processor.mask_claim(id, source.rx(Rx(Collapse)))?;
+                processor.mask_claim(id, source.rx(Rx(Fold)))?;
             }
             OuterErrorFinalStaged => {
-                processor.mask_claim(id, source.rx(Rx(Hashes1)).chain(source.rx(Rx(Hashes2))))?;
+                processor.mask_claim(id, source.rx(Rx(Transcript)))?;
             }
-            PreambleFinalStaged => {
-                processor.mask_claim(id, source.rx(Rx(BindBeta)))?;
-            }
-
             // The application stage stays in its block, and the step's own
             // polynomial outside it, so the stage commitment binds exactly
             // the staged values. Like the application claim, these are the
@@ -472,7 +427,7 @@ where
             EvalFinalStaged => {
                 processor.mask_claim(
                     id,
-                    source.rx(Rx(ComputeV)).chain(
+                    source.rx(Rx(BatchEval)).chain(
                         (0..NUM_BINDERS as u32).flat_map(|k| source.rx(Rx(BindChallenges(k)))),
                     ),
                 )?;
@@ -481,12 +436,12 @@ where
             PointsWalkFinalStaged => {
                 processor.mask_claim(
                     id,
-                    source.rx(Rx(BindEndoscalar)).chain(
-                        (0..NumSteps::<P>::len() as u32)
+                    source.rx(Rx(FinalWalkStep)).chain(
+                        (0..NumStepCircuits::<P>::len() as u32)
                             .filter(|&step| {
                                 placed(paging::Circuit::EndoscalingStep(step)).is_none()
                             })
-                            .flat_map(|step| source.rx(Rx(RxIndex::EndoscalingStep(step)))),
+                            .flat_map(|step| source.rx(Rx(RxIndex::WalkStep(step)))),
                     ),
                 )?;
             }
@@ -512,7 +467,7 @@ pub trait KySource {
     /// Iterator over unified bridge $k(y)$ values.
     fn unified_bridge_ky(&self) -> impl Iterator<Item = Self::Ky>;
 
-    /// Iterator over the `compute_v` bridge $k(y)$ values: the unified
+    /// Iterator over the `batch_eval` bridge $k(y)$ values: the unified
     /// instance followed by the profile's online batch exports.
     fn compute_v_bridge_ky(&self) -> impl Iterator<Item = Self::Ky>;
 
@@ -521,12 +476,12 @@ pub trait KySource {
 
     /// Base iterator over unified $k(y)$ values.
     ///
-    /// Will be repeated [`NUM_UNIFIED_CIRCUITS_BEFORE_COMPUTE_V`] times,
-    /// then [`NUM_UNIFIED_CIRCUITS_AFTER_COMPUTE_V`] times.
+    /// Repeated [`NUM_UNIFIED_CIRCUITS_BEFORE_COMPUTE_V`] times before
+    /// compute-v, then once for each standalone binder.
     /// The `+ Clone` bound is required for `repeat_n` in [`ky_prefix`].
     fn unified_ky(&self) -> impl Iterator<Item = Self::Ky> + Clone;
 
-    /// One value per proof for the `bind_endoscalar` circuit, after the
+    /// One value per proof for the `walk_step` (final) circuit, after the
     /// unified circuits: the $k(y)$ of the unified instance followed by the
     /// actual nested online walk points, as
     /// [`bind_endoscalar_ky`](super::stages::preamble::ProofInputs::bind_endoscalar_ky)
@@ -567,7 +522,7 @@ pub fn ky_values<P: Profile, S: KySource>(source: &S) -> impl Iterator<Item = S:
 ///
 /// The unified values come from
 /// [`ProofInputs::unified_ky_values`](super::stages::preamble::ProofInputs::unified_ky_values),
-/// and the `compute_v` bridge values from
+/// and the `batch_eval` bridge values from
 /// [`ProofInputs::compute_v_bridge_ky`](super::stages::preamble::ProofInputs::compute_v_bridge_ky).
 pub fn ky_prefix<P: Profile, S: KySource>(source: &S) -> impl Iterator<Item = S::Ky> {
     source
@@ -576,9 +531,9 @@ pub fn ky_prefix<P: Profile, S: KySource>(source: &S) -> impl Iterator<Item = S:
         .chain(source.unified_bridge_ky())
         .chain(repeat_n(source.unified_ky(), NUM_UNIFIED_CIRCUITS_BEFORE_COMPUTE_V).flatten())
         .chain(source.compute_v_bridge_ky())
-        .chain(repeat_n(source.unified_ky(), NUM_UNIFIED_CIRCUITS_AFTER_COMPUTE_V).flatten())
+        .chain(repeat_n(source.unified_ky(), NUM_BINDERS).flatten())
         .chain(source.bind_endoscalar_ky())
-        .chain(repeat_n(source.ones(), NumSteps::<P>::len()).flatten())
+        .chain(repeat_n(source.ones(), NumStepCircuits::<P>::len()).flatten())
         .chain({
             let extension = crate::profile::native_extension::<P>();
             let ones: Vec<S::Ky> = source.ones().collect();
@@ -641,7 +596,7 @@ pub struct TwoProofKySource<'dr, D: Driver<'dr>> {
 impl<'dr, D: Driver<'dr>> TwoProofKySource<'dr, D> {
     /// Create a [`TwoProofKySource`] from child k(y) outputs, raw c values,
     /// the step's own application k(y), the statement and binding circuits'
-    /// k(y) values, `None` for a profile without one, the `bind_endoscalar`
+    /// k(y) values, `None` for a profile without one, the `walk_step` (final)
     /// circuits' k(y) values and the online helpers', `None` for a profile
     /// without one.
     #[allow(clippy::too_many_arguments)]

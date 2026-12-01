@@ -16,16 +16,12 @@
 //!   left or right slots (see [`online`](crate::internal::native::online)).
 //!
 //! A parent witnesses all of these in its `preamble` bridge stage. Its
-//! [`collapse`](super::circuits::collapse) circuit computes the expected
+//! [`fold`](super::circuits::fold) circuit computes the expected
 //! $k(y_n)$ from those copies and checks their use in the nested fold,
 //! binding them to this step's exported values outside the base case.
-//! Each slot is the responsibility of exactly one circuit: the
-//! [`collapse`](super::circuits::collapse) circuit pins $x$, $y$, $u$ and the
-//! commitments to the stages that hold them and checks $c_n$; the
-//! [`compute_v`](super::circuits::compute_v) circuit computes $v_n$. The
-//! [`OutputBuilder`] tracks that [`Coverage`] the way the native instance's
-//! builder does, and the prover asserts it complete once every circuit is
-//! traced.
+//! `fold` checks $c_n$, computes $v_n$, and pins $x$, $y$,
+//! $u$, and the exported commitments to the stages that hold them. The
+//! prover checks the resulting coverage after tracing the circuit.
 //!
 //! There is no suffix zero here: the nested registry holds internal circuits
 //! only, so nothing needs telling apart from an application circuit.
@@ -34,7 +30,7 @@ use ragu_circuits::horner::Horner;
 use ragu_core::{
     Result,
     drivers::{Driver, DriverValue},
-    gadgets::{Gadget, Kind},
+    gadgets::Gadget,
     maybe::Maybe,
 };
 use ragu_primitives::{
@@ -55,7 +51,7 @@ use crate::internal::{
 pub const NUM_EXPORTED: usize = 14 + NUM_ONLINE_FP_POLYS;
 
 // The exported lists (the proof's, the builder's, the compressed instance's,
-// nested collapse's held commitments and a child's stashed copies) spell
+// `fold`'s held commitments and a child's stashed copies) spell
 // out the online commitments slot by slot, as `[0]` and `[1]`. A change to
 // the slot count must rewrite them, in the walk's order.
 const _: () = assert!(
@@ -65,10 +61,6 @@ const _: () = assert!(
 
 /// Length type for the exported commitments.
 pub type ExportedLen = ConstLen<NUM_EXPORTED>;
-
-/// The gadget kind of the nested internal circuits' output.
-#[allow(type_alias_bounds)]
-pub type OutputKind<C: Affine> = Kind![C::Base; Output<'_, _, C>];
 
 /// Native (non-gadget) representation of the nested unified instance.
 ///

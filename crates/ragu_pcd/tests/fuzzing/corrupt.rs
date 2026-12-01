@@ -59,7 +59,7 @@
 //!   it from the transcript challenges.
 //! * **The online openings** — the point and value of each of the step's
 //!   six slots — are instance edits: they enter the application circuit's
-//!   $k(y)$ and the `compute_v` bridge $k(y)$, which the verifier computes
+//!   $k(y)$ and the `batch_eval` bridge $k(y)$, which the verifier computes
 //!   from the proof's stored openings. **The step's own online
 //!   commitments** are bound as any other cache: both verifiers read them
 //!   into the nested instance's exported points. **The step's own online
@@ -137,18 +137,14 @@ pub enum RxComponent {
 /// Mirrors `internal::native::RxIndex`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NativeRx {
-    /// The `hashes_1` circuit's rx polynomial.
-    Hashes1,
-    /// The `hashes_2` circuit's rx polynomial.
-    Hashes2,
-    /// The `collapse` circuit's rx polynomial.
+    /// The `hashes` circuit's rx polynomial.
+    Hashes,
+    /// The `fold` circuit's rx polynomial.
     Collapse,
-    /// The `compute_v` circuit's rx polynomial.
+    /// The `batch_eval` circuit's rx polynomial.
     ComputeV,
     /// A `bind_challenges` circuit's rx polynomial.
     BindChallenges(u32),
-    /// The `bind_beta` circuit's rx polynomial.
-    BindBeta,
     /// The `bind_endoscalar` circuit's rx polynomial.
     BindEndoscalar,
     /// A native endoscaling step's rx polynomial.
@@ -210,7 +206,7 @@ impl NativeRx {
 
     const fn derive_all() -> [Self; Self::NUM] {
         let src = crate::internal::native::RxIndex::ALL;
-        let mut out = [Self::Hashes1; Self::NUM];
+        let mut out = [Self::Hashes; Self::NUM];
         let mut i = 0;
         while i < Self::NUM {
             out[i] = Self::from_internal(src[i]);
@@ -224,14 +220,12 @@ impl NativeRx {
         match v {
             I::ExtensionCircuit(k) => Self::ExtensionCircuit(k),
             I::ExtensionStage(k) => Self::ExtensionStage(k),
-            I::Hashes1 => Self::Hashes1,
-            I::Hashes2 => Self::Hashes2,
-            I::Collapse => Self::Collapse,
-            I::ComputeV => Self::ComputeV,
+            I::Transcript => Self::Hashes,
+            I::Fold => Self::Collapse,
+            I::BatchEval => Self::ComputeV,
             I::BindChallenges(k) => Self::BindChallenges(k),
-            I::BindBeta => Self::BindBeta,
-            I::BindEndoscalar => Self::BindEndoscalar,
-            I::EndoscalingStep(step) => Self::EndoscalingStep(step),
+            I::FinalWalkStep => Self::BindEndoscalar,
+            I::WalkStep(step) => Self::EndoscalingStep(step),
             I::Preamble => Self::Preamble,
             I::InnerError => Self::InnerError,
             I::OuterError => Self::OuterError,
@@ -256,8 +250,6 @@ pub enum NestedRx {
     EndoscalingStep(u32),
     /// Collapse circuit rx polynomial.
     Collapse,
-    /// Compute-v circuit rx polynomial.
-    ComputeV,
     /// The rx polynomial of a circuit of the profile's nested extension.
     ExtensionCircuit(u32),
     /// EndoscalarStage rx polynomial.
@@ -722,7 +714,7 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
             }
 
             Corruption::NegateChallengesPartial => {
-                let point = self.nested_challenges_partial_mut();
+                let point = self.nested_challenges_binding_mut();
                 let negated = -*point;
                 if negated == *point {
                     return Binding::Unbound;
@@ -965,9 +957,8 @@ impl NestedRx {
         match v {
             I::ExtensionCircuit(k) => Self::ExtensionCircuit(k),
             I::ExtensionStage(k) => Self::ExtensionStage(k),
-            I::EndoscalingStep(n) => Self::EndoscalingStep(n),
-            I::Collapse => Self::Collapse,
-            I::ComputeV => Self::ComputeV,
+            I::WalkStep(n) => Self::EndoscalingStep(n),
+            I::Fold => Self::Collapse,
             I::EndoscalarStage => Self::EndoscalarStage,
             I::PointsStage => Self::PointsStage,
             I::BridgePreamble => Self::BridgePreamble,

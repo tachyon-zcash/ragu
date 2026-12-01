@@ -1,13 +1,10 @@
-//! Circuit for computing and verifying the claimed evaluation value [$v$].
+//! Checks the native batch evaluation [$v$] and the first nested challenge term.
 //!
-//! ## Operations
-//!
-//! This circuit computes the claimed output value [$v$] and verifies it matches
-//! the unified instance.
+//! ## Constraints
 //!
 //! ### Revdot folding
-//! - Retrieve the layer 1 challenge [$\mu$] and layer 2 challenge [$\mu'$]
-//! - Compute $a(xz)$ and $b(x)$ via two-layer revdot folding of evaluation claims
+//! Require nonzero $x$ and $z$ to evaluate $t(xz)$. Recompute $a(xz)$ and
+//! $b(x)$ by folding the evaluation claims under [$\mu$] and [$\mu'$].
 //!
 //! ### $f(u)$ computation
 //! - Compute inverse denominators $(u - x_i)^{-1}$ for all evaluation points,
@@ -20,40 +17,42 @@
 //! The step's online openings $(x_i, y_i)$ are `preamble` stage wires. The
 //! circuit folds them into $f(u)$ as any other opening, which is what proves
 //! each slot's polynomial takes the value $y_i$ at $x_i$. The same wires
-//! enter the step's own application claim in [`collapse`], so the instance
+//! enter the step's own application claim in [`fold`], so the instance
 //! the step circuit satisfied is held to the openings this circuit verifies
 //! (see [`online`]).
 //!
 //! ### $v$ computation
-//! - Extract endoscalar from [$\beta$] and compute effective beta via lift
-//! - Compute $v = f(u) + \text{effective\_beta} \cdot \text{eval}$
-//! - Set computed [$v$] in unified output, enforcing correctness
+//! Extract the endoscalar from [`pre_beta`][pre_beta] and lift it to the
+//! native field. Use it to Horner-fold $f(u)$ and the evaluation components
+//! into [$v$], including the profile's online batch contribution.
+//!
+//! The circuit also equates the fixed-generator term for the transcript's
+//! $w$ to `eval.partials[0]`. The [challenge binder](super::bind_challenges)
+//! consumes that checked partial.
 //!
 //! ## Staging
 //!
 //! This circuit uses [`eval`] as its final stage, which inherits in the
 //! following chain:
+//! - Points binding stage (read for nested online exports)
 //! - [`preamble`] (enforced) - provides child proof data
 //! - [`query`] (unenforced) - provides registry and polynomial evaluations
 //! - [`eval`] (unenforced) - provides evaluation component polynomials
 //!
 //! ## Instance
 //!
-//! The [`unified::Output`] followed by what the profile's online batches
-//! export and the zero suffix ([`Output`]), which the parent's preamble
-//! recomputes as
-//! [`compute_v_bridge_ky`](native_preamble::ProofInputs::compute_v_bridge_ky),
-//! the way `hashes_1` exports the step's output header. A profile without
-//! online batches exports nothing here, and the instance is the unified
-//! one.
+//! The output contains the unified instance with the computed [$v$], the
+//! profile's online exports, and the zero suffix. The parent binds this
+//! output when it recomputes
+//! [`compute_v_bridge_ky`](native_preamble::ProofInputs::compute_v_bridge_ky).
 //!
-//! [`collapse`]: super::collapse
+//! [`fold`]: super::fold
 //! [`preamble`]: super::super::stages::preamble
 //! [`query`]: super::super::stages::query
 //! [`eval`]: super::super::stages::eval
 //! [$v$]: unified::Output::v
 //! [$\alpha$]: unified::Output::alpha
-//! [$\beta$]: unified::Output::pre_beta
+//! [pre_beta]: unified::Output::pre_beta
 //! [$\mu$]: unified::Output::mu
 //! [$\mu'$]: unified::Output::mu_prime
 
@@ -144,13 +143,17 @@ pub struct Output<'dr, D: Driver<'dr>, C: ProfiledCycle<CircuitField = D::F>> {
 ///
 /// [module-level documentation]: self
 /// [$v$]: unified::Output::v
-pub struct Circuit<C: Cycle, R, const HEADER_SIZE: usize> {
+pub struct Circuit<'params, C: Cycle, R, const HEADER_SIZE: usize> {
+    params: &'params C::Params,
     _marker: PhantomData<(C, R)>,
 }
 
-impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> Circuit<C, R, HEADER_SIZE> {
-    pub fn new() -> MultiStage<C::CircuitField, R, Self> {
+impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize>
+    Circuit<'params, C, R, HEADER_SIZE>
+{
+    pub fn new(params: &'params C::Params) -> MultiStage<C::CircuitField, R, Self> {
         MultiStage::new(Circuit {
+            params,
             _marker: PhantomData,
         })
     }
@@ -180,7 +183,7 @@ pub struct Witness<'a, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> {
 }
 
 impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> MultiStageCircuit<C::CircuitField, R>
-    for Circuit<C, R, HEADER_SIZE>
+    for Circuit<'_, C, R, HEADER_SIZE>
 {
     type Last = native_eval::Stage<C, R, HEADER_SIZE>;
 
@@ -249,9 +252,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> MultiStageCircuit<C::C
             2 | 3 => query.online_stage[i - 2].clone(),
             _ => eval.online_stage[i - 4].clone(),
         });
-        // Neither binding partials nor commitment coordinates enter v.
-        let eval = &eval.evaluations;
-
         let allocator = &mut Standard::new();
         let online_fold = FixedVec::try_from_fn(|i| {
             Element::alloc(dr, allocator, witness.as_ref().map(|w| w.online_fold[i]))
@@ -268,6 +268,13 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize> MultiStageCircuit<C::C
         let w = unified_output.w.read(dr, allocator)?;
         let y = unified_output.y.read(dr, allocator)?;
         let z = unified_output.z.read(dr, allocator)?;
+        super::bind_challenges::enforce_first_group::<C, R, _>(
+            dr,
+            self.params,
+            &eval.partials[0],
+            w.clone().into_inner(),
+        )?;
+        let eval = &eval.evaluations;
         let x = unified_output.x.read(dr, allocator)?;
 
         // Compute t(xz), the vanishing polynomial evaluated at xz.

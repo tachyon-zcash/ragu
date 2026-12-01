@@ -263,8 +263,7 @@ fn nested_reduction_verifies() {
 
     let targets = NestedKy {
         c: proof.nested_c(),
-        unified: ky::nested_ky(proof, y).unwrap(),
-        compute_v: ky::nested_ky(proof, y).unwrap(),
+        collapse: ky::nested_ky(proof, y).unwrap(),
         online_helper: None,
         binding: None,
     };

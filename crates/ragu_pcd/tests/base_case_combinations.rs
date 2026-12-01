@@ -106,8 +106,8 @@ fn flipped_sign(
     );
     let delta = -sign - sign;
     let generator = C::nested_generators(app.params).g()[stage_wire_degree::<R>(sign_wire)];
-    changed.nested_challenges_partial =
-        (changed.nested_challenges_partial.to_projective() + generator * delta).to_affine();
+    changed.nested_challenges_binding =
+        (changed.nested_challenges_binding.to_projective() + generator * delta).to_affine();
     changed
 }
 
@@ -510,18 +510,19 @@ fn check_proof_guards(
     native_delta: Fp,
     nested_delta: Fq,
 ) -> Result<()> {
-    let mut native_trace = proof.native_collapse_rx.clone();
+    let mut native_trace = proof.native_collapse_rx[0].clone();
+    native_trace.add_assign(&proof.native_points_binding_rx);
     native_trace.add_assign(&proof.native_preamble_rx);
     native_trace.add_assign(&proof.native_outer_error_rx);
     native_trace.add_assign(&proof.native_inner_error_rx);
     assert_eq!(
         accepts_wrong_c(
-            native::circuits::collapse::Circuit::<
+            native::circuits::fold::Circuit::<
                 C,
                 R,
                 HEADER_SIZE,
                 native::RevdotParameters<crate::profile::Standard>,
-            >::new(),
+            >::new(crate::pasta::baked()),
             &native_trace,
             native_c_position(),
             proof.native_c(),
@@ -533,7 +534,7 @@ fn check_proof_guards(
 
     assert_eq!(
         accepts_wrong_c(
-            MultiStage::new(nested::circuits::collapse::Circuit::<
+            MultiStage::new(nested::circuits::fold::Circuit::<
                 EqAffine,
                 R,
                 crate::profile::Standard,
@@ -585,13 +586,13 @@ fn nested_collapse_uses_challenge_stage_y_even_in_bootstrap() -> Result<()> {
                 gates: 1,
                 linear: Vec::new(),
             };
-            let circuit = MultiStage::new(nested::circuits::collapse::Circuit::<
+            let circuit = MultiStage::new(nested::circuits::fold::Circuit::<
                 EqAffine,
                 R,
                 crate::profile::Standard,
             >::new());
             let (output, _) = circuit.witness(&mut constraints, Empty)?.into_parts();
-            let instance_y = output.y.wire();
+            let instance_y = output.unified.y.wire();
             assert_eq!(instance_y.constant, Fq::ZERO);
             assert_eq!(instance_y.terms.len(), 1);
             let (instance_y_degree, coefficient) = instance_y.terms[0];
@@ -676,7 +677,7 @@ fn nested_collapse_holds_every_walked_point_to_another_stage() -> Result<()> {
         gates: 1,
         linear: Vec::new(),
     };
-    MultiStage::new(nested::circuits::collapse::Circuit::<
+    MultiStage::new(nested::circuits::fold::Circuit::<
         EqAffine,
         R,
         crate::profile::Standard,
@@ -851,7 +852,7 @@ fn check_noncanonical_unit_children<const CHECK_GRANDPARENTS: bool>() {
         ("raw dummy retyped as unit", app.dummy_proof()),
         ("valid bootstrap unit", honest.into_parts().0),
     ] {
-        for (nested, mutation) in [(true, "nested p"), (false, "hashes_1 trace")] {
+        for (nested, mutation) in [(true, "nested p"), (false, "hashes trace")] {
             let mut proof = original.clone();
             // Repair the changed polynomial's commitment so rejection must
             // enforce the child's claim beyond checking its cached commitment.
@@ -865,10 +866,10 @@ fn check_noncanonical_unit_children<const CHECK_GRANDPARENTS: bool>() {
                 );
             } else {
                 proof
-                    .native_hashes_1_rx
+                    .native_hashes_rx
                     .add_assign(&sparse::Polynomial::from_coeffs(vec![Fp::ONE]));
-                proof.native_hashes_1_commitment.0 = ReferenceBackend::sparse_commit_to_affine(
-                    &proof.native_hashes_1_rx,
+                proof.native_hashes_commitment.0 = ReferenceBackend::sparse_commit_to_affine(
+                    &proof.native_hashes_rx,
                     C::host_generators(app.params),
                 );
             }
@@ -936,7 +937,7 @@ proptest! {
 /// A prover who witnesses `Dummy` input headers its application circuit did
 /// not produce takes the base case, which leaves the step's folded claim, its
 /// own application claim among them, unconstrained. The base-case pin in
-/// `collapse` must then reject the proof unless it is what a bootstrap proof
+/// `fold` must then reject the proof unless it is what a bootstrap proof
 /// is: the bootstrap step's circuit id with the unit output header.
 ///
 /// The parent is the case that matters. At the root, the decider reads the
@@ -1328,7 +1329,7 @@ fn unsatisfied_root_application_trace_is_rejected() {
 
 /// A proof carries no header: the decider encodes the output header from
 /// the data the `Pcd` carries and holds it to the one the proof's
-/// `hashes_1` exported.
+/// `hashes` exported.
 #[test]
 fn data_other_than_the_exported_header_is_rejected() {
     support::with_app(|app| {
@@ -1352,7 +1353,7 @@ fn data_other_than_the_exported_header_is_rejected() {
 
 /// A proof of the bootstrap step with a non-unit output header passes
 /// `with_bootstrap`'s shape check, but no seed built on it verifies. A seed
-/// reads the installed proof as a unit input, and the proof's `hashes_1`
+/// reads the installed proof as a unit input, and the proof's `hashes`
 /// exported another header, so the seed's fold rejects it whether or not
 /// the proof itself verifies. The base-case pin is what rejects the proof
 /// itself, which `forged_base_case_must_be_a_bootstrap_proof` checks.
@@ -1486,7 +1487,7 @@ fn forged_base_case_under_another_circuit_id_is_rejected() {
 /// folded at. A prover that swaps in the same trace under another alpha
 /// after $y$ is squeezed is rejected. The swapped trace satisfies the
 /// step's circuit as the committed one does, which the same edit made
-/// before the trace is committed shows, so only the nested `collapse`
+/// before the trace is committed shows, so only the nested `fold`
 /// circuit's hold of the walked commitment to the bridge's copy can reject it.
 #[test]
 fn application_trace_swapped_after_y_is_rejected() {
@@ -1558,7 +1559,7 @@ fn application_trace_swapped_after_y_is_rejected() {
 /// stage is committed after $w$, but it is fixed before the $y$ the
 /// children's claims are folded at over its wires. A prover that swaps in
 /// the same stage under another alpha after $y$ is squeezed changes no
-/// value a circuit reads, so only the nested `collapse` circuit's hold of
+/// value a circuit reads, so only the nested `fold` circuit's hold of
 /// the exported commitment to the bridge's copy can reject it.
 #[test]
 fn native_preamble_swapped_after_y_is_rejected() {
@@ -1626,16 +1627,17 @@ fn preamble_bridge_hash_must_match_unified_bridge_hash() -> Result<()> {
             gates: 1,
             linear: Vec::new(),
         };
-        let circuit = native::circuits::collapse::Circuit::<
+        let circuit = native::circuits::fold::Circuit::<
             C,
             R,
             HEADER_SIZE,
             native::RevdotParameters<crate::profile::Standard>,
-        >::new();
+        >::new(app.params);
         circuit.witness(&mut constraints, Empty)?;
 
         let proof = honest.proof();
-        let mut trace = proof.native_collapse_rx.clone();
+        let mut trace = proof.native_collapse_rx[0].clone();
+        trace.add_assign(&proof.native_points_binding_rx);
         trace.add_assign(&proof.native_preamble_rx);
         trace.add_assign(&proof.native_outer_error_rx);
         trace.add_assign(&proof.native_inner_error_rx);
@@ -1673,9 +1675,9 @@ fn preamble_bridge_hash_must_match_unified_bridge_hash() -> Result<()> {
 /// A step's input headers are its children's exported ones. A prover that
 /// lies about a child's data runs its own circuit on the lie, so its own
 /// application claim holds over the header its preamble witnesses, and the
-/// child's `hashes_1` claim, which exported another header, rejects it. A
+/// child's `hashes` claim, which exported another header, rejects it. A
 /// prover that also stages that claim's true target has a fold that agrees
-/// with the child's committed traces. It is rejected by `hashes_1`'s
+/// with the child's committed traces. It is rejected by `hashes`'s
 /// equality between the staged target and the one over the preamble's
 /// copy, the one check then left.
 #[test]

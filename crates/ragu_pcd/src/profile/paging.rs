@@ -161,41 +161,32 @@ mod pinned {
 
     pinned! {
         impl[C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters]
-            circuits::hashes_1::Circuit<'_, C, R, HEADER_SIZE, FP>,
-            over C::CircuitField, in C::Profile: hashes_1 as Hashes1, |_this| Circuit::Hashes1;
+            circuits::transcript::Circuit<'_, C, R, HEADER_SIZE, FP>,
+            over C::CircuitField, in C::Profile: hashes as Transcript, |_this| Circuit::Hashes;
         impl[C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters]
-            circuits::hashes_2::Circuit<'_, C, R, HEADER_SIZE, FP>,
-            over C::CircuitField, in C::Profile: hashes_2 as Hashes2, |_this| Circuit::Hashes2;
-        impl[C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters]
-            circuits::collapse::Circuit<C, R, HEADER_SIZE, FP>,
-            over C::CircuitField, in C::Profile: collapse as Collapse, |_this| Circuit::Collapse;
+            circuits::fold::Circuit<'_, C, R, HEADER_SIZE, FP>,
+            over C::CircuitField, in C::Profile: collapse as Fold, |_this| Circuit::Collapse;
         impl[C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize]
-            circuits::compute_v::Circuit<C, R, HEADER_SIZE>,
-            over C::CircuitField, in C::Profile: compute_v as ComputeV, |_this| Circuit::ComputeV;
-        impl[C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, const K: usize]
-            circuits::bind_challenges::Circuit<'_, C, R, HEADER_SIZE, K>,
+            circuits::batch_eval::Circuit<'_, C, R, HEADER_SIZE>,
+            over C::CircuitField, in C::Profile: compute_v as BatchEval, |_this| Circuit::ComputeV;
+        impl[C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize]
+            circuits::bind_challenges::Circuit<'_, C, R, HEADER_SIZE>,
             over C::CircuitField, in C::Profile: bind_challenges as BindChallenges,
-            |_this| Circuit::BindChallenges(index(K));
-        impl[C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize]
-            circuits::bind_beta::Circuit<'_, C, R, HEADER_SIZE>,
-            over C::CircuitField, in C::Profile: bind_beta as BindBeta, |_this| Circuit::BindBeta;
+            |_this| Circuit::BindChallenges(0);
         impl[C: ProfiledCycle, R: Rank]
-            circuits::bind_endoscalar::Circuit<C, R>,
-            over C::CircuitField, in C::Profile: bind_endoscalar as BindEndoscalar,
+            circuits::walk_step::Final<C, R>,
+            over C::CircuitField, in C::Profile: bind_endoscalar as FinalWalkStep,
             |_this| Circuit::BindEndoscalar;
         impl[C: ProfiledCycle, R: Rank]
-            circuits::endoscaling_step::Circuit<C, R>,
-            over C::CircuitField, in C::Profile: endoscaling_step as EndoscalingStep,
+            circuits::walk_step::Circuit<C, R>,
+            over C::CircuitField, in C::Profile: endoscaling_step as WalkStep,
             |this| Circuit::EndoscalingStep(index(this.step()));
         impl[C: Affine, R: Rank, P: Profile]
-            nested::circuits::collapse::Circuit<C, R, P>,
-            over C::Base, in P: nested_collapse as NestedCollapse, |_this| Circuit::NestedCollapse;
+            nested::circuits::fold::Circuit<C, R, P>,
+            over C::Base, in P: nested_collapse as NestedFold, |_this| Circuit::NestedCollapse;
         impl[C: Affine, R: Rank, P: Profile]
-            nested::circuits::compute_v::Circuit<C, R, P>,
-            over C::Base, in P: nested_compute_v as NestedComputeV, |_this| Circuit::NestedComputeV;
-        impl[C: Affine, R: Rank, P: Profile]
-            nested::EndoscalingStep<C, R, P>,
-            over C::Base, in P: nested_endoscaling_step as NestedEndoscalingStep,
+            nested::circuits::walk_step::Circuit<C, R, P>,
+            over C::Base, in P: nested_endoscaling_step as NestedWalkStep,
             |this| Circuit::NestedEndoscalingStep(index(this.step()));
     }
 }
@@ -203,24 +194,18 @@ mod pinned {
 /// An internal circuit a profile can page.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Circuit {
-    /// The native `hashes_1` circuit.
-    Hashes1,
-    /// The native `hashes_2` circuit.
-    Hashes2,
-    /// The native `collapse` circuit.
+    /// The native transcript circuit slot, which also checks collapse in Standard.
+    Hashes,
+    /// The native `fold` circuit.
     Collapse,
-    /// The native `compute_v` circuit.
+    /// The native `batch_eval` circuit.
     ComputeV,
     /// A native `bind_challenges` circuit.
     BindChallenges(u32),
-    /// The native `bind_beta` circuit.
-    BindBeta,
-    /// The native `bind_endoscalar` circuit.
+    /// The final step of the native walk.
     BindEndoscalar,
-    /// The nested `collapse` circuit.
+    /// The nested `fold` circuit.
     NestedCollapse,
-    /// The nested `compute_v` circuit.
-    NestedComputeV,
     /// A step of the native walk.
     EndoscalingStep(u32),
     /// A step of the nested walk.
@@ -234,19 +219,23 @@ impl Circuit {
         let pages = &P::PAGE_COUNTS;
         let (circuits, step, steps): (Vec<Self>, fn(u32) -> Self, _) = if nested {
             (
-                vec![Self::NestedCollapse, Self::NestedComputeV],
+                vec![Self::NestedCollapse],
                 Self::NestedEndoscalingStep,
-                nested::NumSteps::<P>::len(),
+                nested::NumStepCircuits::<P>::len(),
             )
         } else {
             (
-                [Self::Hashes1, Self::Hashes2, Self::Collapse, Self::ComputeV]
-                    .into_iter()
-                    .chain((0..native::NUM_BINDERS as u32).map(Self::BindChallenges))
-                    .chain([Self::BindBeta, Self::BindEndoscalar])
-                    .collect(),
+                [
+                    Self::Hashes,
+                    Self::Collapse,
+                    Self::ComputeV,
+                    Self::BindEndoscalar,
+                ]
+                .into_iter()
+                .chain((0..native::NUM_BINDERS as u32).map(Self::BindChallenges))
+                .collect(),
                 Self::EndoscalingStep,
-                native::NumSteps::<P>::len(),
+                native::NumStepCircuits::<P>::len(),
             )
         };
         let steps = if step(0).count(pages).num_pages() > 1 {
@@ -267,32 +256,26 @@ impl Circuit {
         use native::InternalCircuitIndex as Native;
         use nested::InternalCircuitIndex as Nested;
         match self {
-            Self::Hashes1 => Native::Hashes1Circuit.circuit_index::<P>(),
-            Self::Hashes2 => Native::Hashes2Circuit.circuit_index::<P>(),
-            Self::Collapse => Native::CollapseCircuit.circuit_index::<P>(),
-            Self::ComputeV => Native::ComputeVCircuit.circuit_index::<P>(),
+            Self::Hashes => Native::TranscriptCircuit.circuit_index::<P>(),
+            Self::Collapse => Native::FoldCircuit.circuit_index::<P>(),
+            Self::ComputeV => Native::BatchEvalCircuit.circuit_index::<P>(),
             Self::BindChallenges(k) => Native::BindChallengesCircuit(k).circuit_index::<P>(),
-            Self::BindBeta => Native::BindBetaCircuit.circuit_index::<P>(),
-            Self::BindEndoscalar => Native::BindEndoscalarCircuit.circuit_index::<P>(),
-            Self::EndoscalingStep(step) => Native::EndoscalingStep(step).circuit_index::<P>(),
-            Self::NestedCollapse => Nested::Collapse.circuit_index::<P>(),
-            Self::NestedComputeV => Nested::ComputeV.circuit_index::<P>(),
-            Self::NestedEndoscalingStep(step) => Nested::EndoscalingStep(step).circuit_index::<P>(),
+            Self::BindEndoscalar => Native::FinalWalkStepCircuit.circuit_index::<P>(),
+            Self::EndoscalingStep(step) => Native::WalkStep(step).circuit_index::<P>(),
+            Self::NestedCollapse => Nested::Fold.circuit_index::<P>(),
+            Self::NestedEndoscalingStep(step) => Nested::WalkStep(step).circuit_index::<P>(),
         }
     }
 
     /// How `pages` cuts the circuit.
     const fn count(self, pages: &PageCounts) -> PageCount {
         match self {
-            Self::Hashes1 => pages.hashes_1,
-            Self::Hashes2 => pages.hashes_2,
+            Self::Hashes => pages.hashes,
             Self::Collapse => pages.collapse,
             Self::ComputeV => pages.compute_v,
             Self::BindChallenges(_) => pages.bind_challenges,
-            Self::BindBeta => pages.bind_beta,
             Self::BindEndoscalar => pages.bind_endoscalar,
             Self::NestedCollapse => pages.nested_collapse,
-            Self::NestedComputeV => pages.nested_compute_v,
             Self::EndoscalingStep(_) => pages.endoscaling_step,
             Self::NestedEndoscalingStep(_) => pages.nested_endoscaling_step,
         }
@@ -315,14 +298,12 @@ pub(crate) const fn added(count: PageCount) -> usize {
 /// steps, which the profile's [`Shape`](super::Shape) counts with them.
 pub(crate) const fn rxs(pages: &PageCounts, nested: bool) -> usize {
     if nested {
-        added(pages.nested_collapse) + added(pages.nested_compute_v)
+        added(pages.nested_collapse)
     } else {
-        added(pages.hashes_1)
-            + added(pages.hashes_2)
+        added(pages.hashes)
             + added(pages.collapse)
             + added(pages.compute_v)
             + native::NUM_BINDERS * added(pages.bind_challenges)
-            + added(pages.bind_beta)
             + added(pages.bind_endoscalar)
     }
 }
@@ -1291,40 +1272,29 @@ pub fn native_census<C: super::ProfiledCycle, R: Rank, const HEADER_SIZE: usize>
 
     type Revdot<C> = native::RevdotParameters<<C as super::ProfiledCycle>::Profile>;
     let log2_circuits = native::total_circuit_counts::<C::Profile>(num_application_steps).1;
-    let mut census = vec![
-        sized(
-            "native.hashes_1",
-            pages.hashes_1,
-            counts,
-            circuits::hashes_1::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params, log2_circuits),
-        )?,
-        sized(
-            "native.hashes_2",
-            pages.hashes_2,
-            counts,
-            circuits::hashes_2::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params),
-        )?,
-        sized(
-            "native.collapse",
-            pages.collapse,
-            counts,
-            circuits::collapse::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(),
-        )?,
-        sized(
-            "native.compute_v",
-            pages.compute_v,
-            counts,
-            circuits::compute_v::Circuit::<C, R, HEADER_SIZE>::new(),
-        )?,
-    ];
+    let mut census = Vec::new();
+    let transcript = "native.transcript";
+    census.push(sized(
+        transcript,
+        pages.hashes,
+        counts,
+        circuits::transcript::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params, log2_circuits),
+    )?);
+    census.push(sized(
+        "native.fold",
+        pages.collapse,
+        counts,
+        circuits::fold::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params),
+    )?);
+    census.push(sized(
+        "native.batch_eval",
+        pages.compute_v,
+        counts,
+        circuits::batch_eval::Circuit::<C, R, HEADER_SIZE>::new(params),
+    )?);
     // The binding circuits read different stages: each is sized.
-    const BINDERS: [&str; native::NUM_BINDERS] = [
-        "native.bind_challenges_0",
-        "native.bind_challenges_1",
-        "native.bind_challenges_2",
-        "native.bind_challenges_3",
-    ];
-    for (k, name) in BINDERS.into_iter().enumerate() {
+    const BINDERS: [&str; 2] = ["native.bind_challenges_0", "native.bind_challenges_1"];
+    for (k, name) in BINDERS.into_iter().take(native::NUM_BINDERS).enumerate() {
         census.push(crate::with_binder!(
             k,
             C,
@@ -1335,23 +1305,19 @@ pub fn native_census<C: super::ProfiledCycle, R: Rank, const HEADER_SIZE: usize>
         ));
     }
     census.push(sized(
-        "native.bind_beta",
-        pages.bind_beta,
-        counts,
-        circuits::bind_beta::Circuit::<C, R, HEADER_SIZE>::new(params),
-    )?);
-    census.push(sized(
-        "native.bind_endoscalar",
+        "native.walk_step.final",
         pages.bind_endoscalar,
         counts,
-        circuits::bind_endoscalar::Circuit::<C, R>::new(),
+        circuits::walk_step::Final::<C, R>::new(),
     )?);
-    census.push(sized(
-        "native.endoscaling_step",
-        pages.endoscaling_step,
-        counts,
-        circuits::endoscaling_step::Circuit::<C, R>::new(0),
-    )?);
+    if native::NumStepCircuits::<C::Profile>::len() > 0 {
+        census.push(sized(
+            "native.walk_step",
+            pages.endoscaling_step,
+            counts,
+            circuits::walk_step::Circuit::<C, R>::new(0),
+        )?);
+    }
     Ok(census)
 }
 
@@ -1372,39 +1338,26 @@ pub fn nested_census<C: super::ProfiledCycle, R: Rank>(
     let pages = C::Profile::PAGE_COUNTS;
     Ok(vec![
         sized(
-            "nested.collapse",
+            "nested.fold",
             pages.nested_collapse,
             counts,
-            MultiStage::new(nested::circuits::collapse::Circuit::<
-                C::HostCurve,
-                R,
-                C::Profile,
-            >::new()),
+            MultiStage::new(nested::circuits::fold::Circuit::<C::HostCurve, R, C::Profile>::new()),
         )?,
         sized(
-            "nested.compute_v",
-            pages.nested_compute_v,
-            counts,
-            MultiStage::new(nested::circuits::compute_v::Circuit::<
-                C::HostCurve,
-                R,
-                C::Profile,
-            >::new()),
-        )?,
-        sized(
-            "nested.endoscaling_step",
+            "nested.walk_step",
             pages.nested_endoscaling_step,
             counts,
-            MultiStage::new(nested::EndoscalingStep::<C::HostCurve, R, C::Profile>::new(
-                0,
-            )),
+            MultiStage::new(nested::circuits::walk_step::Circuit::<
+                C::HostCurve,
+                R,
+                C::Profile,
+            >::new(0)),
         )?,
     ])
 }
 
-/// Sizes and checks every native walk step in index order. The ordinary
-/// census represents the walk with its first step; this catches changes to
-/// the last step's gate or carry layout as well.
+/// Sizes and checks the standalone native walk circuits in index order.
+/// The native census also checks `walk_step` (final), which runs the final step.
 ///
 /// # Errors
 ///
@@ -1413,13 +1366,13 @@ pub fn nested_census<C: super::ProfiledCycle, R: Rank>(
 #[cfg(feature = "test-utils")]
 pub fn native_walk_census<C: super::ProfiledCycle, R: Rank>() -> Result<Vec<Sizing>> {
     let count = C::Profile::PAGE_COUNTS.endoscaling_step;
-    (0..native::NumSteps::<C::Profile>::len())
+    (0..native::NumStepCircuits::<C::Profile>::len())
         .map(|step| {
             sized(
-                "native.endoscaling_step",
+                "native.walk_step",
                 count,
                 (&[], false),
-                native::circuits::endoscaling_step::Circuit::<C, R>::new(step),
+                native::circuits::walk_step::Circuit::<C, R>::new(step),
             )
         })
         .collect()
@@ -1433,15 +1386,17 @@ pub fn native_walk_census<C: super::ProfiledCycle, R: Rank>() -> Result<Vec<Sizi
 #[cfg(feature = "test-utils")]
 pub fn nested_walk_census<C: super::ProfiledCycle, R: Rank>() -> Result<Vec<Sizing>> {
     let count = C::Profile::PAGE_COUNTS.nested_endoscaling_step;
-    (0..nested::NumSteps::<C::Profile>::len())
+    (0..nested::NumStepCircuits::<C::Profile>::len())
         .map(|step| {
             sized(
-                "nested.endoscaling_step",
+                "nested.walk_step",
                 count,
                 (&[], false),
-                MultiStage::new(nested::EndoscalingStep::<C::HostCurve, R, C::Profile>::new(
-                    step,
-                )),
+                MultiStage::new(nested::circuits::walk_step::Circuit::<
+                    C::HostCurve,
+                    R,
+                    C::Profile,
+                >::new(step)),
             )
         })
         .collect()

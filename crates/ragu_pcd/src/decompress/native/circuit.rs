@@ -539,9 +539,10 @@ where
             (bridge(BridgeQuery), &unified.bridge_query_commitment),
             (bridge(BridgeF), &unified.bridge_f_commitment),
             (bridge(BridgeEval), &unified.bridge_eval_commitment),
+            // The partial of the challenge stage. Transcript replay checks its full commitment.
             (
                 run.commitment(listed + 2),
-                &unified.nested_challenges_partial,
+                &unified.nested_challenges_binding,
             ),
             (run.commitment(listed + 1), &unified.nested_p_commitment),
             (
@@ -587,9 +588,9 @@ where
         run.instance.elements[position].enforce_equal(dr, theirs)?;
     }
     // The proof folded its own application claim, so its verifier has no
-    // application target: the `hashes_1` claim's, over the unified
+    // application target: the `hashes` claim's, over the unified
     // instance, the output header and the circuit id, and the unified
-    // one, which the standard profile's `compute_v` claim takes too,
+    // one, which the standard profile's `batch_eval` claim takes too,
     // having no online batch to export for.
     // The side checks the claims at its own y, in the role of the fuse's.
     let y = ChallengeY::new(run.lift(squeezed::Y)?);
@@ -682,7 +683,7 @@ where
         point: C::NestedCurve,
     ) -> Result<()> {
         let point = Point::constant(dr, point)?;
-        let term = endoscalar.group_scale(dr, &point)?;
+        let term = endoscalar.group_scale_inline(dr, &point)?;
         *sum = Some(match sum.take() {
             None => term,
             Some(sum) => NonzeroBank::scope(dr, |dr, bank| sum.add_incomplete(dr, &term, bank))?,

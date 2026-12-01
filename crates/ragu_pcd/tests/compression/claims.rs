@@ -112,7 +112,7 @@ fn native_shapes_match_the_decider() {
     assert_eq!(
         shapes[1].kind,
         Kind::Circuit(
-            native::InternalCircuitIndex::Hashes1Circuit
+            native::InternalCircuitIndex::TranscriptCircuit
                 .circuit_index::<crate::profile::Standard>()
         )
     );

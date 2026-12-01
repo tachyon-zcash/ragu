@@ -70,7 +70,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             bridge_eval_commitment: builder.bridge_eval_commitment(),
             pre_beta: builder.pre_beta(),
             v: builder.v(),
-            nested_challenges_partial: builder.nested_challenges_partial(),
+            nested_challenges_binding: builder.nested_challenges_binding(),
             nested_p_commitment: builder.nested_p_commitment(),
             nested_a_commitment: builder.nested_a_commitment(),
             nested_b_commitment: builder.nested_b_commitment(),
@@ -81,55 +81,33 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         // Every circuit is traced through the pager, which traces it whole
         // or, for a profile that pages it, once for each of its pages.
         let mut pages = builder.take_native_pages(&self.native_plans);
-        let (hashes_1_rx, unified) = pages.prove(
-            native::circuits::hashes_1::Circuit::<
-                C,
-                R,
-                HEADER_SIZE,
-                native::RevdotParameters<C::Profile>,
-            >::new(
-                self.params,
-                total_circuit_counts::<C::Profile>(self.num_application_steps).1,
-            ),
-            &self.native_registry,
-            || native::circuits::hashes_1::Witness {
-                unified: unified.duplicate(),
-                preamble_witness,
-                outer_error_witness: native_outer_error_witness,
-            },
-            &mut *rng,
-        )?;
-
-        let (hashes_2_rx, unified) = pages.prove(
-            native::circuits::hashes_2::Circuit::<
-                C,
-                R,
-                HEADER_SIZE,
-                native::RevdotParameters<C::Profile>,
-            >::new(self.params),
-            &self.native_registry,
-            || native::circuits::hashes_2::Witness {
-                unified: unified.duplicate(),
-                outer_error_witness: native_outer_error_witness,
-            },
-            &mut *rng,
-        )?;
-
-        let (collapse_rx, unified) = pages.prove(
-            native::circuits::collapse::Circuit::<
-                C,
-                R,
-                HEADER_SIZE,
-                native::RevdotParameters<C::Profile>,
-            >::new(),
-            &self.native_registry,
-            || native::circuits::collapse::Witness {
+        type Revdot<C> = native::RevdotParameters<<C as ProfiledCycle>::Profile>;
+        let log2_circuits = total_circuit_counts::<C::Profile>(self.num_application_steps).1;
+        let collapse_witness =
+            |unified: &native::unified::Instance<C>| native::circuits::fold::Witness {
                 binding: &native_points.binding,
                 preamble_witness,
                 unified: unified.duplicate(),
                 outer_error_witness: native_outer_error_witness,
                 inner_error_witness: native_inner_error_witness,
+            };
+        let (hashes_rx, unified) = pages.prove(
+            native::circuits::transcript::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(
+                self.params,
+                log2_circuits,
+            ),
+            &self.native_registry,
+            || native::circuits::transcript::Witness {
+                unified: unified.duplicate(),
+                preamble_witness,
+                outer_error_witness: native_outer_error_witness,
             },
+            &mut *rng,
+        )?;
+        let (collapse_rx, unified) = pages.prove(
+            native::circuits::fold::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(self.params),
+            &self.native_registry,
+            || collapse_witness(&unified),
             &mut *rng,
         )?;
 
@@ -153,9 +131,9 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         )?;
 
         let (compute_v_rx, unified) = pages.prove(
-            native::circuits::compute_v::Circuit::<C, R, HEADER_SIZE>::new(),
+            native::circuits::batch_eval::Circuit::<C, R, HEADER_SIZE>::new(self.params),
             &self.native_registry,
-            || native::circuits::compute_v::Witness {
+            || native::circuits::batch_eval::Witness {
                 online_fold: online_fold.clone(),
                 binding: &native_points.binding,
                 unified: unified.duplicate(),
@@ -187,28 +165,15 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             bind_challenges_rxs.push(rx);
         }
 
-        builder.set_native_hashes_1_rx(hashes_1_rx);
-        builder.set_native_hashes_2_rx(hashes_2_rx);
+        builder.set_native_hashes_rx(hashes_rx);
         builder.set_native_collapse_rx(collapse_rx);
-
-        // Native circuit binding the children's nested beta commitments.
-        let (bind_beta_rx, unified) = pages.prove(
-            native::circuits::bind_beta::Circuit::<C, R, HEADER_SIZE>::new(self.params),
-            &self.native_registry,
-            || native::circuits::bind_beta::Witness {
-                unified: unified.duplicate(),
-                binding: &native_points.binding,
-                preamble_witness,
-            },
-            &mut *rng,
-        )?;
 
         // The native walk's inputs: the bits the endoscaling steps walked
         // with are pre_beta's, and the points lie on the curve.
         let (bind_endoscalar_rx, unified) = pages.prove(
-            native::circuits::bind_endoscalar::Circuit::<C, R>::new(),
+            native::circuits::walk_step::Final::<C, R>::new(),
             &self.native_registry,
-            || native::circuits::bind_endoscalar::Witness {
+            || native::circuits::walk_step::FinalWitness {
                 unified: unified.duplicate(),
                 inputs: native_points,
                 walk: native_walk,
@@ -224,7 +189,6 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
 
         builder.set_native_compute_v_rx(compute_v_rx);
         builder.set_native_bind_challenges_rxs(bind_challenges_rxs);
-        builder.set_native_bind_beta_rx(bind_beta_rx);
         builder.set_native_bind_endoscalar_rx(bind_endoscalar_rx);
 
         // The profile's extension: its prover fills every circuit's and
@@ -257,12 +221,8 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         Ok(())
     }
 
-    /// Traces this step's nested internal instance circuits, assembles their
-    /// Rx polynomials, and stores them in the proof builder.
-    ///
-    /// Traces the collapse and compute-v circuits with the saved nested
-    /// stage witnesses. Their shared instance accumulates coverage, which
-    /// must be complete after both circuits. The endoscaling traces
+    /// Traces the nested collapse circuit with the saved stage witnesses
+    /// and stores its Rx polynomial in the proof builder. The endoscaling traces
     /// are produced earlier by [`Self::compute_p`].
     pub(super) fn compute_nested_internal_circuits<RNG: CryptoRng>(
         &self,
@@ -328,8 +288,8 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         // As on the native side: each circuit whole, or once for each of
         // its pages.
         let mut pages = builder.take_nested_pages(&self.nested_plans);
-        let witness = |instance| nested::circuits::common::Witness {
-            instance,
+        let witness = || nested::circuits::common::Witness {
+            instance: instance.clone(),
             online_fold: online_fold.clone(),
             endoscalar: nested_endoscalar,
             bridge_hash: builder.online_commitments()[NUM_ONLINE_FP_POLYS - 1],
@@ -346,24 +306,9 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         };
 
         let (collapse_rx, instance) = pages.prove(
-            MultiStage::new(nested::circuits::collapse::Circuit::<
-                C::HostCurve,
-                R,
-                C::Profile,
-            >::new()),
+            MultiStage::new(nested::circuits::fold::Circuit::<C::HostCurve, R, C::Profile>::new()),
             &self.nested_registry,
-            || witness(instance.clone()),
-            &mut *rng,
-        )?;
-
-        let (compute_v_rx, instance) = pages.prove(
-            MultiStage::new(nested::circuits::compute_v::Circuit::<
-                C::HostCurve,
-                R,
-                C::Profile,
-            >::new()),
-            &self.nested_registry,
-            || witness(instance.clone()),
+            witness,
             &mut *rng,
         )?;
 
@@ -371,7 +316,6 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         instance.assert_complete();
 
         builder.set_nested_collapse_rx(collapse_rx);
-        builder.set_nested_compute_v_rx(compute_v_rx);
 
         // The profile's extension, as on the native side.
         let extension = crate::profile::nested_extension::<C::Profile>();

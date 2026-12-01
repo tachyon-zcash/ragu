@@ -75,8 +75,8 @@ impl PayloadKind {
         }
     }
 }
-const PROOF_SCHEMA_VERSION: u16 = 4;
-const COMPRESSED_SCHEMA_VERSION: u16 = 4;
+const PROOF_SCHEMA_VERSION: u16 = 14;
+const COMPRESSED_SCHEMA_VERSION: u16 = 14;
 // Matches the verification semantics identified by RAGU_TAG and IPA_TAG.
 // Held at 1 until the first release: nothing is deployed, so a change to
 // the semantics before then, such as the lifted challenges and the run
@@ -341,31 +341,24 @@ mod tests {
         );
     }
 
-    // Schema v4 is the standard profile's shape under `ragu-pcd-v1`, with
-    // the online polynomials (see `internal::native::online`) in the batch,
-    // each step folding its own application claim, each step's randomizers
-    // (see `fuse::randomizer`) in its fold and its batch, and the wallet
-    // rank's walks of eight endoscalings a step. A change to either moves
-    // the layout or the verifier semantics. Nothing serialized is published
-    // yet, so until a first release such a change re-pins this shape under
-    // the same schema: older bytes then fail to decode on their length or
-    // rank, not on their version. After a release it needs a new schema or
-    // protocol version, not a silent re-pin.
+    // Pin the standard proof layout under the current schema.
     #[test]
-    fn schema_v4_pins_protocol_and_shape() {
+    fn schema_v13_pins_protocol_and_shape() {
+        assert_eq!(PROOF_SCHEMA_VERSION, 13);
+        assert_eq!(COMPRESSED_SCHEMA_VERSION, 13);
         assert_eq!(crate::RAGU_TAG, b"ragu-pcd-v1");
         assert_eq!(crate::ipa::IPA_TAG, b"ragu-ipa-v1");
         assert_eq!(ragu_primitives::ENDOSCALAR_BITS, 143);
         assert_eq!(
             Shape::of::<Standard>(),
             Shape {
-                native_rx: 30,
-                nested_points: 86,
-                nested_steps: 11,
-                nested_rx: 25,
+                native_rx: 21,
+                nested_points: 68,
+                nested_steps: 8,
+                nested_rx: 20,
                 nested_online: 0,
-                native_points: 68,
-                native_steps: 9,
+                native_points: 58,
+                native_steps: 7,
                 source_polynomials: 0,
             }
         );
@@ -374,7 +367,7 @@ mod tests {
     #[test]
     fn encoded_length_is_a_function_of_profile_and_rank() {
         // Every polynomial of the shape, with `2^rank` coefficients each; a
-        // commitment per polynomial plus the nested challenges partial; the
+        // commitment per polynomial plus the nested challenge binding; the
         // bridge alpha and nine challenges; one circuit index. The envelope
         // adds 28 bytes.
         fn payload<R: Rank>() -> usize {
@@ -393,11 +386,11 @@ mod tests {
             Proof::<Pasta, WalletRank>::encoded_len(),
             28 + payload::<WalletRank>()
         );
-        // 66 instance points; 17 instance scalars; per side 6+2R points,
+        // 52 instance points; 17 instance scalars; per side 6+2R points,
         // 21 scalars; plus the circuit index and common envelope.
         assert_eq!(
             CompressedProof::<Pasta>::encoded_len::<WalletRank>(),
-            28 + 4 + (66 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
+            28 + 4 + (52 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
         );
     }
 
@@ -423,6 +416,18 @@ mod tests {
                     Err(Error::Invalid {
                         offset: 8,
                         reason: "unsupported proof envelope version",
+                        ..
+                    })
+                ));
+            }
+            bytes[8..10].copy_from_slice(&ENVELOPE_VERSION.to_le_bytes());
+            for version in [4u16, 5, 6, 7, 8, 9, 10, 11, 12, 14] {
+                bytes[12..14].copy_from_slice(&version.to_le_bytes());
+                assert!(matches!(
+                    open(&bytes, kind, Some(TestRank::RANK)),
+                    Err(Error::Invalid {
+                        offset: 12,
+                        reason: "unsupported proof schema version",
                         ..
                     })
                 ));

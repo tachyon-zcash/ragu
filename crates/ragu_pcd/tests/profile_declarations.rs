@@ -529,11 +529,11 @@ fn extension_entries_take_their_places() {
     assert_eq!(circuits.len(), NativeCircuit::num::<Wider>());
     assert_eq!(
         circuits.len(),
-        native::NUM_FIXED_INTERNAL + shape.native_steps + 6
+        native::NUM_FIXED_RX + 6 + native::num_step_circuits(shape.native_steps) + 6
     );
     let last_step = circuits
         .iter()
-        .rposition(|id| matches!(id, NativeCircuit::EndoscalingStep(_)))
+        .rposition(|id| matches!(id, NativeCircuit::WalkStep(_)))
         .unwrap();
     assert_eq!(
         circuits[last_step + 1..last_step + 3],
@@ -558,7 +558,10 @@ fn extension_entries_take_their_places() {
 
     let rx = NativeRx::all::<Wider>();
     assert_eq!(rx.len(), NativeRx::num::<Wider>());
-    assert_eq!(rx.len(), native::NUM_FIXED_RX + shape.native_steps + 4);
+    assert_eq!(
+        rx.len(),
+        native::NUM_FIXED_RX + native::num_step_circuits(shape.native_steps) + 4
+    );
     assert_eq!(
         rx[rx.len() - 4..],
         [
@@ -575,11 +578,11 @@ fn extension_entries_take_their_places() {
         circuits.len(),
         nested::NUM_FIXED_INTERNAL + shape.nested_steps + 3
     );
-    let compute_v = circuits
+    let collapse = circuits
         .iter()
-        .position(|&id| id == NestedCircuit::ComputeV)
+        .position(|&id| id == NestedCircuit::Fold)
         .unwrap();
-    assert_eq!(circuits[compute_v + 1], NestedCircuit::ExtensionCircuit(0));
+    assert_eq!(circuits[collapse + 1], NestedCircuit::ExtensionCircuit(0));
     assert_eq!(
         circuits[circuits.len() - 2..],
         [
@@ -615,17 +618,17 @@ fn standard_is_the_crate_layout() {
     assert_eq!(
         shape,
         Shape {
-            native_rx: 30,
-            nested_points: 86,
-            nested_steps: 11,
-            nested_rx: 25,
+            native_rx: 22,
+            nested_points: 70,
+            nested_steps: 8,
+            nested_rx: 21,
             nested_online: 0,
-            native_points: 68,
-            native_steps: 9,
+            native_points: 60,
+            native_steps: 7,
             source_polynomials: 0,
         }
     );
-    assert_eq!(shape.polynomials(), 65);
+    assert_eq!(shape.polynomials(), 53);
 }
 
 #[test]
@@ -645,48 +648,47 @@ fn a_nested_online_polynomial_is_a_native_walk_point() {
 
 #[test]
 fn a_nested_online_polynomial_alone_fills_the_native_walk() {
-    // The layout at four endoscalings a step, the standard one at rank 13,
-    // with one nested online polynomial. Its native walk has room for one
-    // more point, so the point adds no step and no rx polynomial.
-    let shape = Shape::solve(0, 0, 1, 4, 4);
+    // With four endoscalings per step and three native extension polynomials,
+    // three nested online polynomials fill the last native step
+    // without adding a step or an rx polynomial.
+    let shape = Shape::solve(3, 0, 3, 4, 4);
     assert_eq!(
         shape,
         Shape {
-            native_rx: 48,
-            nested_points: 122,
-            nested_steps: 31,
-            nested_rx: 45,
-            nested_online: 1,
-            native_points: 109,
-            native_steps: 27,
+            native_rx: 44,
+            nested_points: 114,
+            nested_steps: 29,
+            nested_rx: 42,
+            nested_online: 3,
+            native_points: 105,
+            native_steps: 26,
             source_polynomials: 0,
         }
     );
-    assert_eq!(shape.polynomials(), 103);
+    assert_eq!(shape.polynomials(), 96);
 
-    // A second point overflows the walk and adds a native step. The
+    // A fourth point overflows the walk and adds a native step. The
     // children's commitments of that step's rx polynomial are two more
     // nested walk points, and the nested walk has room for them: one
     // more rx polynomial on the native side only.
     assert_eq!(
-        Shape::solve(0, 0, 2, 4, 4),
+        Shape::solve(3, 0, 4, 4, 4),
         Shape {
-            native_rx: 49,
-            nested_points: 124,
-            nested_steps: 31,
-            nested_rx: 45,
-            nested_online: 2,
-            native_points: 110,
-            native_steps: 28,
+            native_rx: 45,
+            nested_points: 116,
+            nested_steps: 29,
+            nested_rx: 42,
+            nested_online: 4,
+            native_points: 106,
+            native_steps: 27,
             source_polynomials: 0,
         }
     );
 }
 
 /// The aggregator's shape follows the pages it pins for the
-/// decompression's two circuits, its online batches and the pages it cuts
-/// the fuse's circuits into. The native side uses the same page count
-/// across supported header sizes.
+/// decompression's two circuits at each width, its online batches and the
+/// pages it cuts the fuse's circuits into.
 #[test]
 fn aggregator_declares_the_decompression() {
     use crate::profile::paging;
@@ -705,30 +707,45 @@ fn aggregator_declares_the_decompression() {
     // native stages; its nested pages and its nested stages. A paged
     // circuit of the fuse adds a polynomial for each page before its last
     // and for each carry stage, and a paged step takes that many more.
-    let native_pages = Aggregator::<4>::NATIVE_PAGES.num_pages();
-    let nested_pages = Aggregator::<4>::NESTED_PAGES.num_pages();
-    let expected = |pages: crate::profile::PageCounts| {
-        let mut shape = Shape::solve_with_online(
-            native_pages + 1 + aggregator::NATIVE_STAGES + batch + paging::rxs(&pages, false),
-            nested_pages + nested_stages + batch + paging::rxs(&pages, true),
-            21,
-            21,
-            (per_step, 1 + paging::added(pages.endoscaling_step)),
-            (per_step, 1 + paging::added(pages.nested_endoscaling_step)),
-        );
-        shape.source_polynomials = 2;
-        shape
-    };
-    assert_eq!(shape, expected(pages));
-    // The pins hold for every header size, so the shape does too.
+    let expected =
+        |native_fixed: usize, native_pages: usize, nested_pages: usize, pages: PageCounts| {
+            let mut shape = Shape::solve_with_online(
+                native_fixed
+                    + native_pages
+                    + 1
+                    + aggregator::NATIVE_STAGES
+                    + batch
+                    + paging::rxs(&pages, false),
+                nested_pages + nested_stages + batch + paging::rxs(&pages, true),
+                21,
+                21,
+                (per_step, 1 + paging::added(pages.endoscaling_step)),
+                (per_step, 1 + paging::added(pages.nested_endoscaling_step)),
+            );
+            shape.source_polynomials = 2;
+            shape
+        };
+    assert_eq!(shape, expected(native::NUM_FIXED_RX, 57, 36, pages));
+    assert_eq!(shape, Shape::of::<Aggregator<19>>());
+    assert_eq!((shape.native_steps, shape.nested_steps), (35, 35));
     assert_eq!(
         Shape::of::<Aggregator<195>>(),
-        expected(Aggregator::<195>::PAGE_COUNTS)
+        expected(native::NUM_FIXED_RX, 68, 42, Aggregator::<195>::PAGE_COUNTS,),
     );
     assert_eq!(
-        Aggregator::<195>::NATIVE_PAGES,
-        Aggregator::<4>::NATIVE_PAGES
+        Shape::of::<Aggregator<20>>(),
+        Shape::of::<Aggregator<195>>()
     );
+    // Includes the statement circuit and the two online batch helpers.
+    let native_circuits = native::InternalCircuitIndex::all::<Aggregator<19>>()
+        .into_iter()
+        .filter(|id| !id.is_mask())
+        .count();
+    let nested_circuits = nested::InternalCircuitIndex::all::<Aggregator<19>>()
+        .into_iter()
+        .filter(|id| !id.is_mask())
+        .count();
+    assert_eq!((native_circuits, nested_circuits), (98, 74));
     assert!(shape.polynomials() > Shape::of::<Standard>().polynomials());
     std::println!(
         "aggregator at header size 4: {shape:?}, {} polynomials",
@@ -790,7 +807,7 @@ fn solve_finds_a_fixed_point_for_wider_profiles() {
         let shape = Shape::solve(native_extension, nested_extension, 0, 4, 4);
         let again = Shape::with_native_steps(
             shape.native_steps,
-            native_extension,
+            native::NUM_FIXED_RX + native_extension,
             nested_extension,
             0,
             0,

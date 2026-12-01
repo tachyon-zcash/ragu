@@ -31,7 +31,7 @@
 //! Checking a cached commitment against its polynomial does not tie it to a
 //! walk's staged inputs or endpoint; the recursion circuits do, and the
 //! decider checks their claims. For $P_n$, the native `bind_endoscalar`
-//! circuit pins the endpoint through the unified instance, and `bind_beta`
+//! circuit pins the endpoint through the unified instance, and native `fold`
 //! holds the children's staged points against the children's unified
 //! instances.
 //!
@@ -172,7 +172,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
         // mask polynomial. Letting the prover choose freely among them is
         // safe because the fold treats the claim as a circuit's and so fixes
         // k_0 = 1, which no mask polynomial (s(X, 0) = 0) can satisfy. The
-        // proof's `hashes_1` holds its id to the registry domain in-circuit;
+        // proof's `hashes` holds its id to the registry domain in-circuit;
         // this check keeps the id the decider reads (for that circuit's k(y)
         // and the mesh claim's m(id, x, y)) inside the same domain.
         // (Internal circuit IDs are constants and don't need this check.)
@@ -233,7 +233,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
             // for the instance circuits' claims: the instance is read off
             // the proof (c_n and v_n derived from its polynomials), and the
             // claims bind it to those circuits' traces.
-            let nested_ky = proof_check!(ky::nested_ky(pcd.proof(), y_nested));
             let native_bound = ky::nested_bound::<C::Profile, _>(
                 |index| pcd.proof().native_rx_commitment(index),
                 |slot| pcd.proof().online_commitments()[slot],
@@ -250,7 +249,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
                 y_nested,
             ));
             let ky_source = ky::NestedKy {
-                compute_v,
+                collapse: compute_v,
                 online_helper,
                 // The nested accumulator's claim is tautological here: its
                 // k(y) is derived from the very polynomials the claim checks.
@@ -260,7 +259,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
                     &pcd.proof()[NestedRxComponent::AbA],
                     &pcd.proof()[NestedRxComponent::AbB],
                 ),
-                unified: nested_ky,
                 // The nested binding circuit's claim holds its recomputation
                 // of the native extension stages it names to their
                 // commitments, and what it took of the step's online
@@ -297,7 +295,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
         // Recompute this proof's zero-alpha nested challenge stage from its
         // native challenges, base-case sign and `pre_beta`, and compare its
         // coefficients. A parent holds a child's stage to the child's own
-        // binders through `bind_beta`, its walk and its nested batch; the
+        // binders through native `fold`, its walk and its nested batch; the
         // root has no parent, so the decider holds the root's stage here,
         // with the base-case sign read off the root's circuit id.
         let nested_challenges_claim = nested_challenges_match::<C, R>(pcd.proof(), &lifts)?;
@@ -306,7 +304,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
         // per curve, including P = Com(p) and P_n = Com(p_n). The endoscaling
         // walks' staged inputs and endpoints are tied to these commitments by
         // `nested_points_claim` below and by the circuits that pin each walk
-        // (`bind_endoscalar` and `bind_beta` for P_n, the nested `collapse`
+        // (`bind_endoscalar` and native `fold` for P_n, the nested `fold`
         // for P), whose claims the revdot checks above cover.
         let commitments_claim = {
             let proof = pcd.proof();
@@ -463,7 +461,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
         let m = |w, x, y| Verifier::<B>::registry_wxy(registry, w, x, y);
 
         // The children's challenges, off the preamble. The step's own
-        // circuit id is the proof's: the root's `hashes_1` claim binds the
+        // circuit id is the proof's: the root's `hashes` claim binds the
         // preamble's copy to it.
         let preamble = StageReader::<C::CircuitField, R>::new(&proof[RxIndex::Preamble]);
         let child = physical_stage_wire_indices::<_, R, Preamble<C, R, HEADER_SIZE>>(|out| {
@@ -684,7 +682,7 @@ impl<C: IpaCycle + ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: Selectab
 /// `pre_beta`, and the circuit id fixes the base-case sign (see
 /// [`nested_challenges::Witness::new`]). `verify_uncompressed`
 /// checks this for the root; a parent enforces it for each child through
-/// `bind_beta`, its walk and its nested batch.
+/// native `fold`, its walk and its nested batch.
 pub(crate) fn nested_challenges_match<C: ProfiledCycle, R: Rank>(
     proof: &Proof<C, R>,
     lifts: &[C::ScalarField; nested_challenges::NUM + 1],
@@ -707,7 +705,7 @@ pub(crate) fn nested_challenges_match<C: ProfiledCycle, R: Rank>(
 /// Whether the persistent nested points consumed by the native walk are
 /// the proof's polynomial commitments. `verify_uncompressed` separately
 /// recomputes the caches; the recursive counterpart is `bind_endoscalar`'s
-/// exports and the parent's `bind_beta` checks.
+/// exports and the parent's native `fold` checks.
 pub(crate) fn nested_points_match<C: ProfiledCycle, R: Rank>(proof: &Proof<C, R>) -> Result<bool> {
     use native_internal::{RxIndex, stages::points};
 
@@ -770,7 +768,7 @@ mod native {
 
         /// A proof folds its own application claim into its accumulator,
         /// so the decider has none to check: the claim is covered by the
-        /// root's `collapse` and `compute_v` claims and its batch.
+        /// root's `fold` and `batch_eval` claims and its batch.
         fn applications(&self) -> impl Iterator<Item = (Self::AppCircuitId, [Self::Rx; 2])> {
             core::iter::empty()
         }

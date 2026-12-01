@@ -141,7 +141,7 @@ pub fn sum_polynomials<'rx, F: Field, R: Rank>(
 ///
 /// This trait abstracts over what a "source" provides. For polynomial contexts
 /// (verify, fuse), it provides polynomial references. For evaluation contexts
-/// (`compute_v`), it provides single element evaluations (at $xz$).
+/// (`batch_eval`), it provides single element evaluations (at $xz$).
 ///
 /// Implementors provide access to rx values for all proofs they manage. The
 /// `RxComponent` associated type defines which components can be requested.

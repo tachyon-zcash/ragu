@@ -15,11 +15,6 @@
 //! // Squeeze a challenge, tagged with its role in the fuse's schedule
 //! let w: ChallengeW<_> = transcript.challenge(dr)?;
 //!
-//! // Save/resume for multi-circuit protocols
-//! let state = transcript.save_state(dr)?;
-//! let mut resumed = Transcript::resume_from_state(state, params);
-//! let mu: ChallengeMu<_> = resumed.challenge(dr)?; // must squeeze first
-//! let mut transcript = resumed.into_transcript(); // then can absorb again
 //! ```
 //!
 //! ### Typed challenges
@@ -35,7 +30,7 @@
 //! for its tag.
 //!
 //! The tag follows the challenge into the circuits that check the fuse. The
-//! `hashes` circuits provide each squeeze to the unified instance's slot of
+//! `transcript` circuit provides each squeeze to the unified instance's slot of
 //! the same tag, a circuit that reads a slot gets the challenge back tagged,
 //! and the routines it hands the challenge to take it tagged: the $k(y)$
 //! evaluations, the revdot folds, and the quotient denominators. The nested
@@ -73,34 +68,21 @@ use ragu_core::{
     drivers::{Driver, DriverValue},
     maybe::Maybe,
 };
-use ragu_primitives::{
-    Element, GadgetExt,
-    allocator::Allocator,
-    io::Buffer,
-    poseidon::{SaveError, Sponge, SpongeState},
-};
+use ragu_primitives::{Element, GadgetExt, allocator::Allocator, io::Buffer, poseidon::Sponge};
 use udon::field::Field;
 
 /// Transcript wrapper around Poseidon [`Sponge`] for Fiat-Shamir transforms.
 pub struct Transcript<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> {
     sponge: Sponge<'dr, D, P>,
-    params: &'dr P,
 }
 
 impl<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> Clone for Transcript<'dr, D, P> {
     fn clone(&self) -> Self {
         Transcript {
             sponge: self.sponge.clone(),
-            params: self.params,
         }
     }
 }
-
-/// Type alias for saved transcript state.
-///
-/// This is a gadget that can be passed between circuits, with the state
-/// constraint-checked during multi-circuit protocols.
-pub type TranscriptState<'dr, D, P> = SpongeState<'dr, D, P>;
 
 impl<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> Transcript<'dr, D, P> {
     /// Creates a new transcript with mandatory domain separation.
@@ -130,7 +112,7 @@ impl<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> Transcript<'dr, D, P> {
             sponge.absorb(dr, &elem)?;
         }
 
-        Ok(Transcript { sponge, params })
+        Ok(Transcript { sponge })
     }
 
     /// Squeezes the challenge `T` from the transcript.
@@ -143,80 +125,6 @@ impl<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> Transcript<'dr, D, P> {
     /// challenges its own protocols name.
     pub fn squeeze(&mut self, dr: &mut D) -> Result<Element<'dr, D>> {
         self.sponge.squeeze(dr)
-    }
-
-    /// Saves the transcript state (analogous to flush).
-    ///
-    /// This consumes the transcript and applies a permutation to transition
-    /// into squeeze mode. The returned state can be passed to another circuit
-    /// for resumption via [`Self::resume_from_state`].
-    pub fn save_state(
-        self,
-        dr: &mut D,
-    ) -> core::result::Result<TranscriptState<'dr, D, P>, SaveError> {
-        self.sponge.save_state(dr)
-    }
-
-    /// Resumes a transcript from saved state in squeeze-only mode.
-    ///
-    /// Returns a [`ResumedTranscript`] that only permits squeezing challenges.
-    /// Call [`ResumedTranscript::into_transcript`] to transition back to a full
-    /// transcript that supports absorbing.
-    pub fn resume_from_state(
-        state: TranscriptState<'dr, D, P>,
-        params: &'dr P,
-    ) -> ResumedTranscript<'dr, D, P> {
-        let sponge = Sponge::resume(state, params);
-        ResumedTranscript {
-            sponge,
-            params,
-            squeezed: false,
-        }
-    }
-}
-
-/// A resumed transcript restricted to squeeze-only mode.
-///
-/// Created by [`Transcript::resume_from_state`]. The saved state has buffered
-/// rate values ready to be squeezed; exposing only squeezes
-/// ([`challenge`][Self::challenge] and [`squeeze`][Self::squeeze]) prevents the
-/// caller from accidentally absorbing (which would silently discard those
-/// values). Call [`into_transcript`][Self::into_transcript] to transition
-/// back to a full [`Transcript`] that supports absorbing.
-pub struct ResumedTranscript<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> {
-    sponge: Sponge<'dr, D, P>,
-    params: &'dr P,
-    squeezed: bool,
-}
-
-impl<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> ResumedTranscript<'dr, D, P> {
-    /// Squeezes the challenge `T`.
-    pub fn challenge<T: Marker>(&mut self, dr: &mut D) -> Result<Challenge<Element<'dr, D>, T>> {
-        Ok(Challenge::new(self.squeeze(dr)?))
-    }
-
-    /// Squeezes a bare element, naming no challenge of the fuse's schedule.
-    pub fn squeeze(&mut self, dr: &mut D) -> Result<Element<'dr, D>> {
-        self.squeezed = true;
-        self.sponge.squeeze(dr)
-    }
-
-    /// Transitions back to a full transcript that supports absorbing.
-    ///
-    /// # Panics
-    ///
-    /// Panics if no challenges have been squeezed since resuming. Calling
-    /// `into_transcript` without squeezing would silently discard the buffered
-    /// rate values from the saved state.
-    pub fn into_transcript(self) -> Transcript<'dr, D, P> {
-        assert!(
-            self.squeezed,
-            "must squeeze at least once before transitioning back to absorb mode"
-        );
-        Transcript {
-            sponge: self.sponge,
-            params: self.params,
-        }
     }
 }
 
@@ -423,36 +331,6 @@ mod tests {
         prop::collection::vec(strategies::prime_field_element::<Fp>(), n)
     }
 
-    #[derive(Debug, Clone)]
-    enum Op {
-        Absorb(Fp),
-        Squeeze,
-    }
-
-    fn arb_op() -> impl Strategy<Value = Op> {
-        prop_oneof![
-            strategies::prime_field_element::<Fp>().prop_map(Op::Absorb),
-            Just(Op::Squeeze),
-        ]
-    }
-
-    fn apply_ops<P: PoseidonPermutation<Fp>>(
-        dr: &mut Sim,
-        t: &mut Transcript<'_, Sim, P>,
-        ops: &[Op],
-    ) -> Vec<Fp> {
-        ops.iter()
-            .filter_map(|op| match op {
-                Op::Absorb(v) => {
-                    let e = Element::constant(dr, *v);
-                    e.write(dr, t).unwrap();
-                    None
-                }
-                Op::Squeeze => Some(*t.squeeze(dr).unwrap().value().take()),
-            })
-            .collect()
-    }
-
     proptest! {
         #[test]
         fn proptest_domain_separation(v in strategies::prime_field_element::<Fp>(), t1 in arb_tag(), t2 in arb_tag()) {
@@ -513,80 +391,6 @@ mod tests {
             prop_assert_ne!(c2, c3);
         }
 
-        /// Tests that save/resume is transparent: the full squeeze-output
-        /// sequence is identical whether or not a save/resume occurs at the
-        /// cutoff. The cutoff falls after an arbitrary mix of absorbs and
-        /// squeezes.
-        ///
-        /// Two properties are enforced by construction:
-        /// - `before_ops` ends with a guaranteed `Absorb` so `save_state` is
-        ///   called while the sponge is in absorb mode.
-        /// - `after_ops` starts with a guaranteed `Squeeze` so
-        ///   `into_transcript` can be called legally after resuming.
-        #[test]
-        fn proptest_save_resume_continuity(
-            before_prefix in prop::collection::vec(arb_op(), 0..=5),
-            before_final  in strategies::prime_field_element::<Fp>(),
-            after_rest    in prop::collection::vec(arb_op(), 0..=4),
-        ) {
-            let params = crate::pasta::baked();
-            let poseidon = Pasta::circuit_poseidon(params);
-
-            let before_ops: Vec<Op> = before_prefix
-                .into_iter()
-                .chain(core::iter::once(Op::Absorb(before_final)))
-                .collect();
-            let after_ops: Vec<Op> = core::iter::once(Op::Squeeze)
-                .chain(after_rest)
-                .collect();
-
-            // Straight-through reference.
-            let expected: Vec<Fp> = {
-                let mut dr = Sim::new();
-                let mut t = Transcript::new(&mut dr, poseidon, b"continuity").unwrap();
-                let mut out = apply_ops(&mut dr, &mut t, &before_ops);
-                out.extend(apply_ops(&mut dr, &mut t, &after_ops));
-                out
-            };
-
-            // Save/resume path: identical ops, with a state save at the cutoff.
-            let actual: Vec<Fp> = {
-                let mut dr = Sim::new();
-                let mut t = Transcript::new(&mut dr, poseidon, b"continuity").unwrap();
-                let mut out = apply_ops(&mut dr, &mut t, &before_ops);
-
-                let state = t.save_state(&mut dr).expect("save_state should succeed");
-                let mut resumed = Transcript::resume_from_state(state, poseidon);
-
-                // after_ops[0] is guaranteed Squeeze; squeeze it on ResumedTranscript.
-                out.push(*resumed.squeeze(&mut dr).unwrap().value().take());
-                let mut t = resumed.into_transcript();
-                out.extend(apply_ops(&mut dr, &mut t, &after_ops[1..]));
-                out
-            };
-
-            prop_assert_eq!(expected, actual);
-        }
-    }
-
-    #[test]
-    #[should_panic(
-        expected = "must squeeze at least once before transitioning back to absorb mode"
-    )]
-    fn test_skip_squeeze_after_resume() {
-        let params = crate::pasta::baked();
-        let mut dr = Sim::new();
-
-        let mut t =
-            Transcript::new(&mut dr, Pasta::circuit_poseidon(params), b"skip-squeeze").unwrap();
-        let e = Element::constant(&mut dr, Fp::from(42u64));
-        e.write(&mut dr, &mut t).unwrap();
-
-        let state = t.save_state(&mut dr).expect("save_state should succeed");
-        let resumed = Transcript::resume_from_state(state, Pasta::circuit_poseidon(params));
-
-        // should panic because no squeeze was called
-        let _ = resumed.into_transcript();
     }
 
     #[test]

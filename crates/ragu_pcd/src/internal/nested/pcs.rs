@@ -5,12 +5,9 @@
 //! `compute_p`) for the scalar field. There are no application-circuit
 //! queries: every nested circuit is internal, with a fixed registry index.
 //!
-//! The prover-side `compute_f` and `compute_p` phases consume these
-//! definitions, and so do the nested [`compute_v`] circuit and the test that
-//! holds them to their meaning, which is what keeps the prover and the
-//! circuit from drifting.
-//!
-//! [`compute_v`]: super::circuits::compute_v
+//! The prover-side `compute_f` and `compute_p` phases share these definitions
+//! with the nested [batch evaluation](super::circuits::batch_eval) in `fold`
+//! and the test that checks their ordering.
 
 use ragu_circuits::polynomials::{Rank, sparse};
 use ragu_core::{Cycle, Result};

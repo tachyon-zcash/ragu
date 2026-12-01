@@ -90,7 +90,7 @@ pub(crate) struct Instance<C: Cycle> {
     /// nested instance exports.
     pub online_commitments: [C::HostCurve; NUM_ONLINE_FP_POLYS],
     /// What the step exposed of its online openings for the statement
-    /// claim's step binding, which its `hashes_1` claim takes after the
+    /// claim's step binding, which its `hashes` claim takes after the
     /// output header and the circuit id; none for a profile without a
     /// statement circuit.
     pub step_binding: Vec<C::CircuitField>,
@@ -100,7 +100,8 @@ pub(crate) struct Instance<C: Cycle> {
     pub nested: Vec<C::NestedCurve>,
     pub nested_registry_xy: C::NestedCurve,
     pub nested_p: C::NestedCurve,
-    pub nested_challenges_partial: C::NestedCurve,
+    /// The nested challenge binding checked by the native challenge binder.
+    pub nested_challenges_binding: C::NestedCurve,
     /// The source of the `ab` bridge stage's alpha.
     pub bridge_alpha: C::ScalarField,
 
@@ -239,7 +240,7 @@ impl<C: ProfiledCycle> Instance<C> {
                 .collect(),
             nested_registry_xy: proof.nested_registry_xy_commitment(),
             nested_p: proof.nested_p_commitment(),
-            nested_challenges_partial: proof.nested_challenges_partial(),
+            nested_challenges_binding: proof.nested_challenges_binding(),
             bridge_alpha: proof.bridge_alpha,
             c: proof.native_c(),
             v: proof.v(),
@@ -325,7 +326,7 @@ impl<C: ProfiledCycle> Instance<C> {
         for &point in self.nested.iter().chain([
             &self.nested_registry_xy,
             &self.nested_p,
-            &self.nested_challenges_partial,
+            &self.nested_challenges_binding,
         ]) {
             nested.write_point(point)?;
         }
@@ -343,7 +344,7 @@ impl<C: ProfiledCycle> Instance<C> {
         ] {
             nested.write_scalar(scalar)?;
         }
-        // The same coordinates form the nested compute-v target and the
+        // The same coordinates form the nested collapse target and the
         // nested helper's foreign commitment exports.
         for &point in &self.native_online_commitments {
             for coordinate in coordinates(point)? {
@@ -440,7 +441,7 @@ impl<C: ProfiledCycle> Instance<C> {
             bridge_eval_commitment: self.bridge(BridgeEval),
             pre_beta: *challenges.pre_beta,
             v: self.v,
-            nested_challenges_partial: self.nested_challenges_partial,
+            nested_challenges_binding: self.nested_challenges_binding,
             nested_p_commitment: self.nested_p,
             nested_a_commitment: self.nested_commitment(nested::RxComponent::AbA),
             nested_b_commitment: self.nested_commitment(nested::RxComponent::AbB),
@@ -534,10 +535,9 @@ impl<C: ProfiledCycle> Instance<C> {
             nested_y,
         )?;
         let nested = NestedKy {
-            compute_v,
+            collapse: compute_v,
             online_helper,
             c: self.nested_c,
-            unified: ky::nested_ky_of::<C>(&self.nested_unified(challenges)?, nested_y)?,
             binding: ky::binding_ky_of(&native_bound, nested_y)?,
         };
         Ok((native, nested))

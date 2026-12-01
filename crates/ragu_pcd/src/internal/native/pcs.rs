@@ -3,13 +3,13 @@
 //!
 //! This mirrors the nested batch ([`nested::pcs`](super::super::nested::pcs))
 //! for the circuit field. The prover-side `compute_f` and the native
-//! `compute_v` circuit both read it, which keeps them from drifting.
+//! `batch_eval` circuit both read it, which keeps them from drifting.
 
 /// Static prefix of the polynomial-query order used to construct and verify
 /// the fuse quotient polynomial $f(X)$.
 ///
 /// These queries are consumed by both the prover-side `compute_f` path and the
-/// `compute_v` circuit. Keeping this prefix in one ordered list prevents the
+/// `batch_eval` circuit. Keeping this prefix in one ordered list prevents the
 /// two implementations from drifting independently; the dynamic suffixes are
 /// still driven by [`RxIndex::ALL`](super::RxIndex::ALL) and [`InternalCircuitIndex::ALL`](super::InternalCircuitIndex::ALL).
 pub(crate) enum StaticFQuery {

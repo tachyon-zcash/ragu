@@ -7,11 +7,11 @@
 //! transcript absorbs before squeezing the first-layer folding challenge.
 //! Recursive verification additionally requires binding the derived
 //! challenges and checking the fold; storing these terms does not enforce it.
-//! The [`collapse`] circuit checks the fold. The stage also carries the
+//! The [`fold`] circuit checks the fold. The stage also carries the
 //! target of the nested fold randomizer's claim (see
 //! [`revdot`](crate::internal::revdot#the-randomizer)).
 //!
-//! [`collapse`]: crate::internal::nested::circuits::collapse
+//! [`fold`]: crate::internal::nested::circuits::fold
 
 use core::marker::PhantomData;
 

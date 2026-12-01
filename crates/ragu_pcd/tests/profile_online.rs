@@ -488,7 +488,7 @@ fn nested_online_targets_bind_the_actual_helper_output_and_claim_order() -> Resu
             &[],
             &[],
         )?;
-        let output = nested::circuits::compute_v::Output::<_, C, NestedOnly> {
+        let output = nested::circuits::batch_eval::Output::<_, C, NestedOnly> {
             inherited_coordinates: FixedVec::new(vec![])?,
             unified: unified.clone(),
             online_values: online_values.clone(),
@@ -538,17 +538,13 @@ fn nested_online_targets_bind_the_actual_helper_output_and_claim_order() -> Resu
     })?;
     let targets = ky::NestedKy {
         c: Fq::from(2),
-        unified: Fq::from(3),
-        compute_v: Fq::from(5),
+        collapse: Fq::from(5),
         online_helper: Some(Fq::from(7)),
         binding: None,
     };
     let prefix: alloc::vec::Vec<_> = nested::claims::ky_prefix::<NestedOnly, _>(&targets).collect();
     let collapse = 1 + nested::NumSteps::<NestedOnly>::len();
-    assert_eq!(
-        &prefix[collapse..],
-        &[Fq::from(3), Fq::from(5), Fq::from(7)]
-    );
+    assert_eq!(&prefix[collapse..], &[Fq::from(5), Fq::from(7)]);
     Ok(())
 }
 
@@ -612,10 +608,13 @@ fn online_stage_bindings_are_in_the_native_claims() -> Result<()> {
         } else {
             native::claims::build::<Standard, _, _>(&Components, &mut claims)?;
         }
-        for id in [
-            native::InternalCircuitIndex::ComputeVCircuit,
-            native::InternalCircuitIndex::CollapseCircuit,
-        ] {
+        use native::InternalCircuitIndex::*;
+        let collapse = if active {
+            FoldCircuit
+        } else {
+            TranscriptCircuit
+        };
+        for id in [BatchEvalCircuit, collapse] {
             let components = &claims
                 .0
                 .iter()
@@ -624,7 +623,7 @@ fn online_stage_bindings_are_in_the_native_claims() -> Result<()> {
                 .1;
             assert_eq!(
                 components.contains(&native::RxComponent::Rx(native::RxIndex::PointsBinding)),
-                active
+                active || id == collapse
             );
         }
     }
@@ -679,7 +678,7 @@ fn native_online_targets_share_sums_and_actual_foreign_points() -> Result<()> {
         bridge_eval_commitment: EpAffine::generator(),
         pre_beta: Fp::from(20),
         v: Fp::from(21),
-        nested_challenges_partial: EpAffine::generator(),
+        nested_challenges_binding: EpAffine::generator(),
         nested_p_commitment: EpAffine::generator(),
         nested_a_commitment: EpAffine::generator(),
         nested_b_commitment: EpAffine::generator(),
@@ -736,7 +735,7 @@ fn native_online_targets_share_sums_and_actual_foreign_points() -> Result<()> {
             let compute_target = inputs.compute_v_bridge_ky(dr, &y, &stages, &unified_ky)?;
             let helper_target = inputs.online_helper_ky(dr, &y)?.unwrap();
             let points_target = inputs.bind_endoscalar_ky(dr, &y, &unified_ky)?;
-            let output = native::circuits::compute_v::Output::<_, C> {
+            let output = native::circuits::batch_eval::Output::<_, C> {
                 inherited_coordinates: FixedVec::new(vec![])?,
                 inherited_points: FixedVec::new(vec![])?,
                 online_auxiliaries: FixedVec::from_fn(|_| unreachable!("no later auxiliary phase")),
@@ -762,7 +761,7 @@ fn native_online_targets_share_sums_and_actual_foreign_points() -> Result<()> {
                 helper_target.value().take(),
                 ky::finish_extension_ky(actual, dr)?.value().take()
             );
-            let output = native::circuits::bind_endoscalar::Output::<_, C> {
+            let output = native::circuits::walk_step::FinalOutput::<_, C> {
                 unified: inputs.unified.clone(),
                 online_points: inputs.online_points.clone(),
             };
@@ -892,7 +891,7 @@ fn native_online_stage_targets_use_actual_extension_commitments() -> Result<()> 
             &[],
         )?;
         assert!(helper.is_none());
-        let output = nested::circuits::compute_v::Output::<_, C, P> {
+        let output = nested::circuits::batch_eval::Output::<_, C, P> {
             inherited_coordinates: FixedVec::new(vec![])?,
             unified: unified.clone(),
             online_values: FixedVec::from_fn(|_| unreachable!()),
@@ -993,7 +992,7 @@ fn nested_online_targets_share_the_actual_foreign_commitments() -> Result<()> {
                 &points,
                 &[],
             )?;
-            let output = nested::circuits::compute_v::Output::<_, C, P> {
+            let output = nested::circuits::batch_eval::Output::<_, C, P> {
                 inherited_coordinates: FixedVec::new(vec![])?,
                 unified: unified.clone(),
                 online_values: online_values.clone(),

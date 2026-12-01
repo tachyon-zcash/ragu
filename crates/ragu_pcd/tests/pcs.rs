@@ -39,11 +39,10 @@ type Evaluation<'a> = (String, &'a Poly, Commitment);
 fn expected_rx_order() -> Vec<RxIndex> {
     use RxIndex::*;
 
-    (0..nested::NumSteps::<crate::profile::Standard>::len())
-        .map(|step| EndoscalingStep(step.try_into().unwrap()))
+    (0..nested::NumStepCircuits::<crate::profile::Standard>::len())
+        .map(|step| WalkStep(step.try_into().unwrap()))
         .chain([
-            Collapse,
-            ComputeV,
+            Fold,
             EndoscalarStage,
             PointsStage,
             BridgePreamble,
@@ -63,11 +62,10 @@ fn expected_rx_order() -> Vec<RxIndex> {
 fn expected_circuit_order() -> Vec<InternalCircuitIndex> {
     use InternalCircuitIndex::*;
 
-    (0..nested::NumSteps::<crate::profile::Standard>::len())
-        .map(|step| EndoscalingStep(step.try_into().unwrap()))
+    (0..nested::NumStepCircuits::<crate::profile::Standard>::len())
+        .map(|step| WalkStep(step.try_into().unwrap()))
         .chain([
-            Collapse,
-            ComputeV,
+            Fold,
             EndoscalarStage,
             PointsStage,
             PointsFinalStaged,
@@ -401,13 +399,10 @@ mod folding {
             [Fq::ONE, Fq::ONE].into_iter()
         }
 
-        fn unified_ky(&self) -> impl Iterator<Item = Fq> + Clone {
+        fn collapse_ky(&self) -> impl Iterator<Item = Fq> {
             [self.left_unified, self.right_unified].into_iter()
         }
 
-        fn compute_v_ky(&self) -> impl Iterator<Item = Fq> {
-            self.unified_ky()
-        }
         fn online_helper_ky(&self) -> impl Iterator<Item = Fq> {
             core::iter::empty()
         }
@@ -691,8 +686,6 @@ mod folding {
                     dr,
                     left_c,
                     right_c,
-                    left_unified.clone(),
-                    right_unified.clone(),
                     left_unified,
                     right_unified,
                     None,
@@ -884,7 +877,7 @@ mod denominators {
 mod child_openings {
     //! The folded child PCS claims of a terminal proof are bound.
     //!
-    //! A root's native `compute_v` reads each child's claimed opening
+    //! A root's native `batch_eval` reads each child's claimed opening
     //! $p_c(u_c) = v_c$ off the preamble stage and $p_c(u)$ off the eval
     //! stage, and the decider never reads those wires directly. They are
     //! bound all the same: each stage reaches the transcript through its
@@ -972,7 +965,7 @@ mod challenge_stage {
     //!
     //! No nested circuit constrains a step's challenge stage, which carries
     //! the base-case sign beside the lifts. The step's parent binds it twice:
-    //! `bind_beta` holds the commitment the parent walks against the point
+    //! native `fold` holds the commitment the parent walks against the point
     //! the step's native binders exported, and the nested batch opens the
     //! stage polynomial against that walked commitment.
     //!
@@ -980,7 +973,7 @@ mod challenge_stage {
     //! with a $d$-wire that no nested circuit reads, and that the gate leaves
     //! free while its $c$-wire is zero. A child with an edited pad keeps every
     //! nested claim true, which the property asserts, and its native side is
-    //! untouched, so only the binding can reject it: `bind_beta` once the
+    //! untouched, so only the binding can reject it: native `fold` once the
     //! commitment is recomputed, the batch opening while it is left stale.
     //! At the root, which has no parent, the recomputed edit is left to the
     //! decider's challenge-stage equality alone.

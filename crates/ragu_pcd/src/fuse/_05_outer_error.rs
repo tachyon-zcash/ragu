@@ -92,10 +92,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         w: &ChallengeW<Element<'dr, D>>,
         y: &ChallengeY<Element<'dr, D>>,
         mu: &ChallengeMu<Element<'dr, D>>,
-        sponge_state_elements: FixedVec<
-            C::CircuitField,
-            ragu_primitives::poseidon::PoseidonStateLen<C::CircuitField, C::CircuitPoseidon>,
-        >,
         builder: &mut ProofBuilder<'_, C, R, B>,
     ) -> Result<(
         native::stages::outer_error::Witness<C, native::RevdotParameters<C::Profile>>,
@@ -127,7 +123,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         drop(native_claims);
 
         // The target of the fold randomizer's claim, which the inner error
-        // stage holds for `collapse`.
+        // stage holds for `fold`.
         let randomizer_c = native_inner_error_witness.randomizer_c;
         let (ky, collapsed) = Emulator::emulate_wireless(
             (
@@ -252,7 +248,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                     right_online_helper,
                 );
                 // The grid of targets, with the fold randomizer's, as
-                // `collapse` lays it out.
+                // `fold` lays it out.
                 let zero = Element::zero(dr);
                 let mut ky = revdot::randomized::<_, native::RevdotParameters<C::Profile>>(
                     native::claims::ky_values::<C::Profile, _>(&ky_source),
@@ -303,7 +299,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 error_terms,
                 collapsed,
                 ky,
-                sponge_state_elements,
             };
         self.compute_native_outer_error(rng, &native_outer_error_witness, builder)?;
 
@@ -432,7 +427,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                 // preamble holds.
                 let left_binding = ky::binding_ky(dr, &nested_y, &preamble.left.bound())?;
                 let right_binding = ky::binding_ky(dr, &nested_y, &preamble.right.bound())?;
-                // Build k(y) values in nested claim order: the `compute_v`
+                // Build k(y) values in nested claim order: the collapse
                 // circuit's over the children's online helper values and
                 // online batch commitments.
                 let (left_compute_v, left_online_helper) = ky::nested_online_ky::<_, _, C::Profile>(
@@ -464,8 +459,6 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                     dr,
                     left_c,
                     right_c,
-                    left_unified,
-                    right_unified,
                     left_compute_v,
                     right_compute_v,
                     left_online_helper,

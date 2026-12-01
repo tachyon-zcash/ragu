@@ -3,7 +3,7 @@
 //!
 //! This sets the native `query` stage containing the claimed evaluations at
 //! various points that are then relied on in the revdot claims infrastructure.
-//! (See the `compute_v` circuit.)
+//! (See the `batch_eval` circuit.)
 //!
 //! This phase of the fuse operation is also used to commit to the $m(W, x, y)$
 //! restriction.

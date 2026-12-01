@@ -65,8 +65,7 @@ fn check_targets<H: Header<Fp>>(
         let expected = ky::native_ky::<Pasta, WalletRank, H, HEADER_SIZE>(pcd, y).unwrap();
         let expected_nested = ky::NestedKy {
             c: pcd.proof().nested_c(),
-            unified: ky::nested_ky(pcd.proof(), nested_y).unwrap(),
-            compute_v: ky::nested_ky(pcd.proof(), nested_y).unwrap(),
+            collapse: ky::nested_ky(pcd.proof(), nested_y).unwrap(),
             online_helper: None,
             binding: None,
         };
@@ -81,7 +80,7 @@ fn check_targets<H: Header<Fp>>(
         assert_eq!(native.unified_bridge, expected.unified_bridge, "{label}");
         assert_eq!(native.unified, expected.unified, "{label}");
         assert_eq!(nested.c, expected_nested.c, "{label}");
-        assert_eq!(nested.unified, expected_nested.unified, "{label}");
+        assert_eq!(nested.collapse, expected_nested.collapse, "{label}");
 
         // Compare the finite target lists consumed by the claim builders,
         // including the raw claim's position relative to the circuit claims.

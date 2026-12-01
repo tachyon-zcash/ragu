@@ -270,12 +270,10 @@ pub(crate) struct ProofBuilder<'params, C: ProfiledCycle, R: Rank, B: Backend> {
     native_registry_xy_poly: Option<sparse::Polynomial<C::CircuitField, R>>,
     native_eval_rx: Option<sparse::Polynomial<C::CircuitField, R>>,
     native_p_poly: Option<sparse::Polynomial<C::CircuitField, R>>,
-    native_hashes_1_rx: Option<sparse::Polynomial<C::CircuitField, R>>,
-    native_hashes_2_rx: Option<sparse::Polynomial<C::CircuitField, R>>,
+    native_hashes_rx: Option<sparse::Polynomial<C::CircuitField, R>>,
     native_collapse_rx: Option<sparse::Polynomial<C::CircuitField, R>>,
     native_compute_v_rx: Option<sparse::Polynomial<C::CircuitField, R>>,
     native_bind_challenges_rxs: Option<Vec<sparse::Polynomial<C::CircuitField, R>>>,
-    native_bind_beta_rx: Option<sparse::Polynomial<C::CircuitField, R>>,
     native_bind_endoscalar_rx: Option<sparse::Polynomial<C::CircuitField, R>>,
     native_endoscaling_step_rxs: Option<Vec<sparse::Polynomial<C::CircuitField, R>>>,
     native_extension_circuit_rxs: Option<Vec<sparse::Polynomial<C::CircuitField, R>>>,
@@ -351,11 +349,10 @@ pub(crate) struct ProofBuilder<'params, C: ProfiledCycle, R: Rank, B: Backend> {
 
     // Nested challenge stage, and its commitment without the beta term
     nested_challenges_rx: Option<sparse::Polynomial<C::ScalarField, R>>,
-    nested_challenges_partial: Option<C::NestedCurve>,
+    nested_challenges_binding: Option<C::NestedCurve>,
 
     // Nested instance circuits
     nested_collapse_rx: Option<sparse::Polynomial<C::ScalarField, R>>,
-    nested_compute_v_rx: Option<sparse::Polynomial<C::ScalarField, R>>,
 
     // Nested endoscaling commitment caches (lazily computed from polynomials)
     nested_endoscaling_step_commitments: OnceCell<Vec<C::NestedCurve>>,
@@ -377,7 +374,6 @@ pub(crate) struct ProofBuilder<'params, C: ProfiledCycle, R: Rank, B: Backend> {
 
     // Nested instance circuit commitment caches
     nested_collapse_commitment: OnceCell<C::NestedCurve>,
-    nested_compute_v_commitment: OnceCell<C::NestedCurve>,
 
     // Challenges
     w: Option<C::CircuitField>,
@@ -400,12 +396,10 @@ pub(crate) struct ProofBuilder<'params, C: ProfiledCycle, R: Rank, B: Backend> {
     native_registry_xy_commitment: OnceCell<C::HostCurve>,
     native_eval_commitment: OnceCell<C::HostCurve>,
     native_p_commitment: OnceCell<C::HostCurve>,
-    native_hashes_1_commitment: OnceCell<C::HostCurve>,
-    native_hashes_2_commitment: OnceCell<C::HostCurve>,
+    native_hashes_commitment: OnceCell<C::HostCurve>,
     native_collapse_commitment: OnceCell<C::HostCurve>,
     native_compute_v_commitment: OnceCell<C::HostCurve>,
     native_bind_challenges_commitments: OnceCell<Vec<C::HostCurve>>,
-    native_bind_beta_commitment: OnceCell<C::HostCurve>,
     native_bind_endoscalar_commitment: OnceCell<C::HostCurve>,
     native_endoscaling_step_commitments: OnceCell<Vec<C::HostCurve>>,
     native_extension_circuit_commitments: OnceCell<Vec<C::HostCurve>>,
@@ -613,12 +607,10 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             native_registry_xy_poly: None,
             native_eval_rx: None,
             native_p_poly: None,
-            native_hashes_1_rx: None,
-            native_hashes_2_rx: None,
+            native_hashes_rx: None,
             native_collapse_rx: None,
             native_compute_v_rx: None,
             native_bind_challenges_rxs: None,
-            native_bind_beta_rx: None,
             native_bind_endoscalar_rx: None,
             native_endoscaling_step_rxs: None,
             native_extension_circuit_rxs: None,
@@ -667,9 +659,8 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             nested_registry_xy_poly: None,
             nested_p_poly: None,
             nested_challenges_rx: None,
-            nested_challenges_partial: None,
+            nested_challenges_binding: None,
             nested_collapse_rx: None,
-            nested_compute_v_rx: None,
             nested_endoscaling_step_commitments: OnceCell::new(),
             nested_extension_circuit_commitments: OnceCell::new(),
             nested_extension_stage_commitments: OnceCell::new(),
@@ -681,7 +672,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             nested_p_commitment: OnceCell::new(),
             nested_challenges_commitment: OnceCell::new(),
             nested_collapse_commitment: OnceCell::new(),
-            nested_compute_v_commitment: OnceCell::new(),
             w: None,
             y: None,
             z: None,
@@ -700,12 +690,10 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             native_registry_xy_commitment: OnceCell::new(),
             native_eval_commitment: OnceCell::new(),
             native_p_commitment: OnceCell::new(),
-            native_hashes_1_commitment: OnceCell::new(),
-            native_hashes_2_commitment: OnceCell::new(),
+            native_hashes_commitment: OnceCell::new(),
             native_collapse_commitment: OnceCell::new(),
             native_compute_v_commitment: OnceCell::new(),
             native_bind_challenges_commitments: OnceCell::new(),
-            native_bind_beta_commitment: OnceCell::new(),
             native_bind_endoscalar_commitment: OnceCell::new(),
             native_endoscaling_step_commitments: OnceCell::new(),
             native_extension_circuit_commitments: OnceCell::new(),
@@ -802,22 +790,13 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
     native_setter!(set_native_query_rx, native_query_rx);
     native_setter!(set_native_registry_xy_poly, native_registry_xy_poly);
     native_setter!(set_native_eval_rx, native_eval_rx);
-    native_setter!(set_native_hashes_1_rx, native_hashes_1_rx);
-    native_setter!(set_native_hashes_2_rx, native_hashes_2_rx);
+    native_setter!(set_native_hashes_rx, native_hashes_rx);
     native_setter!(set_native_collapse_rx, native_collapse_rx);
     native_setter!(set_native_compute_v_rx, native_compute_v_rx);
     setter!(
         set_native_bind_challenges_rxs,
         native_bind_challenges_rxs,
         Vec<sparse::Polynomial<C::CircuitField, R>>
-    );
-
-    native_setter!(set_native_bind_beta_rx, native_bind_beta_rx);
-    lazy_commitment!(
-        native,
-        native_bind_beta_commitment,
-        native_bind_beta_commitment,
-        native_bind_beta_rx
     );
 
     native_setter!(set_native_bind_endoscalar_rx, native_bind_endoscalar_rx);
@@ -1031,15 +1010,9 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
     );
     lazy_commitment!(
         native,
-        native_hashes_1_commitment,
-        native_hashes_1_commitment,
-        native_hashes_1_rx
-    );
-    lazy_commitment!(
-        native,
-        native_hashes_2_commitment,
-        native_hashes_2_commitment,
-        native_hashes_2_rx
+        native_hashes_commitment,
+        native_hashes_commitment,
+        native_hashes_rx
     );
     lazy_commitment!(
         native,
@@ -1325,13 +1298,13 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
         nested_challenges_rx
     );
     setter!(
-        set_nested_challenges_partial,
-        nested_challenges_partial,
+        set_nested_challenges_binding,
+        nested_challenges_binding,
         C::NestedCurve
     );
     getter!(
-        nested_challenges_partial,
-        nested_challenges_partial,
+        nested_challenges_binding,
+        nested_challenges_binding,
         C::NestedCurve
     );
     setter!(
@@ -1344,17 +1317,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
         nested_collapse_commitment,
         nested_collapse_commitment,
         nested_collapse_rx
-    );
-    setter!(
-        set_nested_compute_v_rx,
-        nested_compute_v_rx,
-        sparse::Polynomial<C::ScalarField, R>
-    );
-    lazy_commitment!(
-        nested,
-        nested_compute_v_commitment,
-        nested_compute_v_commitment,
-        nested_compute_v_rx
     );
 
     challenge_setter!(set_w, w, ChallengeW);
@@ -1414,12 +1376,10 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
         self.native_query_commitment();
         self.native_registry_xy_commitment();
         self.native_eval_commitment();
-        self.native_hashes_1_commitment();
-        self.native_hashes_2_commitment();
+        self.native_hashes_commitment();
         self.native_collapse_commitment();
         self.native_compute_v_commitment();
         self.native_bind_challenges_commitments();
-        self.native_bind_beta_commitment();
         self.native_bind_endoscalar_commitment();
         self.native_endoscaling_step_commitments();
         self.native_extension_circuit_commitments();
@@ -1449,7 +1409,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
         self.nested_p_commitment();
         self.nested_challenges_commitment();
         self.nested_collapse_commitment();
-        self.nested_compute_v_commitment();
 
         // What the step exposes of its online openings for the statement
         // claim's step binding: nothing for a profile without a statement
@@ -1550,12 +1509,10 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             native_registry_xy_poly: take!(native_registry_xy_poly),
             native_eval_rx: take!(native_eval_rx),
             native_p_poly: take!(native_p_poly),
-            native_hashes_1_rx: take!(native_hashes_1_rx),
-            native_hashes_2_rx: take!(native_hashes_2_rx),
-            native_collapse_rx: take!(native_collapse_rx),
+            native_hashes_rx: take!(native_hashes_rx),
+            native_collapse_rx: self.native_collapse_rx.into_iter().collect(),
             native_compute_v_rx: take!(native_compute_v_rx),
             native_bind_challenges_rxs: take!(native_bind_challenges_rxs),
-            native_bind_beta_rx: take!(native_bind_beta_rx),
             native_bind_endoscalar_rx: take!(native_bind_endoscalar_rx),
             native_endoscaling_step_rxs: take!(native_endoscaling_step_rxs),
             native_extension_circuit_rxs: take!(native_extension_circuit_rxs),
@@ -1599,9 +1556,8 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             nested_registry_xy_poly: take!(nested_registry_xy_poly),
             nested_p_poly: take!(nested_p_poly),
             nested_challenges_rx: take!(nested_challenges_rx),
-            nested_challenges_partial: take!(nested_challenges_partial),
+            nested_challenges_binding: take!(nested_challenges_binding),
             nested_collapse_rx: take!(nested_collapse_rx),
-            nested_compute_v_rx: take!(nested_compute_v_rx),
 
             nested_endoscaling_step_commitments: self
                 .nested_endoscaling_step_commitments
@@ -1632,7 +1588,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             nested_p_commitment: cached!(nested_p_commitment),
             nested_challenges_commitment: cached!(nested_challenges_commitment),
             nested_collapse_commitment: cached!(nested_collapse_commitment),
-            nested_compute_v_commitment: cached!(nested_compute_v_commitment),
 
             w: take!(w),
             y: take!(y),
@@ -1653,9 +1608,13 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
             native_registry_xy_commitment: cached!(native_registry_xy_commitment),
             native_eval_commitment: cached!(native_eval_commitment),
             native_p_commitment: cached!(native_p_commitment),
-            native_hashes_1_commitment: cached!(native_hashes_1_commitment),
-            native_hashes_2_commitment: cached!(native_hashes_2_commitment),
-            native_collapse_commitment: cached!(native_collapse_commitment),
+            native_hashes_commitment: cached!(native_hashes_commitment),
+            native_collapse_commitment: self
+                .native_collapse_commitment
+                .take()
+                .into_iter()
+                .map(Cached)
+                .collect(),
             native_compute_v_commitment: cached!(native_compute_v_commitment),
             native_bind_challenges_commitments: self
                 .native_bind_challenges_commitments
@@ -1664,7 +1623,6 @@ impl<'params, C: ProfiledCycle, R: Rank, B: Backend> ProofBuilder<'params, C, R,
                 .into_iter()
                 .map(Cached)
                 .collect(),
-            native_bind_beta_commitment: cached!(native_bind_beta_commitment),
             native_bind_endoscalar_commitment: cached!(native_bind_endoscalar_commitment),
             native_endoscaling_step_commitments: self
                 .native_endoscaling_step_commitments

@@ -2,23 +2,22 @@
 //!
 //! Besides the circuits that verify the native fold and batch, the native
 //! side walks the nested batch's commitments: the endoscaling steps of
-//! [`circuits::endoscaling_step`] fold the [`NUM_ENDOSCALING_POINTS`]
+//! [`circuits::walk_step`] fold the [`NUM_ENDOSCALING_POINTS`]
 //! nested-curve points of [`stages::points`] into $P_n$ by Horner's rule
-//! under $\beta$'s endoscalar, which [`circuits::bind_endoscalar`] ties to
+//! under $\beta$'s endoscalar, which [`circuits::walk_step::Final`] ties to
 //! `pre_beta`. The points are committed in stages the transcript absorbs
 //! before the challenges the nested openings are at (see
 //! [`stages::points`]). This mirrors the nested side's walk over the native
 //! batch.
 //!
-//! [`circuits::bind_endoscalar`] emits the bit and curve contracts the steps
+//! [`circuits::walk_step::Final`] emits the bit and curve contracts the steps
 //! share, and pins the walk's endpoint and this step's persistent points to
-//! the unified instance. [`circuits::bind_beta`] holds the children's walked
+//! the unified instance. [`circuits::fold`] holds the children's walked
 //! points against the children's unified instances.
 
 use alloc::vec::Vec;
 use core::marker::PhantomData;
 
-pub use circuits::bind_challenges::NUM_BINDERS;
 use ragu_circuits::{
     polynomials::Rank,
     registry::{CircuitIndex, RegistryBuilder},
@@ -58,7 +57,7 @@ impl<P: Profile> Len for NumPoints<P> {
 /// The endoscalings a native step performs in the standard profile: what
 /// fits a step beside the stages it reserves at the wallet rank. A
 /// profile sets its own ([`Profile::NATIVE_ENDOSCALINGS_PER_STEP`]).
-pub const ENDOSCALINGS_PER_STEP: usize = 8;
+pub const ENDOSCALINGS_PER_STEP: usize = 9;
 
 /// Length type for the endoscalings a native step performs in profile `P`.
 pub struct Endoscalings<P: Profile>(PhantomData<P>);
@@ -77,7 +76,7 @@ impl<P: Profile> Len for Endoscalings<P> {
 /// assertion below checks the pin is the fixed point, so a change to either
 /// batch that moves it fails to build here. The profile's shape rederives
 /// the whole cycle (see [`Shape`]).
-pub const NUM_ENDOSCALING_STEPS: usize = 9;
+pub const NUM_ENDOSCALING_STEPS: usize = 7;
 
 const _: () = assert!(
     endoscalar::num_steps(ENDOSCALINGS_PER_STEP, NUM_ENDOSCALING_POINTS) == NUM_ENDOSCALING_STEPS,
@@ -92,6 +91,24 @@ const _: () = assert!(
 /// the batch that fixed point gives. The standard profile's is
 /// [`NUM_ENDOSCALING_STEPS`].
 pub type NumSteps<P> = endoscalar::NumStepsLen<NumPoints<P>, Endoscalings<P>>;
+
+/// Number of standalone native walk circuits for a walk of `steps` steps.
+/// The final step runs in `bind_endoscalar`.
+pub(crate) const fn num_step_circuits(steps: usize) -> usize {
+    steps - 1
+}
+
+/// The standard profile's standalone native walk circuits.
+pub(crate) const NUM_ENDOSCALING_STEP_CIRCUITS: usize = num_step_circuits(NUM_ENDOSCALING_STEPS);
+
+/// Length type for the standalone native walk circuits of profile `P`.
+pub struct NumStepCircuits<P: Profile>(PhantomData<P>);
+
+impl<P: Profile> Len for NumStepCircuits<P> {
+    fn len() -> usize {
+        num_step_circuits(NumSteps::<P>::len())
+    }
+}
 
 /// Length type for the circuits of the profile's native extension.
 pub struct NumExtensionCircuits<P: Profile>(core::marker::PhantomData<P>);
@@ -131,19 +148,26 @@ fn try_fixed_vec<T, L: Len, E>(
     Ok(FixedVec::new(values).expect("the index range fixes the vector length"))
 }
 
-/// The native rx polynomials that are not endoscaling steps: the four
-/// hashing, collapse and compute-v circuits', the binders', bind-beta's,
-/// bind-endoscalar's and the eleven stages'.
+/// The native rx polynomials that are not endoscaling steps: the hash,
+/// collapse and compute-v circuits', the binders', bind-endoscalar's and
+/// the eleven stages'.
 ///
 /// The application's rx and its stage's are not among them: a step folds
 /// its own application claim and opens both polynomials itself, so a proof
 /// does not carry them to its parent.
-pub const NUM_FIXED_RX: usize = 17 + NUM_BINDERS;
+pub const NUM_FIXED_RX: usize = 15 + NUM_BINDERS;
 
-/// The native internal circuits that are not endoscaling steps: the rx
-/// polynomials' circuits and stages, the five final stage masks, and the
-/// application stage's mask and final mask.
-pub const NUM_FIXED_INTERNAL: usize = NUM_FIXED_RX + 5 + 2;
+/// The standalone binder completes the partial checked by batch_eval.
+pub const NUM_BINDERS: usize = 1;
+
+/// The length of the standalone binder list.
+pub type NumBinders = ConstLen<NUM_BINDERS>;
+
+/// Fixed internal circuits and masks before the walk and extensions.
+pub const NUM_FIXED_INTERNAL: usize = NUM_FIXED_RX + 6;
+
+/// The standalone native fold trace.
+pub type NumCollapse = ConstLen<1>;
 
 /// The minimum groups for the native quotient fold: fourteen groups with
 /// seven claims each provide room for 98 claims, and the fifteenth holds the
@@ -160,8 +184,8 @@ pub const FOLD_GROUP_SIZE: usize = 8;
 /// circuit's claim per child, and each mask's claim across both.
 pub fn num_claims<P: Profile>() -> usize {
     let extension = crate::profile::extension_lengths::<P>(false);
-    let circuits = 6 + NUM_BINDERS + NumSteps::<P>::len() + extension.circuits;
-    let masks = 18 + extension.masks;
+    let circuits = 4 + NUM_BINDERS + NumStepCircuits::<P>::len() + extension.circuits;
+    let masks = 17 + extension.masks;
     2 + 1 + 2 * circuits + masks
 }
 
@@ -214,14 +238,11 @@ pub mod stages {
 }
 
 pub mod circuits {
-    pub mod bind_beta;
+    pub mod batch_eval;
     pub mod bind_challenges;
-    pub mod bind_endoscalar;
-    pub mod collapse;
-    pub mod compute_v;
-    pub mod endoscaling_step;
-    pub mod hashes_1;
-    pub mod hashes_2;
+    pub mod fold;
+    pub mod transcript;
+    pub mod walk_step;
 }
 
 pub mod claims;
@@ -232,22 +253,17 @@ pub mod unified;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InternalCircuitIndex {
     // Native circuits
-    Hashes1Circuit,
-    Hashes2Circuit,
-    CollapseCircuit,
-    ComputeVCircuit,
+    TranscriptCircuit,
+    FoldCircuit,
+    BatchEvalCircuit,
     /// Nested challenge binding circuit at the given index (see
     /// [`bind_challenges`](circuits::bind_challenges)).
     BindChallengesCircuit(u32),
-    /// The children's nested beta binding circuit (see
-    /// [`bind_beta`](circuits::bind_beta)).
-    BindBetaCircuit,
-    /// The walk stage binding circuit (see
-    /// [`bind_endoscalar`](circuits::bind_endoscalar)).
-    BindEndoscalarCircuit,
+    /// The [final native walk step](circuits::walk_step::Final).
+    FinalWalkStepCircuit,
     /// A native endoscaling step (see
-    /// [`endoscaling_step`](circuits::endoscaling_step)).
-    EndoscalingStep(u32),
+    /// [`walk_step`](circuits::walk_step)).
+    WalkStep(u32),
     /// A circuit of the profile's native extension (see
     /// [`Extension`](crate::profile::Extension)).
     ExtensionCircuit(u32),
@@ -268,8 +284,6 @@ pub enum InternalCircuitIndex {
     OuterErrorFinalStaged,
     EvalFinalStaged,
     PointsWalkFinalStaged,
-    /// The preamble's final mask, under which `bind_beta` ends.
-    PreambleFinalStaged,
     // Application masks
     /// The mask of the application stage, which every step circuit reserves
     /// after its SYSTEM gate.
@@ -295,7 +309,7 @@ pub fn total_circuit_counts<P: Profile>(num_application_steps: usize) -> (usize,
 impl InternalCircuitIndex {
     /// The number of internal circuits registered by [`register_all`],
     /// equal to the number of variants in [`InternalCircuitIndex`].
-    pub const NUM: usize = NUM_FIXED_INTERNAL + NUM_ENDOSCALING_STEPS;
+    pub const NUM: usize = NUM_FIXED_INTERNAL + NUM_ENDOSCALING_STEP_CIRCUITS;
 
     /// All variants in canonical iteration order.
     ///
@@ -312,10 +326,9 @@ impl InternalCircuitIndex {
 
         let mut slots = [None; Self::NUM];
         let mut c = 0;
-        push(&mut slots, &mut c, Self::Hashes1Circuit);
-        push(&mut slots, &mut c, Self::Hashes2Circuit);
-        push(&mut slots, &mut c, Self::CollapseCircuit);
-        push(&mut slots, &mut c, Self::ComputeVCircuit);
+        push(&mut slots, &mut c, Self::TranscriptCircuit);
+        push(&mut slots, &mut c, Self::FoldCircuit);
+        push(&mut slots, &mut c, Self::BatchEvalCircuit);
         {
             let mut k = 0;
             while k < NUM_BINDERS {
@@ -323,12 +336,11 @@ impl InternalCircuitIndex {
                 k += 1;
             }
         }
-        push(&mut slots, &mut c, Self::BindBetaCircuit);
-        push(&mut slots, &mut c, Self::BindEndoscalarCircuit);
+        push(&mut slots, &mut c, Self::FinalWalkStepCircuit);
         {
             let mut step = 0;
-            while step < NUM_ENDOSCALING_STEPS {
-                push(&mut slots, &mut c, Self::EndoscalingStep(step as u32));
+            while step < NUM_ENDOSCALING_STEP_CIRCUITS {
+                push(&mut slots, &mut c, Self::WalkStep(step as u32));
                 step += 1;
             }
         }
@@ -347,7 +359,6 @@ impl InternalCircuitIndex {
         push(&mut slots, &mut c, Self::OuterErrorFinalStaged);
         push(&mut slots, &mut c, Self::EvalFinalStaged);
         push(&mut slots, &mut c, Self::PointsWalkFinalStaged);
-        push(&mut slots, &mut c, Self::PreambleFinalStaged);
         push(&mut slots, &mut c, Self::ApplicationStage);
         push(&mut slots, &mut c, Self::ApplicationFinalStaged);
         assert!(c == Self::NUM);
@@ -358,18 +369,18 @@ impl InternalCircuitIndex {
     /// profile `P`, equal to the length of [`all`](Self::all).
     pub fn num<P: Profile>() -> usize {
         NUM_FIXED_INTERNAL
-            + NumSteps::<P>::len()
+            + NumStepCircuits::<P>::len()
             + crate::profile::native_extension::<P>().internal()
     }
 
     /// All variants in canonical iteration order, for profile `P`:
-    /// [`ALL`](Self::ALL) with the walk resized to the profile's steps, the
-    /// profile's extension circuits after the walk and its masks last.
+    /// [`ALL`](Self::ALL) with the profile's walk count,
+    /// its extension circuits after the walk and its masks last.
     /// The index tests compare this order with [`Self::circuit_index`].
     pub fn all<P: Profile>() -> Vec<Self> {
         let extension = crate::profile::native_extension::<P>();
         let all = Self::all_with(
-            NumSteps::<P>::len(),
+            NumStepCircuits::<P>::len(),
             extension.circuits.len(),
             extension.masks(),
         );
@@ -377,18 +388,17 @@ impl InternalCircuitIndex {
         all
     }
 
-    /// [`ALL`](Self::ALL) with the walk resized to `num_steps` steps,
-    /// `circuits` extension circuits after it and `masks` extension
+    /// [`ALL`](Self::ALL) with `num_steps` walk steps, `circuits` extension circuits after the walk and `masks` extension
     /// masks after the fuse's masks.
     pub(crate) fn all_with(num_steps: usize, circuits: usize, masks: usize) -> Vec<Self> {
         let mut all = Vec::with_capacity(NUM_FIXED_INTERNAL + num_steps + circuits + masks);
         for &id in &Self::ALL {
             match id {
-                Self::EndoscalingStep(0) => {
-                    all.extend((0..num_steps as u32).map(Self::EndoscalingStep));
+                Self::WalkStep(0) => {
+                    all.extend((0..num_steps as u32).map(Self::WalkStep));
                     all.extend((0..circuits as u32).map(Self::ExtensionCircuit));
                 }
-                Self::EndoscalingStep(_) => {}
+                Self::WalkStep(_) => {}
                 id => all.push(id),
             }
         }
@@ -399,19 +409,17 @@ impl InternalCircuitIndex {
     /// The registry index of `self` in profile `P`.
     pub fn circuit_index<P: Profile>(self) -> CircuitIndex {
         use InternalCircuitIndex::*;
-        let steps = NumSteps::<P>::len();
+        let steps = NumStepCircuits::<P>::len();
         let extension = crate::profile::extension_lengths::<P>(false);
-        let endoscaling = 6 + NUM_BINDERS;
+        let endoscaling = 4 + NUM_BINDERS;
         let mask = endoscaling + steps + extension.circuits;
         let pos = match self {
-            Hashes1Circuit => 0,
-            Hashes2Circuit => 1,
-            CollapseCircuit => 2,
-            ComputeVCircuit => 3,
-            BindChallengesCircuit(i) => 4 + super::checked_index(i, NUM_BINDERS),
-            BindBetaCircuit => 4 + NUM_BINDERS,
-            BindEndoscalarCircuit => 5 + NUM_BINDERS,
-            EndoscalingStep(i) => endoscaling + super::checked_index(i, steps),
+            TranscriptCircuit => 0,
+            FoldCircuit => 1,
+            BatchEvalCircuit => 2,
+            BindChallengesCircuit(i) => 3 + super::checked_index(i, NUM_BINDERS),
+            FinalWalkStepCircuit => endoscaling - 1,
+            WalkStep(i) => endoscaling + super::checked_index(i, steps),
             ExtensionCircuit(i) => {
                 endoscaling + steps + super::checked_index(i, extension.circuits)
             }
@@ -430,10 +438,9 @@ impl InternalCircuitIndex {
             OuterErrorFinalStaged => mask + 12,
             EvalFinalStaged => mask + 13,
             PointsWalkFinalStaged => mask + 14,
-            PreambleFinalStaged => mask + 15,
-            ApplicationStage => mask + 16,
-            ApplicationFinalStaged => mask + 17,
-            ExtensionMask(i) => mask + 18 + super::checked_index(i, extension.masks),
+            ApplicationStage => mask + 15,
+            ApplicationFinalStaged => mask + 16,
+            ExtensionMask(i) => mask + 17 + super::checked_index(i, extension.masks),
         };
         CircuitIndex::new(pos)
     }
@@ -444,14 +451,12 @@ impl InternalCircuitIndex {
     pub fn is_mask(self) -> bool {
         use InternalCircuitIndex::*;
         match self {
-            Hashes1Circuit
-            | Hashes2Circuit
-            | CollapseCircuit
-            | ComputeVCircuit
+            TranscriptCircuit
+            | FoldCircuit
+            | BatchEvalCircuit
             | BindChallengesCircuit(_)
-            | BindBetaCircuit
-            | BindEndoscalarCircuit
-            | EndoscalingStep(_)
+            | FinalWalkStepCircuit
+            | WalkStep(_)
             | ExtensionCircuit(_) => false,
             PreambleStage
             | InnerErrorStage
@@ -468,7 +473,6 @@ impl InternalCircuitIndex {
             | OuterErrorFinalStaged
             | EvalFinalStaged
             | PointsWalkFinalStaged
-            | PreambleFinalStaged
             | ApplicationStage
             | ApplicationFinalStaged
             | ExtensionMask(_) => true,
@@ -484,15 +488,13 @@ impl InternalCircuitIndex {
 /// construct from a closure.
 #[derive(Clone)]
 pub struct InternalCircuitValues<T, P: Profile> {
-    pub hashes_1_circuit: T,
-    pub hashes_2_circuit: T,
-    pub collapse_circuit: T,
+    pub hashes_circuit: T,
+    pub collapse_circuit: FixedVec<T, NumCollapse>,
     pub compute_v_circuit: T,
-    pub bind_challenges_circuits: [T; NUM_BINDERS],
-    pub bind_beta_circuit: T,
+    pub bind_challenges_circuits: FixedVec<T, NumBinders>,
     pub bind_endoscalar_circuit: T,
-    /// One per endoscaling step of the profile the values were built for.
-    pub endoscaling_step_circuits: FixedVec<T, NumSteps<P>>,
+    /// One per standalone endoscaling step of the profile.
+    pub endoscaling_step_circuits: FixedVec<T, NumStepCircuits<P>>,
     /// One per circuit of the profile's native extension.
     pub extension_circuits: FixedVec<T, NumExtensionCircuits<P>>,
     pub preamble_stage: T,
@@ -507,10 +509,9 @@ pub struct InternalCircuitValues<T, P: Profile> {
     pub points_f_stage: T,
     pub points_walk_stage: T,
     pub inner_error_final_staged: T,
-    pub outer_error_final_staged: T,
+    pub outer_error_final_staged: FixedVec<T, NumCollapse>,
     pub eval_final_staged: T,
     pub points_walk_final_staged: T,
-    pub preamble_final_staged: T,
     pub application_stage: T,
     pub application_final_staged: T,
     /// One per mask of the profile's native extension.
@@ -538,14 +539,12 @@ impl<T, P: Profile> InternalCircuitValues<T, P> {
     pub fn get(&self, id: InternalCircuitIndex) -> &T {
         use InternalCircuitIndex::*;
         match id {
-            Hashes1Circuit => &self.hashes_1_circuit,
-            Hashes2Circuit => &self.hashes_2_circuit,
-            CollapseCircuit => &self.collapse_circuit,
-            ComputeVCircuit => &self.compute_v_circuit,
+            TranscriptCircuit => &self.hashes_circuit,
+            FoldCircuit => &self.collapse_circuit[0],
+            BatchEvalCircuit => &self.compute_v_circuit,
             BindChallengesCircuit(k) => &self.bind_challenges_circuits[k as usize],
-            BindBetaCircuit => &self.bind_beta_circuit,
-            BindEndoscalarCircuit => &self.bind_endoscalar_circuit,
-            EndoscalingStep(step) => &self.endoscaling_step_circuits[step as usize],
+            FinalWalkStepCircuit => &self.bind_endoscalar_circuit,
+            WalkStep(step) => &self.endoscaling_step_circuits[step as usize],
             ExtensionCircuit(k) => &self.extension_circuits[k as usize],
             PreambleStage => &self.preamble_stage,
             InnerErrorStage => &self.inner_error_stage,
@@ -559,10 +558,9 @@ impl<T, P: Profile> InternalCircuitValues<T, P> {
             PointsFStage => &self.points_f_stage,
             PointsWalkStage => &self.points_walk_stage,
             InnerErrorFinalStaged => &self.inner_error_final_staged,
-            OuterErrorFinalStaged => &self.outer_error_final_staged,
+            OuterErrorFinalStaged => &self.outer_error_final_staged[0],
             EvalFinalStaged => &self.eval_final_staged,
             PointsWalkFinalStaged => &self.points_walk_final_staged,
-            PreambleFinalStaged => &self.preamble_final_staged,
             ApplicationStage => &self.application_stage,
             ApplicationFinalStaged => &self.application_final_staged,
             ExtensionMask(j) => &self.extension_masks[j as usize],
@@ -587,20 +585,12 @@ impl<T, P: Profile> InternalCircuitValues<T, P> {
     ) -> core::result::Result<Self, E> {
         use InternalCircuitIndex::*;
         Ok(InternalCircuitValues {
-            hashes_1_circuit: f(Hashes1Circuit)?,
-            hashes_2_circuit: f(Hashes2Circuit)?,
-            collapse_circuit: f(CollapseCircuit)?,
-            compute_v_circuit: f(ComputeVCircuit)?,
-            bind_challenges_circuits: {
-                let mut out = [(); NUM_BINDERS].map(|()| None);
-                for (k, slot) in out.iter_mut().enumerate() {
-                    *slot = Some(f(BindChallengesCircuit(k as u32))?);
-                }
-                out.map(|slot| slot.expect("filled"))
-            },
-            bind_beta_circuit: f(BindBetaCircuit)?,
-            bind_endoscalar_circuit: f(BindEndoscalarCircuit)?,
-            endoscaling_step_circuits: try_fixed_vec(|step| f(EndoscalingStep(step as u32)))?,
+            hashes_circuit: f(TranscriptCircuit)?,
+            collapse_circuit: try_fixed_vec(|_| f(FoldCircuit))?,
+            compute_v_circuit: f(BatchEvalCircuit)?,
+            bind_challenges_circuits: try_fixed_vec(|k| f(BindChallengesCircuit(k as u32)))?,
+            bind_endoscalar_circuit: f(FinalWalkStepCircuit)?,
+            endoscaling_step_circuits: try_fixed_vec(|step| f(WalkStep(step as u32)))?,
             extension_circuits: try_fixed_vec(|k| f(ExtensionCircuit(k as u32)))?,
             preamble_stage: f(PreambleStage)?,
             inner_error_stage: f(InnerErrorStage)?,
@@ -614,10 +604,9 @@ impl<T, P: Profile> InternalCircuitValues<T, P> {
             points_f_stage: f(PointsFStage)?,
             points_walk_stage: f(PointsWalkStage)?,
             inner_error_final_staged: f(InnerErrorFinalStaged)?,
-            outer_error_final_staged: f(OuterErrorFinalStaged)?,
+            outer_error_final_staged: try_fixed_vec(|_| f(OuterErrorFinalStaged))?,
             eval_final_staged: f(EvalFinalStaged)?,
             points_walk_final_staged: f(PointsWalkFinalStaged)?,
-            preamble_final_staged: f(PreambleFinalStaged)?,
             application_stage: f(ApplicationStage)?,
             application_final_staged: f(ApplicationFinalStaged)?,
             extension_masks: try_fixed_vec(|j| f(ExtensionMask(j as u32)))?,
@@ -629,18 +618,15 @@ impl<T, P: Profile> InternalCircuitValues<T, P> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RxIndex {
     // Circuits
-    Hashes1,
-    Hashes2,
-    Collapse,
-    ComputeV,
+    Transcript,
+    Fold,
+    BatchEval,
     /// A nested challenge binding circuit's rx polynomial.
     BindChallenges(u32),
-    /// The nested beta binding circuit's rx polynomial.
-    BindBeta,
     /// The endoscalar binding circuit's rx polynomial.
-    BindEndoscalar,
+    FinalWalkStep,
     /// A native endoscaling step's rx polynomial.
-    EndoscalingStep(u32),
+    WalkStep(u32),
     /// The rx polynomial of a circuit of the profile's native extension.
     ExtensionCircuit(u32),
     // Stages
@@ -672,7 +658,7 @@ pub enum RxIndex {
 
 impl RxIndex {
     /// The number of rx polynomial components.
-    pub const NUM: usize = NUM_FIXED_RX + NUM_ENDOSCALING_STEPS;
+    pub const NUM: usize = NUM_FIXED_RX + NUM_ENDOSCALING_STEP_CIRCUITS;
 
     /// All variants in canonical order.
     ///
@@ -687,10 +673,9 @@ impl RxIndex {
 
         let mut slots = [None; Self::NUM];
         let mut c = 0;
-        push(&mut slots, &mut c, Self::Hashes1);
-        push(&mut slots, &mut c, Self::Hashes2);
-        push(&mut slots, &mut c, Self::Collapse);
-        push(&mut slots, &mut c, Self::ComputeV);
+        push(&mut slots, &mut c, Self::Transcript);
+        push(&mut slots, &mut c, Self::Fold);
+        push(&mut slots, &mut c, Self::BatchEval);
         {
             let mut k = 0;
             while k < NUM_BINDERS {
@@ -698,12 +683,11 @@ impl RxIndex {
                 k += 1;
             }
         }
-        push(&mut slots, &mut c, Self::BindBeta);
-        push(&mut slots, &mut c, Self::BindEndoscalar);
+        push(&mut slots, &mut c, Self::FinalWalkStep);
         {
             let mut step = 0;
-            while step < NUM_ENDOSCALING_STEPS {
-                push(&mut slots, &mut c, Self::EndoscalingStep(step as u32));
+            while step < NUM_ENDOSCALING_STEP_CIRCUITS {
+                push(&mut slots, &mut c, Self::WalkStep(step as u32));
                 step += 1;
             }
         }
@@ -728,13 +712,13 @@ impl RxIndex {
     }
 
     /// All variants in canonical order, for profile `P`: [`ALL`](Self::ALL)
-    /// with the walk resized to the profile's steps, then the profile's
+    /// with the profile's walk count, then the profile's
     /// extension circuits' and stages' polynomials.
     /// The index tests compare this order with [`Self::position`].
     pub fn all<P: Profile>() -> Vec<Self> {
         let extension = crate::profile::native_extension::<P>();
         let all = Self::all_with(
-            NumSteps::<P>::len(),
+            NumStepCircuits::<P>::len(),
             extension.circuits.len(),
             extension.stages,
         );
@@ -742,17 +726,15 @@ impl RxIndex {
         all
     }
 
-    /// [`ALL`](Self::ALL) with the walk resized to `num_steps` steps, then
+    /// [`ALL`](Self::ALL) with `num_steps` walk steps, then
     /// `circuits` extension circuits' and `stages` extension stages'
     /// polynomials.
     pub(crate) fn all_with(num_steps: usize, circuits: usize, stages: usize) -> Vec<Self> {
         let mut all = Vec::with_capacity(NUM_FIXED_RX + num_steps + circuits + stages);
         for &id in &Self::ALL {
             match id {
-                Self::EndoscalingStep(0) => {
-                    all.extend((0..num_steps as u32).map(Self::EndoscalingStep))
-                }
-                Self::EndoscalingStep(_) => {}
+                Self::WalkStep(0) => all.extend((0..num_steps as u32).map(Self::WalkStep)),
+                Self::WalkStep(_) => {}
                 id => all.push(id),
             }
         }
@@ -766,18 +748,16 @@ impl RxIndex {
     /// The position of `self` in [`all`](Self::all), for profile `P`.
     pub fn position<P: Profile>(self) -> usize {
         use RxIndex::*;
-        let steps = NumSteps::<P>::len();
-        let endoscaling = 6 + NUM_BINDERS;
+        let steps = NumStepCircuits::<P>::len();
+        let endoscaling = 4 + NUM_BINDERS;
         let stages = endoscaling + steps;
         match self {
-            Hashes1 => 0,
-            Hashes2 => 1,
-            Collapse => 2,
-            ComputeV => 3,
-            BindChallenges(i) => 4 + super::checked_index(i, NUM_BINDERS),
-            BindBeta => 4 + NUM_BINDERS,
-            BindEndoscalar => 5 + NUM_BINDERS,
-            EndoscalingStep(i) => endoscaling + super::checked_index(i, steps),
+            Transcript => 0,
+            Fold => 1,
+            BatchEval => 2,
+            BindChallenges(i) => 3 + super::checked_index(i, NUM_BINDERS),
+            FinalWalkStep => endoscaling - 1,
+            WalkStep(i) => endoscaling + super::checked_index(i, steps),
             Preamble => stages,
             InnerError => stages + 1,
             OuterError => stages + 2,
@@ -814,15 +794,13 @@ impl RxIndex {
 /// [`try_from_fn`](Self::try_from_fn) to construct from a closure.
 #[derive(Clone)]
 pub struct RxValues<T, P: Profile> {
-    pub hashes_1: T,
-    pub hashes_2: T,
-    pub collapse: T,
+    pub hashes: T,
+    pub collapse: FixedVec<T, NumCollapse>,
     pub compute_v: T,
-    pub bind_challenges: [T; NUM_BINDERS],
-    pub bind_beta: T,
+    pub bind_challenges: FixedVec<T, NumBinders>,
     pub bind_endoscalar: T,
-    /// One per endoscaling step of the profile the values were built for.
-    pub endoscaling_steps: FixedVec<T, NumSteps<P>>,
+    /// One per standalone endoscaling step of the profile.
+    pub endoscaling_steps: FixedVec<T, NumStepCircuits<P>>,
     pub preamble: T,
     pub inner_error: T,
     pub outer_error: T,
@@ -860,14 +838,12 @@ impl<T, P: Profile> RxValues<T, P> {
     pub fn get(&self, id: RxIndex) -> &T {
         use RxIndex::*;
         match id {
-            Hashes1 => &self.hashes_1,
-            Hashes2 => &self.hashes_2,
-            Collapse => &self.collapse,
-            ComputeV => &self.compute_v,
+            Transcript => &self.hashes,
+            Fold => &self.collapse[0],
+            BatchEval => &self.compute_v,
             BindChallenges(k) => &self.bind_challenges[k as usize],
-            BindBeta => &self.bind_beta,
-            BindEndoscalar => &self.bind_endoscalar,
-            EndoscalingStep(step) => &self.endoscaling_steps[step as usize],
+            FinalWalkStep => &self.bind_endoscalar,
+            WalkStep(step) => &self.endoscaling_steps[step as usize],
             Preamble => &self.preamble,
             InnerError => &self.inner_error,
             OuterError => &self.outer_error,
@@ -901,20 +877,12 @@ impl<T, P: Profile> RxValues<T, P> {
     ) -> core::result::Result<Self, E> {
         use RxIndex::*;
         Ok(RxValues {
-            hashes_1: f(Hashes1)?,
-            hashes_2: f(Hashes2)?,
-            collapse: f(Collapse)?,
-            compute_v: f(ComputeV)?,
-            bind_challenges: {
-                let mut out = [(); NUM_BINDERS].map(|()| None);
-                for (k, slot) in out.iter_mut().enumerate() {
-                    *slot = Some(f(BindChallenges(k as u32))?);
-                }
-                out.map(|slot| slot.expect("filled"))
-            },
-            bind_beta: f(BindBeta)?,
-            bind_endoscalar: f(BindEndoscalar)?,
-            endoscaling_steps: try_fixed_vec(|step| f(EndoscalingStep(step as u32)))?,
+            hashes: f(Transcript)?,
+            collapse: try_fixed_vec(|_| f(Fold))?,
+            compute_v: f(BatchEval)?,
+            bind_challenges: try_fixed_vec(|k| f(BindChallenges(k as u32)))?,
+            bind_endoscalar: f(FinalWalkStep)?,
+            endoscaling_steps: try_fixed_vec(|step| f(WalkStep(step as u32)))?,
             preamble: f(Preamble)?,
             inner_error: f(InnerError)?,
             outer_error: f(OuterError)?,
@@ -975,6 +943,7 @@ pub fn register_all<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize
     // or, for a profile that pages it, its last page here and its other
     // pages and their masks in the extension's slots.
     use crate::profile::paging;
+    type Revdot<C> = RevdotParameters<<C as ProfiledCycle>::Profile>;
     let mut pages = paging::Registrar::new::<C::Profile>(false);
     // The profile's extension circuits in pages are cut and held to their
     // unpaged circuits here, once, and each page registered at its slot.
@@ -985,9 +954,9 @@ pub fn register_all<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize
         InternalCircuitIndex::all::<C::Profile>()
             .into_iter()
             .filter_map(|id| match id {
-                InternalCircuitIndex::EndoscalingStep(step) => Some(
-                    circuits::endoscaling_step::Circuit::<C, R>::new(step as usize),
-                ),
+                InternalCircuitIndex::WalkStep(step) => {
+                    Some(circuits::walk_step::Circuit::<C, R>::new(step as usize))
+                }
                 _ => None,
             })
             .collect(),
@@ -1081,9 +1050,6 @@ pub fn register_all<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize
             EvalFinalStaged => {
                 registry.register_mask(stages::eval::Stage::<C, R, HEADER_SIZE>::final_mask()?)
             }
-            PreambleFinalStaged => {
-                registry.register_mask(stages::preamble::Stage::<C, R, HEADER_SIZE>::final_mask()?)
-            }
             PointsBindingStage => registry.register_mask(<stages::points::BindingStage<
                 C::NestedCurve,
                 C::Profile,
@@ -1119,44 +1085,33 @@ pub fn register_all<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize
                 C::Profile,
             > as StageExt<C::CircuitField, R>>::final_mask(
             )?),
-            BindEndoscalarCircuit => {
-                pages.circuit(registry, circuits::bind_endoscalar::Circuit::<C, R>::new())?
+            FinalWalkStepCircuit => {
+                pages.circuit(registry, circuits::walk_step::Final::<C, R>::new())?
             }
-            EndoscalingStep(step) => pages.circuit(
+            WalkStep(step) => pages.circuit(
                 registry,
-                circuits::endoscaling_step::Circuit::<C, R>::new(step as usize),
+                circuits::walk_step::Circuit::<C, R>::new(step as usize),
             )?,
-            Hashes1Circuit => pages.circuit(
+            TranscriptCircuit => pages.circuit(
                 registry,
-                circuits::hashes_1::Circuit::<C, R, HEADER_SIZE, RevdotParameters<C::Profile>>::new(
+                circuits::transcript::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(
                     params,
                     log2_circuits,
                 ),
             )?,
-            Hashes2Circuit => pages.circuit(
+            FoldCircuit => pages.circuit(
                 registry,
-                circuits::hashes_2::Circuit::<C, R, HEADER_SIZE, RevdotParameters<C::Profile>>::new(
-                    params,
-                ),
+                circuits::fold::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params),
             )?,
-            CollapseCircuit => pages.circuit(
+            BatchEvalCircuit => pages.circuit(
                 registry,
-                circuits::collapse::Circuit::<C, R, HEADER_SIZE, RevdotParameters<C::Profile>>::new(
-                ),
-            )?,
-            ComputeVCircuit => pages.circuit(
-                registry,
-                circuits::compute_v::Circuit::<C, R, HEADER_SIZE>::new(),
+                circuits::batch_eval::Circuit::<C, R, HEADER_SIZE>::new(params),
             )?,
             BindChallengesCircuit(k) => {
                 crate::with_binder!(k, C, R, HEADER_SIZE, params, |circuit| {
                     pages.circuit(registry, circuit)?
                 })
             }
-            BindBetaCircuit => pages.circuit(
-                registry,
-                circuits::bind_beta::Circuit::<C, R, HEADER_SIZE>::new(params),
-            )?,
         };
     }
     extension.check_registered("native", &extension_circuits, &extension_masks)?;

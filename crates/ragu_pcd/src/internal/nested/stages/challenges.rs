@@ -16,7 +16,7 @@
 //! That recomputation is split between the proof's own `bind_challenges`
 //! circuits, which cover the challenges squeezed before `pre_beta` and
 //! the sign and export their sum through the unified instance, and the
-//! parent's `bind_beta`, which adds `pre_beta`'s term and holds the result
+//! parent's native `fold`, which adds `pre_beta`'s term and holds the result
 //! against the commitment it walks: `pre_beta` is squeezed after the native
 //! `eval` stage carrying the binders' partials is committed.
 //!
@@ -28,14 +28,14 @@
 //! the native side, by the step's parent.
 //!
 //! - The commitment the parent walks for the stage is the recomputed point.
-//!   `bind_beta` enforces the two equal on the [`BindingStage`]'s copy, and
+//!   native `fold` enforces the two equal on the [`BindingStage`]'s copy, and
 //!   the sign in that point is the one the step's last `bind_challenges`
 //!   circuit derived from the step's input headers.
 //! - The parent's endoscaling steps fold that same copy into its $P_n$, the
 //!   commitment its nested batch opens. The batch opens the stage polynomial
 //!   at the parent's $x_n z_n$, with the step's other rx polynomials
 //!   ([`Batch::queries`]).
-//! - The parent's nested `compute_v` adds the opened evaluation to each of
+//! - The parent's nested `fold` adds the opened evaluation to each of
 //!   the step's collapse and compute-v claims, and holds the fold of
 //!   its children's claims against its own $A_n(x_n z_n)$.
 //!

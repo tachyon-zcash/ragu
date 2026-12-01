@@ -43,12 +43,10 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
                 OuterError => &mut self.native_outer_error_rx,
                 Query => &mut self.native_query_rx,
                 Eval => &mut self.native_eval_rx,
-                Hashes1 => &mut self.native_hashes_1_rx,
-                Hashes2 => &mut self.native_hashes_2_rx,
-                Collapse => &mut self.native_collapse_rx,
+                Hashes => &mut self.native_hashes_rx,
+                Collapse => &mut self.native_collapse_rx[0],
                 ComputeV => &mut self.native_compute_v_rx,
                 BindChallenges(k) => &mut self.native_bind_challenges_rxs[k as usize],
-                BindBeta => &mut self.native_bind_beta_rx,
                 BindEndoscalar => &mut self.native_bind_endoscalar_rx,
                 EndoscalingStep(step) => &mut self.native_endoscaling_step_rxs[step as usize],
                 ExtensionCircuit(k) => &mut self.native_extension_circuit_rxs[k as usize],
@@ -113,7 +111,6 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
             ExtensionCircuit(k) => &mut self.nested_extension_circuit_rxs[k as usize],
             ExtensionStage(k) => &mut self.nested_extension_stage_rxs[k as usize],
             Collapse => &mut self.nested_collapse_rx,
-            ComputeV => &mut self.nested_compute_v_rx,
             EndoscalarStage => &mut self.nested_endoscalar_rx,
             PointsStage => Arc::make_mut(&mut self.nested_points_rx),
             BridgePreamble => Arc::make_mut(&mut self.bridge_preamble_rx),
@@ -130,8 +127,8 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
     }
 
     /// The nested challenge stage's exported partial binding, mutably.
-    pub(crate) fn nested_challenges_partial_mut(&mut self) -> &mut C::NestedCurve {
-        &mut self.nested_challenges_partial
+    pub(crate) fn nested_challenges_binding_mut(&mut self) -> &mut C::NestedCurve {
+        &mut self.nested_challenges_binding
     }
 
     /// The proof's `index`-th online polynomial, mutably, or `None` past
@@ -174,12 +171,10 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
                 OuterError => &mut self.native_outer_error_commitment.0,
                 Query => &mut self.native_query_commitment.0,
                 Eval => &mut self.native_eval_commitment.0,
-                Hashes1 => &mut self.native_hashes_1_commitment.0,
-                Hashes2 => &mut self.native_hashes_2_commitment.0,
-                Collapse => &mut self.native_collapse_commitment.0,
+                Hashes => &mut self.native_hashes_commitment.0,
+                Collapse => &mut self.native_collapse_commitment[0].0,
                 ComputeV => &mut self.native_compute_v_commitment.0,
                 BindChallenges(k) => &mut self.native_bind_challenges_commitments[k as usize].0,
-                BindBeta => &mut self.native_bind_beta_commitment.0,
                 BindEndoscalar => &mut self.native_bind_endoscalar_commitment.0,
                 EndoscalingStep(step) => {
                     &mut self.native_endoscaling_step_commitments[step as usize].0
@@ -214,7 +209,6 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
                 ExtensionCircuit(k) => &mut self.nested_extension_circuit_commitments[k as usize].0,
                 ExtensionStage(k) => &mut self.nested_extension_stage_commitments[k as usize].0,
                 Collapse => &mut self.nested_collapse_commitment.0,
-                ComputeV => &mut self.nested_compute_v_commitment.0,
                 EndoscalarStage => &mut self.nested_endoscalar_commitment.0,
                 PointsStage => &mut self.nested_points_commitment.0,
                 BridgePreamble => &mut self.bridge_preamble_commitment,

@@ -48,8 +48,7 @@ use crate::{
             stages::points::{self as native_points, Inputs, WalkWitness},
         },
         nested::{
-            self, EndoscalingStep, EndoscalingStepWitness, NumPoints, NumSteps, PointsStage,
-            PointsWitness, pcs,
+            self, NumPoints, NumStepCircuits, PointsStage, PointsWitness, circuits::walk_step, pcs,
         },
     },
     profile::{Profile, ProfiledCycle},
@@ -266,7 +265,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             acc.acc(&randomizer.mask, randomizer.mask_commitment);
 
             // The online slots, in slot order, whose commitments the nested
-            // `collapse` circuit walks off the preamble bridge stage.
+            // `fold` circuit walks off the preamble bridge stage.
             let polys = online::polys(left, right, builder.online_polynomials());
             let commitments = online::commitments(left, right, builder.online_commitments());
             for (poly, commitment) in polys.into_iter().zip(commitments) {
@@ -387,7 +386,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             &witness,
         )?;
 
-        let num_steps = NumSteps::<C::Profile>::len();
+        let num_steps = NumStepCircuits::<C::Profile>::len();
         let mut step_rxs = Vec::with_capacity(num_steps);
         let (registry, points) = (&self.nested_registry, &witness);
         // A paged step is traced once for each of its pages.
@@ -395,9 +394,9 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             let mut pages = builder.take_nested_pages(&self.nested_plans);
             for step in 0..num_steps {
                 let (step_rx, _) = pages.prove(
-                    MultiStage::new(EndoscalingStep::<C::HostCurve, R, C::Profile>::new(step)),
+                    MultiStage::new(walk_step::Circuit::<C::HostCurve, R, C::Profile>::new(step)),
                     registry,
-                    || EndoscalingStepWitness {
+                    || walk_step::Witness {
                         endoscalar: beta_endo,
                         points,
                     },
@@ -414,17 +413,17 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             .map(|_| Blind::random(rng))
             .collect();
         for step_rx in B::map(blinds.into_iter().enumerate(), |(step, blind)| {
-            let staged = MultiStage::new(EndoscalingStep::<C::HostCurve, R, C::Profile>::new(step));
+            let staged =
+                MultiStage::new(walk_step::Circuit::<C::HostCurve, R, C::Profile>::new(step));
             let step_trace = staged
-                .trace(EndoscalingStepWitness {
+                .trace(walk_step::Witness {
                     endoscalar: beta_endo,
                     points,
                 })?
                 .into_output();
             registry.assemble_with_alpha(
                 &step_trace,
-                nested::InternalCircuitIndex::EndoscalingStep(step as u32)
-                    .circuit_index::<C::Profile>(),
+                nested::InternalCircuitIndex::WalkStep(step as u32).circuit_index::<C::Profile>(),
                 blind,
             )
         }) {
@@ -476,17 +475,17 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
             &walk,
         )?;
 
-        let num_steps = native::NumSteps::<C::Profile>::len();
-        let mut step_rxs = Vec::with_capacity(num_steps);
+        let num_step_circuits = native::NumStepCircuits::<C::Profile>::len();
+        let mut step_rxs = Vec::with_capacity(num_step_circuits);
         let (registry, walk_ref) = (&self.native_registry, &walk);
         // As for the nested steps.
         if C::Profile::PAGE_COUNTS.endoscaling_step.num_pages() > 1 {
             let mut pages = builder.take_native_pages(&self.native_plans);
-            for step in 0..num_steps {
+            for step in 0..num_step_circuits {
                 let (step_rx, _) = pages.prove(
-                    native::circuits::endoscaling_step::Circuit::<C, R>::new(step),
+                    native::circuits::walk_step::Circuit::<C, R>::new(step),
                     registry,
-                    || native::circuits::endoscaling_step::Witness {
+                    || native::circuits::walk_step::Witness {
                         inputs,
                         walk: walk_ref,
                     },
@@ -498,20 +497,19 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         }
         // As for the nested steps: independent work, with each step's
         // blinding factor drawn first, in step order.
-        let blinds: Vec<Blind<C::CircuitField>> = (step_rxs.len()..num_steps)
+        let blinds: Vec<Blind<C::CircuitField>> = (step_rxs.len()..num_step_circuits)
             .map(|_| Blind::random(rng))
             .collect();
         for step_rx in B::map(blinds.into_iter().enumerate(), |(step, blind)| {
-            let trace = native::circuits::endoscaling_step::Circuit::<C, R>::new(step)
-                .trace(native::circuits::endoscaling_step::Witness {
+            let trace = native::circuits::walk_step::Circuit::<C, R>::new(step)
+                .trace(native::circuits::walk_step::Witness {
                     inputs,
                     walk: walk_ref,
                 })?
                 .into_output();
             registry.assemble_with_alpha(
                 &trace,
-                native::InternalCircuitIndex::EndoscalingStep(step as u32)
-                    .circuit_index::<C::Profile>(),
+                native::InternalCircuitIndex::WalkStep(step as u32).circuit_index::<C::Profile>(),
                 blind,
             )
         }) {

@@ -75,7 +75,7 @@ fn compressed_shape<P: Profile, R: Rank>() -> (usize, usize, usize) {
     };
 
     // Instance commitments: each rx, both a and b on each side, registry_xy
-    // and p on each side, nested_challenges_partial, and the online slots.
+    // and p on each side, nested_challenges_binding, and the online slots.
     let mut points = shape.native_rx + shape.nested_rx + 4 + 5 + NUM_ONLINE_FP_POLYS;
     // Instance scalars: bridge_alpha, c and v on each side, four child (x, y)
     // pairs, four a/b evaluations, and the step binding's values.

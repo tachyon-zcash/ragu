@@ -701,7 +701,7 @@ mod capture {
             stage_values: &StageRows<Cy::ScalarField>,
             make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
         ) -> Result<()> {
-            if spec.name == "nested_compute_v" {
+            if spec.name == "nested_collapse" {
                 let capture =
                     capture_with_stage_rows(circuit, make_witness()?, &stage_values.rows)?;
                 assert!(constraints_hold(

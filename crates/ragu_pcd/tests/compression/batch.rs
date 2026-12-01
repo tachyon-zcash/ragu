@@ -407,8 +407,7 @@ fn nested_batch_opens_through_the_ipa() {
     );
     let targets = NestedKy {
         c: proof.nested_c(),
-        unified: ky::nested_ky(proof, y).unwrap(),
-        compute_v: ky::nested_ky(proof, y).unwrap(),
+        collapse: ky::nested_ky(proof, y).unwrap(),
         online_helper: None,
         binding: None,
     };

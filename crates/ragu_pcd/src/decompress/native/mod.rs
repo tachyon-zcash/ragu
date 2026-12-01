@@ -88,7 +88,7 @@ impl<'dr, D: Driver<'dr>> NativeKySource for NativeTargets<'dr, D> {
 
     fn compute_v_bridge_ky(&self) -> impl Iterator<Item = Self::Ky> {
         // The standard profile has no online batch to export for, so the
-        // `compute_v` circuit's instance is the unified one.
+        // `batch_eval` circuit's instance is the unified one.
         once(self.unified.clone())
     }
 
@@ -139,7 +139,11 @@ impl<C: IpaCycle + ProfiledCycle<Profile = Standard>> Side<C> for Native {
     const NAME: &'static str = "circuit-field";
 
     const ONLINE: super::online::Values = super::online::Values::NATIVE;
-    const PAGES: PageCount = super::aggregator::NATIVE_PAGES;
+    const PAGES: PageCount = super::aggregator::Aggregator::<195>::NATIVE_PAGES;
+
+    fn pages<const HEADER_SIZE: usize>() -> PageCount {
+        super::aggregator::Aggregator::<HEADER_SIZE>::NATIVE_PAGES
+    }
     /// The scalar-field side has no flag for this side to take.
     const FLAGS: usize = 0;
 

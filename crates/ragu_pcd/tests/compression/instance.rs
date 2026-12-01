@@ -80,7 +80,7 @@ fn targets_match_the_decider() {
     assert_eq!(native.unified, expected.unified);
     assert_eq!(nested.c, pcd.proof().nested_c());
     assert_eq!(
-        nested.unified,
+        nested.collapse,
         ky::nested_ky(pcd.proof(), nested_y).unwrap()
     );
 }

@@ -125,7 +125,7 @@ mod challenge_binding {
         proof.nested_challenges_rx =
             challenges::Stage::<EqAffine, R, crate::profile::Standard>::rx(Fq::ZERO, changed)?;
         proof.nested_challenges_commitment.0 = nested_commit(app, &proof.nested_challenges_rx);
-        proof.nested_challenges_partial = partials.binding;
+        proof.nested_challenges_binding = partials.binding;
         let wires =
             physical_stage_wire_indices::<_, R, native::stages::eval::Stage<C, R, HEADER_SIZE>>(
                 |stage| wires_of(&stage.partials),
@@ -155,9 +155,11 @@ mod challenge_binding {
     /// This is precisely the equality the parent completes with pre_beta.
     fn assert_complete_binding(app: &support::App, proof: &Proof<C, R>) -> Result<()> {
         let beta_generator = C::nested_generators(app.params).g()
-            [native::circuits::bind_beta::generator_index::<C, R>()];
+            [crate::internal::native::stages::eval::generator_index::<C, R>(
+                crate::internal::nested::stages::challenges::BETA_INDEX,
+            )];
         assert_eq!(
-            (proof.nested_challenges_partial.to_projective()
+            (proof.nested_challenges_binding.to_projective()
                 + beta_generator * nested::challenge::<C>(proof.pre_beta())?)
             .to_affine(),
             proof.nested_challenges_commitment(),
@@ -262,12 +264,14 @@ mod challenge_binding {
             "honest",
         )?;
         let beta_generator = C::nested_generators(app.params).g()
-            [native::circuits::bind_beta::generator_index::<C, R>()];
+            [crate::internal::native::stages::eval::generator_index::<C, R>(
+                crate::internal::nested::stages::challenges::BETA_INDEX,
+            )];
         let mut mutations = Vec::new();
         for case in ["partial", "pre_beta", "pre_beta_with_compensating_partial"] {
             let (mut proof, data) = honest.clone().into_parts();
             if case == "partial" {
-                proof.nested_challenges_partial = (proof.nested_challenges_partial.to_projective()
+                proof.nested_challenges_binding = (proof.nested_challenges_binding.to_projective()
                     + Ep::generator() * delta)
                     .to_affine();
             } else {
@@ -289,8 +293,8 @@ mod challenge_binding {
                 let new_beta = nested::challenge::<C>(proof.pre_beta())?;
                 assert_ne!(new_beta, old_beta);
                 if case == "pre_beta_with_compensating_partial" {
-                    proof.nested_challenges_partial =
-                        (proof.nested_challenges_partial.to_projective()
+                    proof.nested_challenges_binding =
+                        (proof.nested_challenges_binding.to_projective()
                             + beta_generator * (old_beta - new_beta))
                             .to_affine();
                     // The entire parent binding still agrees, even though the
@@ -426,7 +430,7 @@ fn native_instance(proof: &Proof<C, R>) -> native::unified::Instance<C> {
         bridge_eval_commitment: proof.bridge_eval_commitment(),
         pre_beta: proof.pre_beta(),
         v: proof.v(),
-        nested_challenges_partial: proof.nested_challenges_partial(),
+        nested_challenges_binding: proof.nested_challenges_binding(),
         nested_p_commitment: proof.nested_p_commitment(),
         nested_a_commitment: proof.nested_a_commitment(),
         nested_b_commitment: proof.nested_b_commitment(),
@@ -523,24 +527,24 @@ fn install_walk(
             &walk,
         )?;
     proof.native_points_walk_commitment.0 = native_commit(app, &proof.native_points_walk_rx);
-    for step in 0..native::NUM_ENDOSCALING_STEPS {
-        let trace = native::circuits::endoscaling_step::Circuit::<C, R>::new(step)
-            .trace(native::circuits::endoscaling_step::Witness {
+    for step in 0..native::NUM_ENDOSCALING_STEP_CIRCUITS {
+        let trace = native::circuits::walk_step::Circuit::<C, R>::new(step)
+            .trace(native::circuits::walk_step::Witness {
                 inputs,
                 walk: &walk,
             })?
             .into_output();
         proof.native_endoscaling_step_rxs[step] = app.native_registry.assemble(
             &trace,
-            native::InternalCircuitIndex::EndoscalingStep(step as u32)
+            native::InternalCircuitIndex::WalkStep(step as u32)
                 .circuit_index::<crate::profile::Standard>(),
             &mut *rng,
         )?;
         proof.native_endoscaling_step_commitments[step].0 =
             native_commit(app, &proof.native_endoscaling_step_rxs[step]);
     }
-    let trace = native::circuits::bind_endoscalar::Circuit::<C, R>::new()
-        .trace(native::circuits::bind_endoscalar::Witness {
+    let trace = native::circuits::walk_step::Final::<C, R>::new()
+        .trace(native::circuits::walk_step::FinalWitness {
             unified: native_instance(proof),
             inputs,
             walk: &walk,
@@ -548,7 +552,7 @@ fn install_walk(
         .into_output();
     proof.native_bind_endoscalar_rx = app.native_registry.assemble(
         &trace,
-        native::InternalCircuitIndex::BindEndoscalarCircuit
+        native::InternalCircuitIndex::FinalWalkStepCircuit
             .circuit_index::<crate::profile::Standard>(),
         rng,
     )?;
