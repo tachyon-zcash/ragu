@@ -277,19 +277,6 @@ Each [walk](walks.md) folds commitments to the opposite side's rx polynomials
 from both child proofs. An rx polynomial added by a walk step therefore adds
 two endoscalings to the opposite walk, one per child.
 
-In Standard, each walk step adds one rx polynomial. The first point
-initializes each walk. Before counting the walk steps, the remaining points
-give $2(14 + 4) + 9 = 45$ native endoscalings and
-$2(21 + 4) + 11 + 6 = 67$ nested endoscalings. Thus the native and nested
-step counts $s_p$ and $s_q$ satisfy
-
-$$s_p = \left\lceil \frac{45 + 2s_q}{k_p} \right\rceil, \qquad s_q = \left\lceil \frac{67 + 2s_p}{k_q} \right\rceil,$$
-
-where $k_p$ and $k_q$ are the native and nested capacities in endoscalings
-per step. The shape solver starts with one native step and alternates
-between the two counts until the native count stops changing. Standard
-uses $k_p = k_q = 8$, giving nine native steps and eleven nested steps.
-
 The table records the earlier layout with four endoscalings per step.
 
 | Quantity | Arithmetic | Value |
@@ -325,13 +312,29 @@ native walk. The nested counts are derived from the native ones. The tests of
 
 ### Walk Convergence {#walk-convergence}
 
-Let $r_p$ and $r_q$ be the rx polynomials each walk step adds on its side.
-Before rounding to whole steps, an extra native step induces $2r_p/k_q$
-nested steps, and an extra nested step induces $2r_q/k_p$ native steps.
+Let $k_p$ and $k_q$ be the native and nested capacities in endoscalings per
+step, and let $r_p$ and $r_q$ be the numbers of rx polynomials that a
+standalone step adds on each side.
+
+Each walk uses its first point as its initial accumulator and performs
+one endoscaling per remaining point. Let $B_p$ and $B_q$ be the native
+and nested endoscaling counts before adding the commitments from
+standalone walk circuits. With $s_p$ and $s_q$ standalone steps, the
+native and nested walks respectively need
+
+$$B_p + 2r_q s_q, \qquad B_q + 2r_p s_p$$
+
+endoscalings. The shape solver divides each workload by its capacity and
+rounds up to a whole step, with a minimum of one. If an existing circuit
+handles a final step, its commitment is already in the base count. The
+solver starts with one native step, computes the nested count, and uses
+it to update the native count until it stabilizes.
+
+Before rounding, an extra standalone native step induces $2r_p/k_q$ nested
+steps, and an extra standalone nested step induces $2r_q/k_p$ native steps.
 One full pass around the cycle multiplies the extra work by
 $4r_p r_q/(k_p k_q)$. The profile check requires $k_p k_q > 4r_p r_q$.
 
 With one rx polynomial per step and a shared capacity $k > 2$, the
 unrounded ratio is $2/k$ per round and $4/k^2$ for a full pass back to the
-same side. Summing all rounds gives $k/(k - 2)$ times the initial round,
-a factor of $2$ at $k = 4$ and $4/3$ at $k = 8$.
+same side. Summing all rounds gives $k/(k - 2)$ times the initial round.
