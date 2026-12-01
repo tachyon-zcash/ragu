@@ -1266,6 +1266,97 @@ impl Routine<Fp> for OneWireEnforcePair {
     }
 }
 
+/// Takes two inputs and squares the first in a nested [`SquareOnce`].
+///
+/// Paired with [`FeedSecond`]: neither emits a gate or a constraint of its
+/// own, and the child is the same, so only the wire each passes to the
+/// child tells them apart.
+#[derive(Clone)]
+struct FeedFirst;
+
+impl Routine<Fp> for FeedFirst {
+    type Input = Kind![Fp; (Element<'_, _>, Element<'_, _>)];
+    type Output = Kind![Fp; Element<'_, _>];
+    type Aux<'dr> = ();
+
+    fn execute<'dr, D: Driver<'dr, F = Fp>>(
+        &self,
+        dr: &mut D,
+        input: Bound<'dr, D, Self::Input>,
+        _aux: DriverValue<D, Self::Aux<'dr>>,
+    ) -> Result<Bound<'dr, D, Self::Output>> {
+        let (a, _b) = input;
+        dr.routine(SquareOnce, a)
+    }
+
+    fn predict<'dr, D: Driver<'dr, F = Fp>>(
+        &self,
+        _dr: &mut D,
+        _input: &Bound<'dr, D, Self::Input>,
+    ) -> Result<Prediction<Bound<'dr, D, Self::Output>, DriverValue<D, Self::Aux<'dr>>>> {
+        Ok(Prediction::Unknown(D::just(|| ())))
+    }
+}
+
+/// Takes two inputs and squares the second in a nested [`SquareOnce`].
+#[derive(Clone)]
+struct FeedSecond;
+
+impl Routine<Fp> for FeedSecond {
+    type Input = Kind![Fp; (Element<'_, _>, Element<'_, _>)];
+    type Output = Kind![Fp; Element<'_, _>];
+    type Aux<'dr> = ();
+
+    fn execute<'dr, D: Driver<'dr, F = Fp>>(
+        &self,
+        dr: &mut D,
+        input: Bound<'dr, D, Self::Input>,
+        _aux: DriverValue<D, Self::Aux<'dr>>,
+    ) -> Result<Bound<'dr, D, Self::Output>> {
+        let (_a, b) = input;
+        dr.routine(SquareOnce, b)
+    }
+
+    fn predict<'dr, D: Driver<'dr, F = Fp>>(
+        &self,
+        _dr: &mut D,
+        _input: &Bound<'dr, D, Self::Input>,
+    ) -> Result<Prediction<Bound<'dr, D, Self::Output>, DriverValue<D, Self::Aux<'dr>>>> {
+        Ok(Prediction::Unknown(D::just(|| ())))
+    }
+}
+
+/// Squares twice its input in a nested [`SquareOnce`].
+///
+/// Paired with [`PureNesting`], which passes its input on unchanged: the
+/// doubling is a linear combination and emits nothing.
+#[derive(Clone)]
+struct FeedDoubled;
+
+impl Routine<Fp> for FeedDoubled {
+    type Input = Kind![Fp; Element<'_, _>];
+    type Output = Kind![Fp; Element<'_, _>];
+    type Aux<'dr> = ();
+
+    fn execute<'dr, D: Driver<'dr, F = Fp>>(
+        &self,
+        dr: &mut D,
+        input: Bound<'dr, D, Self::Input>,
+        _aux: DriverValue<D, Self::Aux<'dr>>,
+    ) -> Result<Bound<'dr, D, Self::Output>> {
+        let doubled = input.double(dr);
+        dr.routine(SquareOnce, doubled)
+    }
+
+    fn predict<'dr, D: Driver<'dr, F = Fp>>(
+        &self,
+        _dr: &mut D,
+        _input: &Bound<'dr, D, Self::Input>,
+    ) -> Result<Prediction<Bound<'dr, D, Self::Output>, DriverValue<D, Self::Aux<'dr>>>> {
+        Ok(Prediction::Unknown(D::just(|| ())))
+    }
+}
+
 fn fingerprint_triple(
     routine: &impl Routine<Fp, Input = Kind![Fp; (Element<'_, _>, (Element<'_, _>, Element<'_, _>))]>,
 ) -> DeepFingerprint {
@@ -1581,6 +1672,22 @@ fn test_output_remapping_preserves_parent() {
         fingerprint_elem(&NestThenSquare),
         fingerprint_elem(&NestThenAdd)
     );
+}
+
+/// Parents that pass different wires of their own to the same child emit
+/// the same base segment, so only the deep fingerprint can tell them
+/// apart: it binds each child's inputs as the parent sees them.
+#[test]
+fn test_child_input_wiring_is_bound() {
+    let first = fingerprint_pair(&FeedFirst);
+    let second = fingerprint_pair(&FeedSecond);
+    assert_eq!(first.base(), second.base());
+    assert_ne!(first.deep(), second.deep());
+
+    let doubled = fingerprint_via_eval(&FeedDoubled);
+    let plain = fingerprint_via_eval(&PureNesting);
+    assert_eq!(doubled.base(), plain.base());
+    assert_ne!(doubled.deep(), plain.deep());
 }
 
 /// Delegation + enforce vs local alloc + enforce.  Differs in mul count
