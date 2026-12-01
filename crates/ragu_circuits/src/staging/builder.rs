@@ -65,7 +65,7 @@ use ragu_primitives::{
     consistent::Consistent,
 };
 
-use super::{Stage, StageExt};
+use super::{Stage, check_stage_bounds, stage_dimensions};
 use crate::polynomials::Rank;
 
 /// Builder object for executing a multi-stage circuit witness.
@@ -106,14 +106,19 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Target: Stage<D::F, R>>
     ///
     /// # Errors
     ///
-    /// Propagates any error from allocating the gates.
+    /// Returns a capacity error if the chain exceeds the rank, an
+    /// initialization error for a malformed packed stage layout, or an error
+    /// from allocating the gates.
     pub(crate) fn reserve_chain(
         self,
     ) -> Result<(
         Vec<[D::Wire; 4]>,
         StageBuilder<'a, 'dr, D, R, Target, Target>,
     )> {
-        let gates = Target::skip_gates() + Target::num_gates() - 1;
+        let (_, num_gates) = stage_dimensions(Target::values(), Target::packed_gates())?;
+        let skip_gates = Target::skip_gates();
+        check_stage_bounds::<R>(skip_gates, num_gates)?;
+        let gates = skip_gates + num_gates - 1;
         let mut wires = Vec::with_capacity(gates);
         for _ in 0..gates {
             wires.push(reserve_gate(self.driver)?);
@@ -254,8 +259,9 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
     ///
     /// # Errors
     ///
-    /// Returns a capacity error if the stage output uses more wires than its
-    /// configured value count.
+    /// Returns a capacity error if the stage exceeds the rank or its output
+    /// uses more wires than declared, or an initialization error for a
+    /// malformed packed stage layout.
     pub fn configure_stage<Next: Stage<D::F, R, Parent = Current> + 'dr>(
         self,
         stage: Next,
@@ -263,6 +269,10 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
         StageGuard<'dr, D, R, Next>,
         StageBuilder<'a, 'dr, D, R, Next, Target>,
     )> {
+        let packed = Next::packed_gates();
+        let (packed_values, num_gates) = stage_dimensions(Next::values(), packed)?;
+        check_stage_bounds::<R>(Next::skip_gates(), num_gates)?;
+
         // Invoke wireless emulator with dummy witness to get gadget structure.
         // The emulator never actually reads witness input.
         let mut emulator = Emulator::counter();
@@ -270,12 +280,9 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
 
         // Check bounds
         if num_wires > Next::values() {
-            return Err(ragu_core::Error::GateBoundExceeded {
-                limit: Next::num_gates(),
-            });
+            return Err(ragu_core::Error::GateBoundExceeded { limit: num_gates });
         }
-        let packed = Next::packed_gates();
-        if num_wires < 4 * packed {
+        if num_wires < packed_values {
             return Err(ragu_core::Error::InvalidWitness(
                 "stage output does not fill its packed gates".into(),
             ));
@@ -288,7 +295,8 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
         }
         let allocator = &mut Standard::new();
         // Reserve the whole linear tail, taking only the gadget's wires.
-        for i in 4 * packed..(2 * (Next::num_gates() + packed)) {
+        let tail_end = packed_values + 2 * (num_gates - packed);
+        for i in packed_values..tail_end {
             let wire = allocator.alloc(self.driver, || Ok(Coeff::Zero))?;
             if i < num_wires {
                 wires.push(wire);
@@ -483,6 +491,39 @@ mod tests {
         }
     }
 
+    /// Malformed declarations and stages larger than the rank fail before
+    /// trying to allocate their declared rows or physical wire indices.
+    #[test]
+    fn stage_layout_preflight_rejects_overflow_and_excessive_capacity() {
+        type Overflow = Values<0, { usize::MAX }, 0>;
+        assert!(matches!(
+            Overflow::default().stage_rows([]),
+            Err(Error::Initialization(_))
+        ));
+        assert!(matches!(
+            physical_stage_wire_indices::<Fp, R, Overflow>(|output| wires_of(&output)),
+            Err(Error::Initialization(_))
+        ));
+        assert!(matches!(
+            into_wiring_object::<Fp, _, R>(MultiStage::new(Loads::<Overflow>(PhantomData))),
+            Err(Error::Initialization(_))
+        ));
+
+        type Oversized = Values<{ usize::MAX }, 0, 0>;
+        assert!(matches!(
+            Oversized::default().stage_rows([]),
+            Err(Error::GateBoundExceeded { .. })
+        ));
+        assert!(matches!(
+            physical_stage_wire_indices::<Fp, R, Oversized>(|output| wires_of(&output)),
+            Err(Error::GateBoundExceeded { .. })
+        ));
+        assert!(matches!(
+            into_wiring_object::<Fp, _, R>(MultiStage::new(Loads::<Oversized>(PhantomData))),
+            Err(Error::GateBoundExceeded { .. })
+        ));
+    }
+
     /// Three values after [`First`]: two gates, the second half filled.
     #[derive(Default)]
     struct Second;
@@ -624,7 +665,7 @@ mod tests {
     /// A stage that declares fewer values than its packed gates hold has its
     /// polynomial refused, and no gate count.
     #[test]
-    #[should_panic(expected = "fewer than the 4 of its packed gates")]
+    #[should_panic(expected = "fewer values than its packed gates hold")]
     fn a_stage_with_fewer_values_than_its_packed_gates_is_refused() {
         type Misdeclared = Values<3, 1>;
         assert!(matches!(

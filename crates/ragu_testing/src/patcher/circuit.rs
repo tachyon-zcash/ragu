@@ -90,13 +90,15 @@ pub fn capture<'witness, F: Field, C: Circuit<F>>(
 /// [`capture`] for a staged circuit, with the honest values of its reserved
 /// stage wires supplied by the caller.
 ///
-/// `stage_values[i]` is the value of the `i`-th reserved wire of the whole
-/// stage chain, in the order `StageGuard` injects them — each stage's output
-/// wires in traversal order, padded with zeros to the two wires per gate the
-/// stage reserves; what the stage polynomials commit to, without the alpha.
+/// This shorthand is for stages with the ordinary two-wire layout only.
+/// `stage_values` gives the `a` and `d` values of each reserved gate of the
+/// whole stage chain, in gate order, including zero padding. These are the
+/// values committed by the stage polynomials, without the alpha. Use
+/// [`capture_with_stage_rows`] for a chain with packed gates, whose `b` and
+/// `c` wires this function cannot represent.
 /// A harness that holds the stage witnesses produces this by running each
 /// `Stage::witness` on an extractor emulator, and then the overlay is exact
-/// for any circuit shape — including one that reads a stage wire only
+/// for ordinary two-wire stages, including one that reads a stage wire only
 /// through a combination of several, such as the coordinate differences of
 /// an incomplete point addition, which no deduction from the gadgets'
 /// honest values could split.

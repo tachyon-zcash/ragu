@@ -1,6 +1,6 @@
 //! Stage wire indices and their locations in rx polynomials.
 //!
-//! [`StageExt::rx`] writes packed multiplication rows
+//! [`StageExt::rx`](super::StageExt::rx) writes packed multiplication rows
 //! followed by the linear allocations. These helpers identify the physical
 //! wire of each stage field and read its value from the polynomial.
 
@@ -19,7 +19,7 @@ use ragu_core::{
 };
 use udon::field::Field;
 
-use super::{Stage, StageExt};
+use super::{Stage, check_stage_bounds, stage_dimensions};
 use crate::polynomials::{Rank, sparse};
 
 /// A driver that is never driven: its `usize` wires let a stage gadget be
@@ -114,13 +114,16 @@ pub fn wires_of<'dr, F: Field, G: Gadget<'dr, Indexed<F>>>(gadget: &G) -> Result
 pub fn physical_stage_wire_indices<F: Field, R: Rank, S: Stage<F, R> + Default>(
     select: impl for<'dst> FnOnce(Bound<'dst, Indexed<F>, S::OutputKind>) -> Result<Vec<usize>>,
 ) -> Result<Vec<usize>> {
+    let packed = S::packed_gates();
+    let (_, num_gates) = stage_dimensions(S::values(), packed)?;
+    check_stage_bounds::<R>(S::skip_gates(), num_gates)?;
     let mut counter = Emulator::counter();
     let stage = S::default();
     let gadget = stage.witness(&mut counter, Empty)?;
     let start = S::skip_gates() - 1;
-    let packed_end = start + S::packed_gates();
+    let packed_end = start + packed;
     let mut indices: Vec<_> = (4 * start..4 * packed_end).collect();
-    for gate in packed_end..start + S::num_gates() {
+    for gate in packed_end..start + num_gates {
         indices.extend([4 * gate, 4 * gate + 3]);
     }
     let mut indexer = Indexer::<F> {

@@ -179,6 +179,11 @@ only $\v{c}_0$, through the term $\color{#7e22ce}{\kappa} \cdot (XY)^{4n-1}$:
 this is the [registry constraint](wiring.md#system-gate)
 $\color{#7e22ce}{\kappa} \v{c}_0 = 0$, which every wiring polynomial carries.
 
+For example, a packed row $(\v{a},\v{b},\v{c},\v{d})=(2,3,7,0)$ in the
+stage's gates passes the mask: none of those four positions is masked. It
+fails the gate equation $\v{a}\v{b}=\v{c}$, since $2\cdot3\ne7$. The circuit
+claim that loads the stage checks that equation on the combined trace.
+
 The mask therefore enforces less than the honest prover does. In the table
 below, each cell gives the constraint of the stage mask on a wire and then the
 value that the honest prover writes there in the stage's polynomial.

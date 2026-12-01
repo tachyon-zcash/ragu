@@ -205,8 +205,11 @@ pub trait Stage<F: Field, R: Rank> {
 
     /// The number of leading gates that take four output wires each in
     /// `(a, b, c, d)` order. The stage must declare and supply at least four
-    /// values per packed gate. These rows satisfy `a * b = c` and `c * d = 0`.
-    /// The remaining values use the ordinary two-wire layout.
+    /// values per packed gate. Honest stage extraction checks `a * b = c` and
+    /// `c * d = 0` for these rows. The stage mask only confines their wires to
+    /// this stage; a circuit claim that loads the stage enforces the gate
+    /// equations in the proof. The remaining values use the ordinary two-wire
+    /// layout.
     fn packed_gates() -> usize {
         0
     }
@@ -442,25 +445,24 @@ pub trait StageExt<F: Field, R: Rank>: Stage<F, R> {
     ///
     /// # Panics
     ///
-    /// Panics if the stage declares fewer values than its packed gates hold.
+    /// Panics if the packed gate value count overflows `usize` or exceeds the
+    /// stage's declared value count.
     fn num_gates() -> usize {
-        let (values, packed) = (Self::values(), Self::packed_gates());
-        assert!(
-            4 * packed <= values,
-            "a stage declares {values} values, fewer than the {} of its packed gates",
-            4 * packed
-        );
-        packed + (values - 4 * packed).div_ceil(2)
+        stage_dimensions(Self::values(), Self::packed_gates())
+            .expect("invalid packed stage layout")
+            .1
     }
 
     /// Extracts the stage's assigned gates, including padding, without blinding.
     ///
     /// # Errors
-    /// Returns an error if the stage witness fails, the stage declares fewer
-    /// values than its packed gates hold, its output exceeds its declared
-    /// capacity or does not fill its packed gates, or a packed gate's
-    /// assignment is invalid.
+    /// Returns an error if the stage's layout is malformed or exceeds the
+    /// rank, the stage witness fails, its output exceeds its declared capacity
+    /// or does not fill its packed gates, or a packed gate's assignment is
+    /// invalid.
     fn stage_rows(&self, witness: Self::Witness<'_>) -> Result<alloc::vec::Vec<[F; 4]>> {
+        let (_, num_gates) = stage_dimensions(Self::values(), Self::packed_gates())?;
+        check_stage_bounds::<R>(Self::skip_gates(), num_gates)?;
         let mut dr = Emulator::extractor();
         let out = self.witness(&mut dr, Always::maybe_just(|| witness))?;
         let values = dr.wires(&out)?;
@@ -512,8 +514,9 @@ pub trait StageExt<F: Field, R: Rank>: Stage<F, R> {
         Self::default().rx_configured(blind, witness)
     }
 
-    /// Creates a mask polynomial that enforces well-formedness checks on
-    /// this stage's partial trace.
+    /// Creates a mask polynomial that confines nonzero wires to this stage's
+    /// gates. The mask does not enforce the gate equations inside those gates;
+    /// a checked circuit claim loading the stage does that.
     ///
     /// Staging circuits do not behave like normal circuits because their
     /// SYSTEM gate carries only an alpha value in `a[0]` (no `d[0] = 1`
@@ -522,9 +525,11 @@ pub trait StageExt<F: Field, R: Rank>: Stage<F, R> {
     ///
     /// # Errors
     ///
-    /// Returns a capacity error if the mask cannot be represented at rank `R`.
+    /// Returns a capacity error if the mask cannot be represented at rank `R`,
+    /// or an initialization error for a malformed packed stage layout.
     fn stage_mask() -> Result<MaskObject<R>> {
-        stage_mask(Self::skip_gates(), Self::num_gates())
+        let (_, num_gates) = stage_dimensions(Self::values(), Self::packed_gates())?;
+        stage_mask(Self::skip_gates(), num_gates)
     }
 
     /// Creates a mask polynomial that can be used to enforce well-formedness
@@ -533,9 +538,13 @@ pub trait StageExt<F: Field, R: Rank>: Stage<F, R> {
     ///
     /// # Errors
     ///
-    /// Returns a capacity error if the mask cannot be represented at rank `R`.
+    /// Returns a capacity error if the mask cannot be represented at rank `R`,
+    /// or an initialization error for a malformed packed stage layout.
     fn final_mask() -> Result<MaskObject<R>> {
-        final_mask(Self::skip_gates() + Self::num_gates())
+        let (_, num_gates) = stage_dimensions(Self::values(), Self::packed_gates())?;
+        let skip_gates = Self::skip_gates();
+        check_stage_bounds::<R>(skip_gates, num_gates)?;
+        final_mask(skip_gates + num_gates)
     }
 
     /// Returns the generator index for the i-th first-value coefficient of
@@ -562,6 +571,22 @@ impl<F: Field, R: Rank, S: Stage<F, R>> StageExt<F, R> for S {}
 /// gate, in the `(a, 0, 0, d)` layout.
 pub fn stage_gates(values: usize) -> usize {
     values.div_ceil(2)
+}
+
+/// Returns the wires occupied by packed gates and the total gate count.
+fn stage_dimensions(values: usize, packed: usize) -> Result<(usize, usize)> {
+    let packed_values = packed.checked_mul(4).ok_or_else(|| {
+        ragu_core::Error::Initialization("a stage's packed gate value count overflows usize".into())
+    })?;
+    let linear = values.checked_sub(packed_values).ok_or_else(|| {
+        ragu_core::Error::Initialization(
+            "a stage declares fewer values than its packed gates hold".into(),
+        )
+    })?;
+    let gates = packed.checked_add(stage_gates(linear)).ok_or_else(|| {
+        ragu_core::Error::Initialization("a stage's gate count overflows usize".into())
+    })?;
+    Ok((packed_values, gates))
 }
 
 /// Checks that a stage of `num_gates` gates from gate `skip_gates` fits the
@@ -610,13 +635,7 @@ fn stage_rows<F: Field>(
     packed: usize,
     values: &[F],
 ) -> Result<alloc::vec::Vec<[F; 4]>> {
-    let packed_values = 4 * packed;
-    let Some(linear) = capacity.checked_sub(packed_values) else {
-        return Err(ragu_core::Error::Initialization(
-            "a stage declares fewer values than its packed gates hold".into(),
-        ));
-    };
-    let num_gates = packed + stage_gates(linear);
+    let (packed_values, num_gates) = stage_dimensions(capacity, packed)?;
     if values.len() > capacity {
         return Err(ragu_core::Error::GateBoundExceeded { limit: num_gates });
     }
