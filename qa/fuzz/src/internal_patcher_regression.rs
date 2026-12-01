@@ -22,15 +22,15 @@
 //!   case analysis on booleans is what carries it through `compute_v`'s
 //!   endoscalar decomposition.
 //! * a wrong spec is refused — declaring a received commitment coordinate of
-//!   `hashes_1` as an output fails that check, so it is not vacuous on graphs
+//!   `hashes` as an output fails that check, so it is not vacuous on graphs
 //!   this size.
 //! * [`Prepared`] agrees with the full probe — the incremental probe the fuzz
 //!   target runs returns the full [`determinism_probe`]'s verdict (or a more
 //!   conclusive one) on a spread of single-wire cheats, none of which is a
 //!   signal; their timings are printed for the record.
 //! * a full single-wire sweep — every cheatable wire of every circuit is
-//!   nudged through the prepared probe: no violation, and enough probes
-//!   accepted that the sweep is not vacuous.
+//!   nudged through the prepared probe, with the honest assignment accepted
+//!   and no violation.
 //!
 //! The circuits are captured at three points of a small tree: the bootstrap
 //! base case (over two synthesized dummy children, where `collapse`
@@ -120,19 +120,19 @@ fn capture_check<'w, F: Field, Cir: Circuit<F>>(
     // The binding circuits must reject a different curve point in every
     // bound slot. Negating y preserves curve membership, so this exercises
     // the commitment equalities independently of the curve checks.
-    if matches!(name, "bind_beta" | "bind_endoscalar" | "nested_collapse") {
+    if matches!(name, "collapse" | "bind_endoscalar" | "nested_collapse") {
         let point_wires: Vec<_> = spec
             .outputs
             .iter()
             .filter_map(|output| match (name, *output) {
-                ("bind_beta", OutputRef::Stage(i)) => Some(cap.stage_wires[i]),
+                ("collapse", OutputRef::Stage(i)) if i < 4 * 28 => Some(cap.stage_wires[i]),
                 ("bind_endoscalar", OutputRef::Instance(i)) => Some(cap.instance[i]),
                 ("nested_collapse", OutputRef::Instance(i)) if i >= 5 => Some(cap.instance[i]),
                 _ => None,
             })
             .collect();
         let expected = match name {
-            "bind_beta" => 56,
+            "collapse" => 56,
             "bind_endoscalar" => 8,
             "nested_collapse" => 32,
             _ => unreachable!(),
@@ -172,13 +172,13 @@ fn check<F: Field>(
     let free = binding.free;
     let strongly_forced = binding.strongly_forced;
 
-    // A wrong spec must be refused: hashes_1's first instance wire is a
+    // A wrong spec must be refused: hashes's first instance wire is a
     // coordinate of the received preamble commitment, which the circuit
     // absorbs but nothing in it derives — not even with every hint and
     // every challenge granted, since that would mean inverting Poseidon.
-    if name == "hashes_1" {
+    if name == "hashes" {
         let wrong = CircuitSpec {
-            name: "hashes_1 (wrong)".into(),
+            name: "hashes (wrong)".into(),
             outputs: vec![OutputRef::Instance(0)],
         }
         .resolve(&cap.instance, &cap.stage_wires, &resolution.stage_inputs)?;
@@ -265,9 +265,13 @@ fn check<F: Field>(
             .collect::<Vec<_>>(),
     );
     assert!(
-        report.pinned > 0,
-        "{name}@{point}: a sweep with no accepted probe is vacuous ({} rejected)",
-        report.rejected,
+        matches!(prepared.probe(&[]), ProbeOutcome::OutputsPinned),
+        "{name}@{point}: the prepared probe must accept the honest assignment",
+    );
+    assert_eq!(
+        report.pinned + report.rejected,
+        cheatable.len(),
+        "{name}@{point}: every cheatable wire must be swept",
     );
 
     if !sample.is_empty() {
@@ -360,74 +364,56 @@ impl<C: Cycle> InternalCircuitVisitor<C> for CaptureChecker {
 /// capture point; the rest is structural. The endoscaling tallies depend on
 /// transcript-derived bit patterns, so they also move with the registry tags,
 /// which change with any registered circuit.
-/// These pins cover the consolidated collapse circuits and four challenge binders.
+
 fn expected(name: &str, point: &str) -> Census {
-    let (stage_wires, wires, instance, outputs, demoted, strongly_forced, cheatable) = match name {
-        // The instance is the unified one plus the step's own output header
-        // and circuit id.
-        "hashes_1" => (204, 5474, 45, 12, 0, 12, 115),
-        "hashes_2" => (204, 8077, 40, 5, 1, 5, 105),
-        // At the base case the step's own output header, circuit id and
-        // output openings, pinned to the bootstrap step's, replace c among
-        // the outputs.
-        "collapse" if point == "bootstrap" => (310, 2204, 40, 26, 0, 26, 171),
-        "collapse" if point == "leaves" || point == "nodes" => (310, 2204, 40, 18, 0, 18, 170),
-        "compute_v" => (368, 5722, 40, 1, 0, 1, 442),
-        "bind_challenges_0" => (368, 7682, 40, 2, 0, 2, 697),
-        "bind_challenges_1" => (368, 7703, 40, 2, 0, 2, 697),
-        "bind_challenges_2" => (368, 7703, 40, 2, 0, 2, 697),
-        "bind_challenges_3" if point == "bootstrap" => (368, 7741, 40, 2, 0, 2, 697),
-        "bind_challenges_3" if point == "leaves" || point == "nodes" => {
-            (368, 7741, 40, 2, 0, 2, 695)
+    let (
+        stage_wires,
+        wires,
+        instance,
+        outputs,
+        demoted,
+        strongly_forced,
+        cheatable,
+        pinned,
+        rejected,
+    ) = match (name, point) {
+        ("hashes", _) => (200, 12984, 45, 13, 0, 13, 105, 9, 96),
+        ("collapse", "bootstrap") => (306, 9012, 40, 82, 0, 82, 703, 23, 680),
+        ("collapse", "leaves" | "nodes") => (306, 9012, 40, 74, 0, 74, 702, 21, 681),
+        ("compute_v", _) => (322, 7074, 40, 3, 0, 3, 673, 8, 665),
+        ("bind_challenges_0", "bootstrap") => (322, 15561, 40, 2, 0, 2, 1939, 11, 1928),
+        ("bind_challenges_0", "leaves" | "nodes") => (322, 15561, 40, 2, 0, 2, 1937, 9, 1928),
+        ("bind_endoscalar", "bootstrap") => (372, 14367, 40, 247, 0, 247, 371, 22, 349),
+        ("bind_endoscalar", "leaves") => (372, 14367, 40, 247, 0, 247, 364, 18, 346),
+        ("bind_endoscalar", "nodes") => (372, 14367, 40, 247, 0, 247, 361, 21, 340),
+        ("native_endoscaling_step_0", "leaves") => (372, 22253, 1, 2, 0, 2, 92, 17, 75),
+        (step, "bootstrap") if step.starts_with("native_endoscaling_step_") => {
+            (372, 22253, 1, 2, 0, 2, 91, 21, 70)
         }
-        "bind_beta" => (164, 7295, 40, 56, 0, 56, 622),
-        "bind_endoscalar" if point == "bootstrap" || point == "leaves" => {
-            (392, 2592, 40, 245, 0, 245, 453)
+        (step, "leaves") if step.starts_with("native_endoscaling_step_") => {
+            (372, 22253, 1, 2, 0, 2, 91, 17, 74)
         }
-        "bind_endoscalar" if point == "nodes" => (392, 2592, 40, 245, 0, 245, 454),
-        "native_endoscaling_step_0" => (392, 20029, 1, 2, 0, 2, 196),
-        // The last step of either walk takes the points the others leave.
-        "native_endoscaling_step_8" => (392, 8004, 1, 2, 0, 2, 195),
-        step if step.starts_with("native_endoscaling_step_") => (392, 20029, 1, 2, 0, 2, 195),
-        "endoscaling_step_10" => (434, 12897, 0, 2, 0, 2, 216),
-        step if step.starts_with("endoscaling_step_") => (434, 20112, 0, 2, 0, 2, 216),
-        "nested_collapse" if point == "bootstrap" => (934, 5058, 37, 47, 0, 47, 391),
-        "nested_collapse" if point == "leaves" => (934, 5058, 37, 48, 0, 48, 389),
-        "nested_collapse" if point == "nodes" => (934, 5058, 37, 48, 0, 48, 390),
-        "nested_compute_v" => (934, 4966, 37, 1, 0, 1, 469),
-        other => panic!("no census pinned for {other}"),
-    };
-    let (pinned, rejected) = match (name, point) {
-        ("hashes_1", _) => (8, 107),
-        ("hashes_2", _) => (9, 96),
-        ("collapse", "bootstrap") => (19, 152),
-        ("collapse", "leaves" | "nodes") => (17, 153),
-        ("compute_v", _) => (9, 433),
-        ("bind_challenges_0", _) => (10, 687),
-        ("bind_challenges_1", _) => (10, 687),
-        ("bind_challenges_2", _) => (10, 687),
-        ("bind_challenges_3", "bootstrap") => (12, 685),
-        ("bind_challenges_3", "leaves" | "nodes") => (10, 685),
-        ("bind_beta", _) => (8, 614),
-        ("bind_endoscalar", "bootstrap") => (96, 357),
-        ("bind_endoscalar", "leaves") => (102, 351),
-        ("bind_endoscalar", "nodes") => (105, 349),
-        ("native_endoscaling_step_0", "bootstrap") => (95, 101),
-        ("native_endoscaling_step_0", "leaves") => (101, 95),
-        ("native_endoscaling_step_0", "nodes") => (104, 92),
-        (step, "bootstrap") if step.starts_with("native_endoscaling_step_") => (95, 100),
-        (step, "leaves") if step.starts_with("native_endoscaling_step_") => (101, 94),
-        (step, "nodes") if step.starts_with("native_endoscaling_step_") => (104, 91),
-        (step, "bootstrap") if step.starts_with("endoscaling_step_") => (94, 122),
-        (step, "leaves") if step.starts_with("endoscaling_step_") => (100, 116),
-        (step, "nodes") if step.starts_with("endoscaling_step_") => (103, 113),
-        ("nested_collapse", "bootstrap") => (112, 279),
-        ("nested_collapse", "leaves") => (117, 272),
-        ("nested_collapse", "nodes") => (120, 270),
-        ("nested_compute_v", "bootstrap") => (111, 358),
-        ("nested_compute_v", "leaves") => (117, 352),
-        ("nested_compute_v", "nodes") => (120, 349),
-        other => panic!("no sweep tallies pinned for {other:?}"),
+        (step, "nodes") if step.starts_with("native_endoscaling_step_") => {
+            (372, 22253, 1, 2, 0, 2, 91, 20, 71)
+        }
+        ("nested_collapse", "bootstrap") => (844, 7194, 37, 48, 0, 48, 269, 39, 230),
+        ("nested_collapse", "leaves") => (844, 7194, 37, 49, 0, 49, 266, 33, 233),
+        ("nested_collapse", "nodes") => (844, 7194, 37, 49, 0, 49, 265, 37, 228),
+        (step, point) if step.starts_with("endoscaling_step_") => {
+            let wires = if step == "endoscaling_step_7" {
+                15085
+            } else {
+                22300
+            };
+            let (pinned, rejected) = match point {
+                "bootstrap" => (21, 82),
+                "leaves" => (16, 87),
+                "nodes" => (20, 83),
+                _ => panic!("no census pinned for {step} at {point}"),
+            };
+            (396, wires, 0, 2, 0, 2, 103, pinned, rejected)
+        }
+        other => panic!("no census pinned for {other:?}"),
     };
     Census {
         name: name.to_owned(),
@@ -500,15 +486,10 @@ fn patcher_captures_internal_circuits() -> Result<()> {
     nodes.finish()?;
 
     let native = [
-        "hashes_1",
-        "hashes_2",
+        "hashes",
         "collapse",
         "compute_v",
         "bind_challenges_0",
-        "bind_challenges_1",
-        "bind_challenges_2",
-        "bind_challenges_3",
-        "bind_beta",
         "bind_endoscalar",
     ];
     for checker in [&bootstrap, &leaves, &nodes] {
@@ -533,7 +514,7 @@ fn patcher_captures_internal_circuits() -> Result<()> {
             "{}: then the native endoscaling steps, in order: {names:?}",
             checker.point,
         );
-        let nested = ["nested_collapse", "nested_compute_v"];
+        let nested = ["nested_collapse"];
         let steps = &names[native.len() + native_steps.len()..names.len() - nested.len()];
         assert!(
             steps
@@ -604,7 +585,6 @@ fn patcher_captures_internal_circuits() -> Result<()> {
         }
     }
 
-    // Only hashes_2 has a demoted slot (mu, from the resumed sponge state);
     // every output is forced by the inputs alone; and the pinned census.
     // The sweep tallies follow the captured witness values, so a circuit or
     // transcript change upstream (the challenges derive from the transcript
@@ -614,12 +594,7 @@ fn patcher_captures_internal_circuits() -> Result<()> {
     for checker in [&bootstrap, &leaves, &nodes] {
         for census in &checker.census {
             assert!(census.outputs > 0, "{}: watched outputs", census.name);
-            assert_eq!(
-                census.demoted,
-                if census.name == "hashes_2" { 1 } else { 0 },
-                "{}: demoted covered slots",
-                census.name,
-            );
+            assert_eq!(census.demoted, 0, "{}: demoted covered slots", census.name,);
             assert_eq!(
                 census.strongly_forced, census.outputs,
                 "{}@{}: outputs forced by the declared inputs alone",
@@ -669,11 +644,9 @@ impl GeneratedChecker<'_> {
             .into_iter()
             .filter(|wire| !resolution.inputs.contains(wire))
             .collect();
-        assert!(
-            !cheatable.is_empty(),
-            "{}: no mutation candidates",
-            spec.name
-        );
+        // A packed walk can have no free advice outside its declared inputs.
+        // Its outputs still passed the binding check, and the mutation probe
+        // handles the empty candidate list.
         let prepared = Prepared::new(
             cap.recorder.events,
             cap.recorder.values,
@@ -765,11 +738,11 @@ proptest! {
         witnesses in prop::array::uniform6(witness_strategy()),
         extra_steps in any::<u8>(),
         native in prop::sample::select(vec![
-            "hashes_1", "hashes_2", "collapse", "compute_v",
-            "bind_challenges_0", "bind_beta", "bind_endoscalar", "native_endoscaling_step_0",
+            "hashes", "collapse", "compute_v",
+            "bind_challenges_0", "bind_endoscalar", "native_endoscaling_step_0",
         ]),
         nested in prop::sample::select(vec![
-            "nested_collapse", "nested_compute_v", "endoscaling_step_0",
+            "nested_collapse", "endoscaling_step_0",
         ]),
         mutations in prop::collection::vec((any::<u16>(), mutation_strategy()), 0..=8),
     ) {
