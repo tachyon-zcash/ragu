@@ -341,23 +341,26 @@ mod tests {
         );
     }
 
-    // Pin the standard proof layout under the current schema.
+    // Schema v14 is the standard profile's shape under `ragu-pcd-v1`: the
+    // consolidated fuse circuits, with nine endoscalings a step in both of
+    // the wallet rank's walks. A change to either moves the layout or the
+    // verifier semantics, and takes a new schema or protocol version.
     #[test]
-    fn schema_v13_pins_protocol_and_shape() {
-        assert_eq!(PROOF_SCHEMA_VERSION, 13);
-        assert_eq!(COMPRESSED_SCHEMA_VERSION, 13);
+    fn schema_v14_pins_protocol_and_shape() {
+        assert_eq!(PROOF_SCHEMA_VERSION, 14);
+        assert_eq!(COMPRESSED_SCHEMA_VERSION, 14);
         assert_eq!(crate::RAGU_TAG, b"ragu-pcd-v1");
         assert_eq!(crate::ipa::IPA_TAG, b"ragu-ipa-v1");
         assert_eq!(ragu_primitives::ENDOSCALAR_BITS, 143);
         assert_eq!(
             Shape::of::<Standard>(),
             Shape {
-                native_rx: 21,
-                nested_points: 68,
+                native_rx: 22,
+                nested_points: 70,
                 nested_steps: 8,
-                nested_rx: 20,
+                nested_rx: 21,
                 nested_online: 0,
-                native_points: 58,
+                native_points: 60,
                 native_steps: 7,
                 source_polynomials: 0,
             }
@@ -386,11 +389,11 @@ mod tests {
             Proof::<Pasta, WalletRank>::encoded_len(),
             28 + payload::<WalletRank>()
         );
-        // 52 instance points; 17 instance scalars; per side 6+2R points,
+        // 54 instance points; 17 instance scalars; per side 6+2R points,
         // 21 scalars; plus the circuit index and common envelope.
         assert_eq!(
             CompressedProof::<Pasta>::encoded_len::<WalletRank>(),
-            28 + 4 + (52 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
+            28 + 4 + (54 + 17 + 2 * (6 + 2 * 14 + 21)) * 32
         );
     }
 
@@ -421,7 +424,7 @@ mod tests {
                 ));
             }
             bytes[8..10].copy_from_slice(&ENVELOPE_VERSION.to_le_bytes());
-            for version in [4u16, 5, 6, 7, 8, 9, 10, 11, 12, 14] {
+            for version in [4u16, 5, 6, 7, 8, 9, 10, 11, 12, 13] {
                 bytes[12..14].copy_from_slice(&version.to_le_bytes());
                 assert!(matches!(
                     open(&bytes, kind, Some(TestRank::RANK)),

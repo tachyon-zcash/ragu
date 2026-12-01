@@ -336,6 +336,10 @@ impl Profile for Permissive {
     const NAME: &'static str = "permissive substitution fixture";
     const NATIVE_EXTENSION: usize = 0;
     const NESTED_EXTENSION: usize = 0;
+    // The standard profile's walk widths, which the trait's defaults are
+    // not: the shape is the standard profile's only with them.
+    const NATIVE_ENDOSCALINGS_PER_STEP: usize = Standard::NATIVE_ENDOSCALINGS_PER_STEP;
+    const NESTED_ENDOSCALINGS_PER_STEP: usize = Standard::NESTED_ENDOSCALINGS_PER_STEP;
 
     type Context<'params, Base, Rk, B>
         = ()

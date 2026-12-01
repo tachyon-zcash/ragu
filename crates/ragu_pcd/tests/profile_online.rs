@@ -609,12 +609,10 @@ fn online_stage_bindings_are_in_the_native_claims() -> Result<()> {
             native::claims::build::<Standard, _, _>(&Components, &mut claims)?;
         }
         use native::InternalCircuitIndex::*;
-        let collapse = if active {
-            FoldCircuit
-        } else {
-            TranscriptCircuit
-        };
-        for id in [BatchEvalCircuit, collapse] {
+        // `fold` loads the binding stage in every profile, for the
+        // children's walked commitments it holds to their instances;
+        // `batch_eval` only for a nested online batch's input stage.
+        for id in [BatchEvalCircuit, FoldCircuit] {
             let components = &claims
                 .0
                 .iter()
@@ -623,7 +621,7 @@ fn online_stage_bindings_are_in_the_native_claims() -> Result<()> {
                 .1;
             assert_eq!(
                 components.contains(&native::RxComponent::Rx(native::RxIndex::PointsBinding)),
-                active || id == collapse
+                active || id == FoldCircuit
             );
         }
     }

@@ -323,11 +323,19 @@ fn fewest_aggregator() -> Result<()> {
 /// size, by the first eight bytes of the digest of what a registry holds
 /// of them ([`Sizing::digest`](ragu_pcd::profile::paging::Sizing::digest)).
 macro_rules! cuts {
-    ($profile:ty) => {{
+    ($profile:ty, $header:expr) => {{
+        use ragu_pcd::profile::paging::{native_census, nested_census};
+
+        type C = Profiled<Pasta, $profile>;
         let pasta = ragu_pcd::pasta::baked();
-        let census = <$profile>::decompression_census::<Pasta, AggregatorRank>(pasta, false)?;
+        let mut census = native_census::<C, AggregatorRank, $header>(pasta, 3, &[], false)?;
+        census.extend(nested_census::<C, AggregatorRank>(&[], false)?);
+        census.extend(<$profile>::decompression_census::<Pasta, AggregatorRank>(
+            pasta, false,
+        )?);
         let cuts: Vec<(&'static str, String)> = census
             .into_iter()
+            .filter(|sizing| sizing.count.num_pages() > 1)
             .map(|sizing| {
                 let digest = sizing
                     .digest
@@ -343,8 +351,9 @@ macro_rules! cuts {
     }};
 }
 
-/// The aggregator's decompression cuts at small and maximum header sizes,
-/// pinned by a digest of each circuit's pages.
+/// The aggregator's cuts at small and maximum header sizes: for each
+/// circuit its profile pages, the fuse's and each side of the decompression
+/// among them, a digest of its pages.
 ///
 /// The pager places a circuit's cuts where the circuit is registered, and
 /// a circuit of the aggregator changes with the header size, so each size
@@ -357,6 +366,7 @@ const CUTS: [(usize, &[(&str, &str)]); 4] = [
     (
         4,
         &[
+            ("nested.fold", "415d24a22bca3836"),
             ("decompression.native", "1f4630aaaadec83a"),
             ("decompression.nested", "6b0cff5db6d29996"),
         ],
@@ -364,6 +374,7 @@ const CUTS: [(usize, &[(&str, &str)]); 4] = [
     (
         9,
         &[
+            ("nested.fold", "415d24a22bca3836"),
             ("decompression.native", "24ff79db93d6c0d1"),
             ("decompression.nested", "9c2a8195de24fea3"),
         ],
@@ -371,6 +382,7 @@ const CUTS: [(usize, &[(&str, &str)]); 4] = [
     (
         19,
         &[
+            ("nested.fold", "415d24a22bca3836"),
             ("decompression.native", "a6b16ffbdb17e775"),
             ("decompression.nested", "0d5b50ab80176c28"),
         ],
@@ -378,6 +390,11 @@ const CUTS: [(usize, &[(&str, &str)]); 4] = [
     (
         195,
         &[
+            ("native.fold", "69ce3f4e32748dd2"),
+            ("native.batch_eval", "057c9202308aac11"),
+            ("native.bind_challenges_0", "76772c5011dc5aa4"),
+            ("native.walk_step.final", "36dc517fc7d2b28f"),
+            ("nested.fold", "b16b1a4bdf5ae319"),
             ("decompression.native", "09947726a20ee781"),
             ("decompression.nested", "a05ef75ce545cc0e"),
         ],
@@ -389,10 +406,10 @@ fn the_aggregators_cuts_are_pinned() -> Result<()> {
     use ragu_pcd::profile::Aggregator;
 
     let found = [
-        (4, cuts!(Aggregator<4>)),
-        (9, cuts!(Aggregator<9>)),
-        (19, cuts!(Aggregator<19>)),
-        (195, cuts!(Aggregator<195>)),
+        (4, cuts!(Aggregator<4>, 4)),
+        (9, cuts!(Aggregator<9>, 9)),
+        (19, cuts!(Aggregator<19>, 19)),
+        (195, cuts!(Aggregator<195>, 195)),
     ];
     let mut table = String::new();
     let mut moved = Vec::new();

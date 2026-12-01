@@ -52,7 +52,7 @@ where
 // Then copy-paste the output into the check_constraints! calls in the test below.
 //
 // The largest header the fuse fit at rank 13, where the last challenge
-// binder filled the gate budget. The production rank fits far larger ones
+// binder filled the gate budget. The production rank fits larger ones
 // (see `test_header_capacity_at_finalize`); the census keeps this one so
 // its counts stay comparable across changes to the fuse.
 pub const HEADER_SIZE: usize = 194;
@@ -1270,7 +1270,7 @@ fn test_extension_claims_follow_the_declaration() {
             .collect();
         let walk = targets.iter().position(|&ky| ky == 1).unwrap();
         let extension = walk + 2 * steps;
-        // `bind_endoscalar`, the last circuit before the walk, takes its
+        // The final walk step, the last circuit before the walk, takes its
         // own values.
         assert_eq!(targets[walk - 2..walk], [45, 46]);
         assert!(targets[walk..extension].iter().all(|&ky| ky == 1));
@@ -1444,19 +1444,25 @@ fn test_extension_overflowing_the_fuse_is_rejected() {
     );
 }
 
-/// Finalization accepts the 19-field header and rejects oversized headers. A
+/// Finalization accepts the header bound and rejects the next size. The
+/// challenge binder is the first circuit to fill the gate budget. A
 /// statement extension lengthens the walks and adds the step binding to
-/// the children's $k(y)$, and lowers that bound. The census runs at a
-/// smaller header (see [`HEADER_SIZE`]), so its counts stay comparable
-/// across changes to the fuse.
+/// the children's $k(y)$, and lowers that bound: native `fold` fills the
+/// budget first there. The census runs at a smaller header (see
+/// [`HEADER_SIZE`]), so its counts stay comparable across changes to the
+/// fuse.
 #[test]
 fn test_header_capacity_at_finalize() {
     use crate::profile::{Profiled, testing::Decompressing};
 
     let params = crate::pasta::baked();
-    let standard = ApplicationBuilder::<Pasta, R, 19>::new().finalize(params);
-    assert!(standard.is_ok(), "19 fields must fit: {:?}", standard.err());
-    let oversized = ApplicationBuilder::<Pasta, R, 648>::new().finalize(params);
+    let standard = ApplicationBuilder::<Pasta, R, 284>::new().finalize(params);
+    assert!(
+        standard.is_ok(),
+        "284 fields must fit: {:?}",
+        standard.err()
+    );
+    let oversized = ApplicationBuilder::<Pasta, R, 285>::new().finalize(params);
     assert!(matches!(
         oversized,
         Err(Error::GateBoundExceeded { limit: 4095 })
@@ -1464,13 +1470,17 @@ fn test_header_capacity_at_finalize() {
 
     type Extended = Profiled<Pasta, Decompressing>;
     let extended =
-        ApplicationBuilder::<Extended, R, 19>::new().finalize_with(params, Default::default());
-    assert!(extended.is_ok(), "19 fields must fit: {:?}", extended.err());
+        ApplicationBuilder::<Extended, R, 217>::new().finalize_with(params, Default::default());
+    assert!(
+        extended.is_ok(),
+        "217 fields must fit: {:?}",
+        extended.err()
+    );
     let oversized =
-        ApplicationBuilder::<Extended, R, 374>::new().finalize_with(params, Default::default());
+        ApplicationBuilder::<Extended, R, 218>::new().finalize_with(params, Default::default());
     assert!(
         matches!(oversized, Err(Error::GateBoundExceeded { limit: 4095 })),
-        "374 fields must exceed the gate budget, got {:?}",
+        "218 fields must exceed the gate budget, got {:?}",
         oversized.err()
     );
 }

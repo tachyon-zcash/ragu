@@ -295,7 +295,7 @@ fn native_c_position() -> usize {
 }
 
 /// Linear combinations of polynomial coefficients, used only to check the
-/// stored collapse traces and locate the guard's `difference = c - computed_c`.
+/// stored fold traces and locate the guard's `difference = c - computed_c`.
 #[derive(Clone)]
 struct Expression<F: Field> {
     constant: F,
@@ -327,6 +327,23 @@ impl<F: Field> Expression<F> {
             .sum()
     }
 
+    /// Merges the terms of each wire and drops the ones that cancel. A
+    /// wire built from wires built from it, as a walk's accumulator is,
+    /// otherwise repeats its terms at every use.
+    fn merged(mut self) -> Self {
+        self.terms.sort_unstable_by_key(|&(wire, _)| wire);
+        let mut merged: Vec<(usize, F)> = Vec::with_capacity(self.terms.len());
+        for (wire, coefficient) in self.terms.drain(..) {
+            match merged.last_mut() {
+                Some((last, sum)) if *last == wire => *sum += coefficient,
+                _ => merged.push((wire, coefficient)),
+            }
+        }
+        merged.retain(|&(_, coefficient)| coefficient != F::ZERO);
+        self.terms = merged;
+        self
+    }
+
     fn evaluate(&self, coefficients: &[F]) -> F {
         self.constant
             + self
@@ -352,17 +369,107 @@ impl<F: Field> LinearExpression<Self, F> for Expression<F> {
     }
 }
 
-/// Evaluate constraints emitted by the production collapse circuits against
+/// Marks a wire recorded by its segment, so that one read as a coefficient
+/// degree before [`TraceConstraints::place`] is out of every trace's range.
+const UNPLACED: usize = 1 << (usize::BITS - 1);
+
+/// The low bits of an unplaced wire: its gate within its segment, then which
+/// of the gate's four wires it is. The segment is above them.
+const GATE_BITS: u32 = 24;
+
+/// The wire `wire` ($a$, $b$, $c$, $d$) of gate `gate` of segment `segment`.
+fn unplaced(segment: usize, gate: usize, wire: usize) -> usize {
+    assert!(gate < 1 << (GATE_BITS - 2));
+    assert!(segment < 1 << (usize::BITS - 1 - GATE_BITS));
+    UNPLACED | segment << GATE_BITS | gate << 2 | wire
+}
+
+/// Evaluate constraints emitted by the production fold circuits against
 /// their stored trace coefficients. The tests supply any coefficient edits.
-/// These circuits use a single gate segment; reject routine calls so a future
-/// layout change cannot silently misindex the trace.
+///
+/// A routine call opens a gate segment of its own, and a trace lays its
+/// segments out one after another in the order their routines are entered,
+/// the root first (`ragu_circuits::floor_planner`). A wire's coefficient
+/// degree is therefore known only once every segment's size is: wires are
+/// recorded by segment, and [`place`](Self::place) rewrites them to degrees
+/// after the circuit has run.
 struct TraceConstraints<F: Field> {
+    /// The gates of the whole trace, once placed.
     gates: usize,
+    /// Each equation, with the gate allocated before it in its segment.
     linear: Vec<(usize, Expression<F>)>,
+    /// The gates allocated in each segment, in the order the segments were
+    /// opened. The root's count includes the SYSTEM gate.
+    segments: Vec<usize>,
+    /// The segment being emitted.
+    current: usize,
+    /// Each segment's first gate, once placed.
+    starts: Vec<usize>,
 }
 
 impl<F: Field> TraceConstraints<F> {
+    fn new() -> Self {
+        Self {
+            gates: 0,
+            linear: Vec::new(),
+            segments: vec![1],
+            current: 0,
+            starts: Vec::new(),
+        }
+    }
+
+    /// Places the segments and rewrites every recorded wire to its
+    /// coefficient degree.
+    fn place(&mut self) {
+        assert!(self.starts.is_empty(), "the segments are placed once");
+        let mut next = 0;
+        self.starts = self
+            .segments
+            .iter()
+            .map(|&gates| {
+                let start = next;
+                next += gates;
+                start
+            })
+            .collect();
+        assert!(next <= R::n());
+        self.gates = next;
+        let mut linear = core::mem::take(&mut self.linear);
+        for (gate, equation) in &mut linear {
+            if *gate != usize::MAX {
+                *gate = self.gate_of(*gate);
+            }
+            *equation = self.placed(equation);
+        }
+        self.linear = linear;
+    }
+
+    /// The gate of the trace an unplaced wire is a wire of.
+    fn gate_of(&self, wire: usize) -> usize {
+        assert!(wire & UNPLACED != 0, "a wire is placed once");
+        let wire = wire & !UNPLACED;
+        self.starts[wire >> GATE_BITS] + ((wire & ((1 << GATE_BITS) - 1)) >> 2)
+    }
+
+    /// `expression` over coefficient degrees. What a test reads off a
+    /// gadget after the circuit has run is still over unplaced wires.
+    fn placed(&self, expression: &Expression<F>) -> Expression<F> {
+        let n = R::n();
+        let mut placed = expression.clone();
+        for (wire, _) in &mut placed.terms {
+            let gate = self.gate_of(*wire);
+            *wire = match *wire & 3 {
+                0 => 2 * n - 1 - gate,
+                1 => 2 * n + gate,
+                2 => gate,
+                _ => 4 * n - 1 - gate,
+            };
+        }
+        placed
+    }
+
     fn hold(&self, coefficients: &[F]) -> bool {
+        assert!(!self.starts.is_empty(), "the segments are placed first");
         let n = R::n();
         coefficients[4 * n - 1] == F::ONE
             && (1..self.gates).all(|i| {
@@ -389,23 +496,23 @@ impl<F: Field> DriverTypes for TraceConstraints<F> {
         &mut self,
         _: impl Fn() -> Result<(Coeff<F>, Coeff<F>, Coeff<F>)>,
     ) -> Result<(Self::ImplWire, Self::ImplWire, Self::ImplWire, usize)> {
-        let i = self.gates;
-        self.gates += 1;
-        assert!(i < R::n());
+        let segment = self.current;
+        let gate = self.segments[segment];
+        self.segments[segment] += 1;
         Ok((
-            Expression::wire(2 * R::n() - 1 - i),
-            Expression::wire(2 * R::n() + i),
-            Expression::wire(i),
-            4 * R::n() - 1 - i,
+            Expression::wire(unplaced(segment, gate, 0)),
+            Expression::wire(unplaced(segment, gate, 1)),
+            Expression::wire(unplaced(segment, gate, 2)),
+            unplaced(segment, gate, 3),
         ))
     }
 
     fn assign_extra(
         &mut self,
-        degree: usize,
+        wire: usize,
         _: impl Fn() -> Result<Coeff<F>>,
     ) -> Result<Self::ImplWire> {
-        Ok(Expression::wire(degree))
+        Ok(Expression::wire(wire))
     }
 }
 
@@ -419,24 +526,36 @@ impl<'dr, F: Field> Driver<'dr> for TraceConstraints<F> {
     };
 
     fn add(&mut self, expression: impl Fn(Self::LCadd) -> Self::LCadd) -> Self::Wire {
-        expression(Expression::zero())
+        expression(Expression::zero()).merged()
     }
 
     fn enforce_zero(
         &mut self,
         expression: impl Fn(Self::LCenforce) -> Self::LCenforce,
     ) -> Result<()> {
+        let segment = self.current;
+        let before = match self.segments[segment].checked_sub(1) {
+            Some(gate) => unplaced(segment, gate, 0),
+            None => usize::MAX,
+        };
         self.linear
-            .push((self.gates - 1, expression(Expression::zero())));
+            .push((before, expression(Expression::zero()).merged()));
         Ok(())
     }
 
     fn routine<Ro: Routine<F> + 'dr>(
         &mut self,
-        _: Ro,
-        _: Bound<'dr, Self, Ro::Input>,
+        routine: Ro,
+        input: Bound<'dr, Self, Ro::Input>,
     ) -> Result<Bound<'dr, Self, Ro::Output>> {
-        panic!("collapse trace check requires a single gate segment")
+        // The routine's gates are a segment of their own, opened here: the
+        // segments are placed in this order.
+        let parent = self.current;
+        self.segments.push(0);
+        self.current = self.segments.len() - 1;
+        let output = routine.execute(self, input, Empty);
+        self.current = parent;
+        output
     }
 }
 
@@ -450,14 +569,12 @@ fn accepts_wrong_c<F: Field, Cir: Circuit<F>>(
 where
     Cir::Output: Write<F>,
 {
-    let mut constraints = TraceConstraints {
-        gates: 1,
-        linear: Vec::new(),
-    };
+    let mut constraints = TraceConstraints::new();
     let (output, _) = circuit.witness(&mut constraints, Empty)?.into_parts();
     let mut instance = Vec::new();
     output.write(&mut constraints, &mut instance)?;
-    let c = instance[c_position].wire();
+    constraints.place();
+    let c = constraints.placed(instance[c_position].wire());
     assert_eq!(c.constant, F::ZERO);
     assert_eq!(c.terms.len(), 1, "c must be a single allocated wire");
     let (c_degree, coefficient) = c.terms[0];
@@ -582,17 +699,15 @@ fn nested_collapse_uses_challenge_stage_y_even_in_bootstrap() -> Result<()> {
             ("bootstrap", bootstrap.proof(), Fq::ONE),
             ("non-base", ordinary.proof(), -Fq::ONE),
         ] {
-            let mut constraints = TraceConstraints {
-                gates: 1,
-                linear: Vec::new(),
-            };
+            let mut constraints = TraceConstraints::new();
             let circuit = MultiStage::new(nested::circuits::fold::Circuit::<
                 EqAffine,
                 R,
                 crate::profile::Standard,
             >::new());
             let (output, _) = circuit.witness(&mut constraints, Empty)?.into_parts();
-            let instance_y = output.unified.y.wire();
+            constraints.place();
+            let instance_y = constraints.placed(output.unified.y.wire());
             assert_eq!(instance_y.constant, Fq::ZERO);
             assert_eq!(instance_y.terms.len(), 1);
             let (instance_y_degree, coefficient) = instance_y.terms[0];
@@ -673,16 +788,14 @@ fn nested_collapse_holds_every_walked_point_to_another_stage() -> Result<()> {
     let stages_end =
         <Challenges as Stage<Fq, R>>::skip_gates() + <Challenges as StageExt<Fq, R>>::num_gates();
 
-    let mut constraints = TraceConstraints {
-        gates: 1,
-        linear: Vec::new(),
-    };
+    let mut constraints = TraceConstraints::new();
     MultiStage::new(nested::circuits::fold::Circuit::<
         EqAffine,
         R,
         crate::profile::Standard,
     >::new())
     .witness(&mut constraints, Empty)?;
+    constraints.place();
 
     // The stage wires each constraint equates `degree` with: the other wire
     // of every constraint that is the difference of the two.
@@ -1329,7 +1442,7 @@ fn unsatisfied_root_application_trace_is_rejected() {
 
 /// A proof carries no header: the decider encodes the output header from
 /// the data the `Pcd` carries and holds it to the one the proof's
-/// `hashes` exported.
+/// `transcript` exported.
 #[test]
 fn data_other_than_the_exported_header_is_rejected() {
     support::with_app(|app| {
@@ -1353,7 +1466,7 @@ fn data_other_than_the_exported_header_is_rejected() {
 
 /// A proof of the bootstrap step with a non-unit output header passes
 /// `with_bootstrap`'s shape check, but no seed built on it verifies. A seed
-/// reads the installed proof as a unit input, and the proof's `hashes`
+/// reads the installed proof as a unit input, and the proof's `transcript`
 /// exported another header, so the seed's fold rejects it whether or not
 /// the proof itself verifies. The base-case pin is what rejects the proof
 /// itself, which `forged_base_case_must_be_a_bootstrap_proof` checks.
@@ -1623,10 +1736,7 @@ fn preamble_bridge_hash_must_match_unified_bridge_hash() -> Result<()> {
             .fuse(&mut rng, Seed::new(), Fp::from(8), unit.clone(), unit)
             .expect("the honest seed assembles a proof");
 
-        let mut constraints = TraceConstraints {
-            gates: 1,
-            linear: Vec::new(),
-        };
+        let mut constraints = TraceConstraints::new();
         let circuit = native::circuits::fold::Circuit::<
             C,
             R,
@@ -1634,6 +1744,7 @@ fn preamble_bridge_hash_must_match_unified_bridge_hash() -> Result<()> {
             native::RevdotParameters<crate::profile::Standard>,
         >::new(app.params);
         circuit.witness(&mut constraints, Empty)?;
+        constraints.place();
 
         let proof = honest.proof();
         let mut trace = proof.native_collapse_rx[0].clone();
@@ -1675,9 +1786,9 @@ fn preamble_bridge_hash_must_match_unified_bridge_hash() -> Result<()> {
 /// A step's input headers are its children's exported ones. A prover that
 /// lies about a child's data runs its own circuit on the lie, so its own
 /// application claim holds over the header its preamble witnesses, and the
-/// child's `hashes` claim, which exported another header, rejects it. A
+/// child's `transcript` claim, which exported another header, rejects it. A
 /// prover that also stages that claim's true target has a fold that agrees
-/// with the child's committed traces. It is rejected by `hashes`'s
+/// with the child's committed traces. It is rejected by `transcript`'s
 /// equality between the staged target and the one over the preamble's
 /// copy, the one check then left.
 #[test]
