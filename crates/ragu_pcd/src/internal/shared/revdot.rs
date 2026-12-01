@@ -114,7 +114,7 @@ use ragu_primitives::{
 };
 use udon::field::Field;
 
-use crate::internal::transcript::{self, ChallengeMu, ChallengeMuPrime, ChallengeScalar};
+use crate::internal::transcript::{self, Challenge, ChallengeMu, ChallengeMuPrime};
 
 /// Sum an iterator of polynomials, borrowing if only one element.
 ///
@@ -930,7 +930,7 @@ pub struct ClaimFolder<'dr, D: Driver<'dr>, T> {
 }
 impl<'dr, D: Driver<'dr>, T> ClaimFolder<'dr, D, T> {
     /// Binds the fold to its layer's interpolation challenge.
-    pub fn new(challenge: &ChallengeScalar<Element<'dr, D>, T>) -> Self {
+    pub fn new(challenge: &Challenge<Element<'dr, D>, T>) -> Self {
         Self {
             challenge: (**challenge).clone(),
             contexts: RefCell::new(Vec::new()),

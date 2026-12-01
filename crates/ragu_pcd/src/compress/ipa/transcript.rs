@@ -37,7 +37,7 @@ use ragu_backend::ReferenceBackend;
 use ragu_core::{
     Cycle, Error, FixedGenerators, Result,
     drivers::emulator::{Emulator, Wireless},
-    maybe::Always,
+    maybe::{Always, Maybe},
 };
 use ragu_primitives::{Element, GadgetExt, Point};
 use udon::{
@@ -274,7 +274,7 @@ impl<'dr, C: Cycle, B: SelectableBackend> CycleTranscript<'dr, C, B> {
     /// the challenges they squeeze.
     fn squeeze(&mut self) -> Result<C::CircuitField> {
         self.flush()?;
-        let challenge = *self.transcript.challenge::<()>(&mut self.dr)?.take();
+        let challenge = *self.transcript.squeeze(&mut self.dr)?.value().take();
         super::fingerprint::record_challenge(&challenge);
         Ok(challenge)
     }

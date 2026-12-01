@@ -69,7 +69,7 @@ use ragu_primitives::{
 use udon::{curve::EndomorphismAffine as Affine, field::Field};
 
 use crate::{
-    internal::transcript::{self, ChallengeScalar},
+    internal::transcript::{self, Challenge},
     profile::Profile,
 };
 
@@ -120,7 +120,7 @@ pub type Len = ConstLen<NUM>;
 /// The marker of a challenge names its position, so whatever reads or places
 /// a lift by its challenge's tag finds the stage's position for it (see
 /// [`Output::lift`]).
-pub trait Lifted {
+pub trait Lifted: transcript::Marker {
     /// The position of the challenge's lift in the stage.
     const INDEX: usize;
 }
@@ -226,13 +226,13 @@ pub struct Output<'dr, D: Driver<'dr>> {
 impl<'dr, D: Driver<'dr>> Output<'dr, D> {
     /// The lift of the challenge `T`, tagged as `T`: the value the nested
     /// side uses in the challenge's place.
-    pub fn lift<T: Lifted>(&self) -> ChallengeScalar<Element<'dr, D>, T> {
+    pub fn lift<T: Lifted>(&self) -> Challenge<Element<'dr, D>, T> {
         let pair = if T::INDEX == BETA_INDEX {
             &self.beta
         } else {
             &self.pairs[T::INDEX]
         };
-        ChallengeScalar::new(pair.lift.clone())
+        Challenge::new(pair.lift.clone())
     }
 }
 

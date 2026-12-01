@@ -43,8 +43,8 @@ use crate::{
         endoscalar,
         revdot::Parameters,
         transcript::{
-            ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeScalar,
-            ChallengeU, ChallengeW, ChallengeX, ChallengeY, ChallengeZ,
+            Challenge, ChallengeAlpha, ChallengeMu, ChallengeMuPrime, ChallengePreBeta, ChallengeU,
+            ChallengeW, ChallengeX, ChallengeY, ChallengeZ,
         },
     },
     profile::{CircuitSlot, MaskSlot, Profile, ProfiledCycle, Shape},
@@ -270,7 +270,7 @@ pub fn challenge<C: Cycle>(native: C::CircuitField) -> Result<C::ScalarField> {
 }
 
 /// The native challenges the nested side consumes. Each is tagged with its
-/// role (see [`ChallengeScalar`]), which names the position the challenge
+/// role (see [`Challenge`]), which names the position the challenge
 /// stage holds its lift at (see [`Lifted`]).
 ///
 /// [`Lifted`]: stages::challenges::Lifted
@@ -332,7 +332,7 @@ impl<F: Copy> BoundChallenges<F> {
     pub fn in_order(&self) -> [F; stages::challenges::NUM] {
         fn place<F: Copy, T: stages::challenges::Lifted>(
             out: &mut [F],
-            challenge: ChallengeScalar<F, T>,
+            challenge: Challenge<F, T>,
         ) {
             out[T::INDEX] = *challenge;
         }

@@ -47,7 +47,7 @@ use udon::curve::EndomorphismAffine as Affine;
 
 use crate::internal::{
     native::{online::NUM_ONLINE_FP_POLYS, unified::Slot},
-    transcript::{ChallengeScalar, ChallengeU, ChallengeX, ChallengeY},
+    transcript::{Challenge, ChallengeU, ChallengeX, ChallengeY, Marker},
 };
 
 /// The host-curve commitments the instance exports, in [`Write`] order:
@@ -223,12 +223,12 @@ impl<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, C: Affine<Base = D::F>>
         ) -> Result<Element<'dr, D>> {
             Element::alloc(dr, allocator, value)
         }
-        fn challenge<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, T>(
+        fn challenge<'dr, D: Driver<'dr>, A: Allocator<'dr, D>, T: Marker>(
             dr: &mut D,
             allocator: &mut A,
             value: DriverValue<D, D::F>,
-        ) -> Result<ChallengeScalar<Element<'dr, D>, T>> {
-            Element::alloc(dr, allocator, value).map(ChallengeScalar::new)
+        ) -> Result<Challenge<Element<'dr, D>, T>> {
+            Element::alloc(dr, allocator, value).map(Challenge::new)
         }
         fn exported<'dr, D: Driver<'dr>, A, C: Affine<Base = D::F>>(
             dr: &mut D,

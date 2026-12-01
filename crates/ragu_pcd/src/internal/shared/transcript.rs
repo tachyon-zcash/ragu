@@ -24,13 +24,15 @@
 //!
 //! ### Typed challenges
 //!
-//! As in halo2, a squeeze returns a [`ChallengeScalar`] tagged with a
+//! As in halo2, a squeeze returns a [`Challenge`] tagged with a
 //! zero-sized marker naming the challenge it is in the fuse's schedule,
 //! [`W`] through [`PreBeta`], and each marker has an alias, [`ChallengeW`]
 //! through [`ChallengePreBeta`], that code names challenges by. Distinct
 //! markers make distinct types, so a function, field or slot that takes one
 //! challenge refuses another at compile time. The tag names the role only: it
 //! places no restriction on the value, which can be zero like any squeeze.
+//! The markers are a sealed set, [`Marker`]: a squeeze takes no other type
+//! for its tag.
 //!
 //! The tag follows the challenge into the circuits that check the fuse. The
 //! `hashes` circuits provide each squeeze to the unified instance's slot of
@@ -47,7 +49,8 @@
 //! inference takes whatever the challenge's first use expects, so two
 //! squeezes passed in the wrong order would still compile. A squeeze that
 //! names no challenge of the schedule, such as the compression's transcript,
-//! whose challenges its own protocols name, uses the `()` tag.
+//! whose challenges its own protocols name, uses
+//! [`squeeze`](Transcript::squeeze), which returns the bare element.
 //!
 //! ### Safety
 //!
@@ -131,8 +134,15 @@ impl<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> Transcript<'dr, D, P> {
     }
 
     /// Squeezes the challenge `T` from the transcript.
-    pub fn challenge<T>(&mut self, dr: &mut D) -> Result<ChallengeScalar<Element<'dr, D>, T>> {
-        Ok(ChallengeScalar::new(self.sponge.squeeze(dr)?))
+    pub fn challenge<T: Marker>(&mut self, dr: &mut D) -> Result<Challenge<Element<'dr, D>, T>> {
+        Ok(Challenge::new(self.squeeze(dr)?))
+    }
+
+    /// Squeezes a bare element: a squeeze that names no challenge of the
+    /// fuse's schedule, such as one of the compression's transcript, whose
+    /// challenges its own protocols name.
+    pub fn squeeze(&mut self, dr: &mut D) -> Result<Element<'dr, D>> {
+        self.sponge.squeeze(dr)
     }
 
     /// Saves the transcript state (analogous to flush).
@@ -168,9 +178,10 @@ impl<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> Transcript<'dr, D, P> {
 /// A resumed transcript restricted to squeeze-only mode.
 ///
 /// Created by [`Transcript::resume_from_state`]. The saved state has buffered
-/// rate values ready to be squeezed; exposing only [`challenge`][Self::challenge]
-/// prevents the caller from accidentally absorbing (which would silently discard
-/// those values). Call [`into_transcript`][Self::into_transcript] to transition
+/// rate values ready to be squeezed; exposing only squeezes
+/// ([`challenge`][Self::challenge] and [`squeeze`][Self::squeeze]) prevents the
+/// caller from accidentally absorbing (which would silently discard those
+/// values). Call [`into_transcript`][Self::into_transcript] to transition
 /// back to a full [`Transcript`] that supports absorbing.
 pub struct ResumedTranscript<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> {
     sponge: Sponge<'dr, D, P>,
@@ -180,9 +191,14 @@ pub struct ResumedTranscript<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> 
 
 impl<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> ResumedTranscript<'dr, D, P> {
     /// Squeezes the challenge `T`.
-    pub fn challenge<T>(&mut self, dr: &mut D) -> Result<ChallengeScalar<Element<'dr, D>, T>> {
+    pub fn challenge<T: Marker>(&mut self, dr: &mut D) -> Result<Challenge<Element<'dr, D>, T>> {
+        Ok(Challenge::new(self.squeeze(dr)?))
+    }
+
+    /// Squeezes a bare element, naming no challenge of the fuse's schedule.
+    pub fn squeeze(&mut self, dr: &mut D) -> Result<Element<'dr, D>> {
         self.squeezed = true;
-        Ok(ChallengeScalar::new(self.sponge.squeeze(dr)?))
+        self.sponge.squeeze(dr)
     }
 
     /// Transitions back to a full transcript that supports absorbing.
@@ -218,12 +234,13 @@ impl<'dr, D: Driver<'dr>, P: PoseidonPermutation<D::F>> Buffer<'dr, D> for Trans
 /// carries the tag through a step that keeps the challenge's role, and
 /// [`into_inner`](Self::into_inner) discards the tag where the value is
 /// consumed.
-pub struct ChallengeScalar<F, T> {
+#[derive(Clone, Copy)]
+pub struct Challenge<F, T> {
     value: F,
     _marker: PhantomData<T>,
 }
 
-impl<F, T> ChallengeScalar<F, T> {
+impl<F, T: Marker> Challenge<F, T> {
     /// Tags `value` as the challenge `T`.
     ///
     /// The transcript's squeezes tag their own output, and so do the unified
@@ -233,7 +250,7 @@ impl<F, T> ChallengeScalar<F, T> {
     /// its own transcript, or chosen by a verifier that checks the claims
     /// at a point of its own in the challenge's role.
     pub fn new(value: F) -> Self {
-        ChallengeScalar {
+        Challenge {
             value,
             _marker: PhantomData,
         }
@@ -251,12 +268,12 @@ impl<F, T> ChallengeScalar<F, T> {
     /// # Errors
     ///
     /// Propagates the error from `f`.
-    pub fn try_map<G>(self, f: impl FnOnce(F) -> Result<G>) -> Result<ChallengeScalar<G, T>> {
-        Ok(ChallengeScalar::new(f(self.value)?))
+    pub fn try_map<G>(self, f: impl FnOnce(F) -> Result<G>) -> Result<Challenge<G, T>> {
+        Ok(Challenge::new(f(self.value)?))
     }
 }
 
-impl<F, T> Deref for ChallengeScalar<F, T> {
+impl<F, T> Deref for Challenge<F, T> {
     type Target = F;
 
     fn deref(&self) -> &F {
@@ -264,15 +281,7 @@ impl<F, T> Deref for ChallengeScalar<F, T> {
     }
 }
 
-impl<F: Clone, T> Clone for ChallengeScalar<F, T> {
-    fn clone(&self) -> Self {
-        ChallengeScalar::new(self.value.clone())
-    }
-}
-
-impl<F: Copy, T> Copy for ChallengeScalar<F, T> {}
-
-impl<'dr, D: Driver<'dr>, T> ChallengeScalar<Element<'dr, D>, T> {
+impl<'dr, D: Driver<'dr>, T: Marker> Challenge<Element<'dr, D>, T> {
     /// Allocates the challenge `value` as a wire, keeping its tag.
     ///
     /// # Errors
@@ -281,20 +290,19 @@ impl<'dr, D: Driver<'dr>, T> ChallengeScalar<Element<'dr, D>, T> {
     pub fn alloc<A: Allocator<'dr, D>>(
         dr: &mut D,
         allocator: &mut A,
-        value: DriverValue<D, ChallengeScalar<D::F, T>>,
+        value: DriverValue<D, Challenge<D::F, T>>,
     ) -> Result<Self>
     where
         T: Send,
     {
-        Element::alloc(dr, allocator, value.map(ChallengeScalar::into_inner))
-            .map(ChallengeScalar::new)
+        Element::alloc(dr, allocator, value.map(Challenge::into_inner)).map(Challenge::new)
     }
 
     /// The challenge's value, still tagged. Like [`Maybe::take`], this is
     /// for a driver that holds witness values, such as the prover's emulator,
     /// and fails to compile on one that does not.
-    pub fn take(&self) -> ChallengeScalar<D::F, T> {
-        ChallengeScalar::new(*self.value().take())
+    pub fn take(&self) -> Challenge<D::F, T> {
+        Challenge::new(*self.value().take())
     }
 
     /// Enforces this challenge equal to `other`, the same challenge by its
@@ -308,63 +316,87 @@ impl<'dr, D: Driver<'dr>, T> ChallengeScalar<Element<'dr, D>, T> {
     }
 }
 
+mod sealed {
+    /// Seals [`Marker`](super::Marker) to the markers of this module.
+    pub trait Sealed {}
+}
+
+/// A marker naming a challenge of the fuse's schedule, [`W`] through
+/// [`PreBeta`].
+///
+/// The trait is sealed, so these are the only tags a [`Challenge`] is
+/// made under.
+pub trait Marker: sealed::Sealed + Copy {}
+
+impl<T: sealed::Sealed + Copy> Marker for T {}
+
+impl sealed::Sealed for W {}
+impl sealed::Sealed for Y {}
+impl sealed::Sealed for Z {}
+impl sealed::Sealed for Mu {}
+impl sealed::Sealed for MuPrime {}
+impl sealed::Sealed for X {}
+impl sealed::Sealed for Alpha {}
+impl sealed::Sealed for U {}
+impl sealed::Sealed for PreBeta {}
+
 /// Marks $w$, squeezed after the `preamble` bridge: the registry's $W$ point
 /// and the application step's $\zeta$.
 #[derive(Clone, Copy, Debug)]
 pub struct W {}
 /// The challenge $w$.
-pub type ChallengeW<F> = ChallengeScalar<F, W>;
+pub type ChallengeW<F> = Challenge<F, W>;
 
 /// Marks $y$, the first challenge squeezed after the `s_prime` bridge.
 #[derive(Clone, Copy, Debug)]
 pub struct Y {}
 /// The challenge $y$.
-pub type ChallengeY<F> = ChallengeScalar<F, Y>;
+pub type ChallengeY<F> = Challenge<F, Y>;
 
 /// Marks $z$, the second challenge squeezed after the `s_prime` bridge.
 #[derive(Clone, Copy, Debug)]
 pub struct Z {}
 /// The challenge $z$.
-pub type ChallengeZ<F> = ChallengeScalar<F, Z>;
+pub type ChallengeZ<F> = Challenge<F, Z>;
 
 /// Marks $\mu$, the first folding layer's challenge, squeezed after the
 /// `inner_error` bridge.
 #[derive(Clone, Copy, Debug)]
 pub struct Mu {}
 /// The challenge $\mu$.
-pub type ChallengeMu<F> = ChallengeScalar<F, Mu>;
+pub type ChallengeMu<F> = Challenge<F, Mu>;
 
 /// Marks $\mu'$, the second folding layer's challenge, squeezed after the
 /// `outer_error` bridge.
 #[derive(Clone, Copy, Debug)]
 pub struct MuPrime {}
 /// The challenge $\mu'$.
-pub type ChallengeMuPrime<F> = ChallengeScalar<F, MuPrime>;
+pub type ChallengeMuPrime<F> = Challenge<F, MuPrime>;
 
 /// Marks $x$, squeezed after the `ab` bridge.
 #[derive(Clone, Copy, Debug)]
 pub struct X {}
 /// The challenge $x$.
-pub type ChallengeX<F> = ChallengeScalar<F, X>;
+pub type ChallengeX<F> = Challenge<F, X>;
 
 /// Marks $\alpha$, squeezed after the `query` bridge.
 #[derive(Clone, Copy, Debug)]
 pub struct Alpha {}
 /// The challenge $\alpha$.
-pub type ChallengeAlpha<F> = ChallengeScalar<F, Alpha>;
+pub type ChallengeAlpha<F> = Challenge<F, Alpha>;
 
 /// Marks $u$, squeezed after the `f` bridge: the point the batch opens at.
 #[derive(Clone, Copy, Debug)]
 pub struct U {}
 /// The challenge $u$.
-pub type ChallengeU<F> = ChallengeScalar<F, U>;
+pub type ChallengeU<F> = Challenge<F, U>;
 
 /// Marks `pre_beta`, squeezed after the `eval` bridge, whose endoscalar is
 /// $\beta$.
 #[derive(Clone, Copy, Debug)]
 pub struct PreBeta {}
 /// The challenge `pre_beta`.
-pub type ChallengePreBeta<F> = ChallengeScalar<F, PreBeta>;
+pub type ChallengePreBeta<F> = Challenge<F, PreBeta>;
 
 #[cfg(test)]
 mod tests {
@@ -416,7 +448,7 @@ mod tests {
                     e.write(dr, t).unwrap();
                     None
                 }
-                Op::Squeeze => Some(*t.challenge::<()>(dr).unwrap().value().take()),
+                Op::Squeeze => Some(*t.squeeze(dr).unwrap().value().take()),
             })
             .collect()
     }
@@ -436,8 +468,8 @@ mod tests {
             elem.write(&mut dr, &mut tr1).unwrap();
             elem.write(&mut dr, &mut tr2).unwrap();
 
-            let c1 = *tr1.challenge::<()>(&mut dr).unwrap().value().take();
-            let c2 = *tr2.challenge::<()>(&mut dr).unwrap().value().take();
+            let c1 = *tr1.squeeze(&mut dr).unwrap().value().take();
+            let c2 = *tr2.squeeze(&mut dr).unwrap().value().take();
             prop_assert_ne!(c1, c2);
         }
 
@@ -453,7 +485,7 @@ mod tests {
                     let e = Element::constant(&mut dr, v);
                     e.write(&mut dr, &mut t).unwrap();
                 }
-                *t.challenge::<()>(&mut dr).unwrap().value().take()
+                *t.squeeze(&mut dr).unwrap().value().take()
             };
 
             prop_assert_eq!(squeeze(&vs), squeeze(&vs));
@@ -468,10 +500,10 @@ mod tests {
             let e = Element::constant(&mut dr, v);
             e.write(&mut dr, &mut t).unwrap();
 
-            let c0 = *t.challenge::<()>(&mut dr).unwrap().value().take();
-            let c1 = *t.challenge::<()>(&mut dr).unwrap().value().take();
-            let c2 = *t.challenge::<()>(&mut dr).unwrap().value().take();
-            let c3 = *t.challenge::<()>(&mut dr).unwrap().value().take();
+            let c0 = *t.squeeze(&mut dr).unwrap().value().take();
+            let c1 = *t.squeeze(&mut dr).unwrap().value().take();
+            let c2 = *t.squeeze(&mut dr).unwrap().value().take();
+            let c3 = *t.squeeze(&mut dr).unwrap().value().take();
 
             for c in [c0, c1, c2, c3] {
                 prop_assert_ne!(c, Fp::ZERO);
@@ -527,7 +559,7 @@ mod tests {
                 let mut resumed = Transcript::resume_from_state(state, poseidon);
 
                 // after_ops[0] is guaranteed Squeeze; squeeze it on ResumedTranscript.
-                out.push(*resumed.challenge::<()>(&mut dr).unwrap().value().take());
+                out.push(*resumed.squeeze(&mut dr).unwrap().value().take());
                 let mut t = resumed.into_transcript();
                 out.extend(apply_ops(&mut dr, &mut t, &after_ops[1..]));
                 out
@@ -569,8 +601,8 @@ mod tests {
         );
     }
 
-    /// The tag is a type only: it is not absorbed, so the same transcript
-    /// squeezes the same value under any tag.
+    /// The tag is a type only: it is not absorbed, so a tagged squeeze
+    /// returns the same value as a bare one.
     #[test]
     fn tag_leaves_the_squeeze_unchanged() {
         let params = crate::pasta::baked();
@@ -582,7 +614,7 @@ mod tests {
         let mut untagged = t.clone();
 
         let w: ChallengeW<_> = t.challenge(&mut dr).unwrap();
-        let raw = untagged.challenge::<()>(&mut dr).unwrap();
+        let raw = untagged.squeeze(&mut dr).unwrap();
         assert_eq!(*w.value().take(), *raw.value().take());
     }
 }
