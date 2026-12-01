@@ -274,8 +274,8 @@ points.
 ## Shape {#shape}
 
 Each [walk](walks.md) folds commitments to the opposite side's rx polynomials
-from both child proofs. An rx polynomial added by a walk step therefore adds
-two endoscalings to the opposite walk, one per child.
+from both child proofs. An rx polynomial added by a point walk circuit
+therefore costs two endoscalings in the opposite walk, one per child.
 
 The table records the earlier layout with four endoscalings per step.
 
@@ -312,29 +312,19 @@ native walk. The nested counts are derived from the native ones. The tests of
 
 ### Walk Convergence {#walk-convergence}
 
-Let $k_p$ and $k_q$ be the native and nested capacities in endoscalings per
-step, and let $r_p$ and $r_q$ be the numbers of rx polynomials that a
-standalone step adds on each side.
+Suppose each walk step uses one point walk internal circuit that
+contributes one rx polynomial, with capacity for $k$ endoscalings per
+circuit on both sides. The opposite walk folds one commitment to that
+polynomial from each child proof. This adds two endoscalings, or $2/k$
+of a step before rounding.
 
-Each walk uses its first point as its initial accumulator and performs
-one endoscaling per remaining point. Let $B_p$ and $B_q$ be the native
-and nested endoscaling counts before adding the commitments from
-standalone walk circuits. With $s_p$ and $s_q$ standalone steps, the
-native and nested walks respectively need
+The first round counts the steps needed for the two batches before
+including commitments from the point walk circuits. Each later round
+handles the commitments added by the previous round.
 
-$$B_p + 2r_q s_q, \qquad B_q + 2r_p s_p$$
+Each round therefore adds $2/k$ as many steps as the previous round.
+For $k > 2$, summing all rounds gives the initial number of steps
+multiplied by
 
-endoscalings. The shape solver divides each workload by its capacity and
-rounds up to a whole step, with a minimum of one. If an existing circuit
-handles a final step, its commitment is already in the base count. The
-solver starts with one native step, computes the nested count, and uses
-it to update the native count until it stabilizes.
-
-Before rounding, an extra standalone native step induces $2r_p/k_q$ nested
-steps, and an extra standalone nested step induces $2r_q/k_p$ native steps.
-One full pass around the cycle multiplies the extra work by
-$4r_p r_q/(k_p k_q)$. The profile check requires $k_p k_q > 4r_p r_q$.
-
-With one rx polynomial per step and a shared capacity $k > 2$, the
-unrounded ratio is $2/k$ per round and $4/k^2$ for a full pass back to the
-same side. Summing all rounds gives $k/(k - 2)$ times the initial round.
+$$1 + \frac{2}{k} + \left(\frac{2}{k}\right)^2 + \cdots
+  = \frac{1}{1 - 2/k} = \frac{k}{k - 2}.$$
