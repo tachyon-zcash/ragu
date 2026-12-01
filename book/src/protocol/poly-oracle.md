@@ -42,8 +42,8 @@ that instance.
 `Pcd` pairs the header's data with a `Proof`. The proof stores two `Eq`
 polynomial commitments for the step's output, exposed by
 `Pcd::commitments()`. These points are carried in the nested `Preamble` and
-exported through the public instance shared by nested `collapse` and
-`compute_v`. That **nested unified instance** contains accumulator values,
+exported through the public instance of the nested `Fold` circuit. That
+**nested unified instance** contains accumulator values,
 challenge lifts and proof commitments: it is a statement for Ragu's
 internal circuits.
 
@@ -76,7 +76,7 @@ internal circuits.
   - public instance $k(Y)$ of the app circuit changes from `[L/R/O header fields]` of size `3*HEADER_SIZE` to: `[zeta, x_0, y_0, ..., x_5, y_5, h_O1, L/R/O header fields]`, where `h_O1` is the two coordinates of $H^{bridge}(\cm_{O_1})$
   - the special hash only commits the step's own `O1` slot, so if the app circuit wants to compute
   $\anchor' = H(\anchor \| e \| \acc^\tg)$ then $\acc^\tg$ must occupy the output polynomial slot `O1`
-- C5: removed. A profile could give each step one online $\F_q$ polynomial for the nested `compute_v` to open; C6's nested batch replaces it (see [v5](#v5))
+- C5: removed. A profile could give each step one online $\F_q$ polynomial for the nested batch evaluation to open; C6's nested batch replaces it (see [v5](#v5))
 - C6: a profile may give its internal circuits online polynomial batches over both $\F_p$ and $\F_q$ (see [V6](#v6))
   - the profile fixes distinct polynomial slots, their commitment phases and the opening list; each polynomial may be opened at several points
   - consumers read authenticated staged inputs, opening wires and opposite-field commitment points; the public application API is unchanged
@@ -136,8 +136,8 @@ This model starts from Ragu as of the [commit the design builds on](#design),
 in which a step's parent folds its application trace. Ragu has since adopted
 the variant at the end of this section: the step folds its own application
 trace and stage. Its native `Preamble` holds the six opening pairs, its
-`collapse` computes the application's $k(y)$ over those wires, its
-`compute_v` reads the same wires for the batch, and the parent folds those
+native `fold` computes the application's $k(y)$ over those wires, its
+`batch_eval` reads the same wires for the batch, and the parent folds those
 circuits' claims from the step's frontier. The [Fuse PIOP](iop.md) gives the
 implemented rule.
 
@@ -145,7 +145,7 @@ The tuples of this section, such as `[app.L, app.R, app.O]`, list header
 fields only. They are projections of the public instances and not the
 instances themselves: the application's instance today also holds $\zeta$, the
 six opening pairs and the bridge digest, as [C4](#cap) lists, and the instance
-of `hashes` is the $k_{\text{bridge}}$ of
+of `transcript` is the $k_{\text{bridge}}$ of
 [Construction](construction/proof.md#native-unified), which holds the
 challenges and the bridge commitments of the unified instance.
 
@@ -225,8 +225,8 @@ Interestingly, the second half `S.fold.L/R = S.app.L/R` becomes easy: `S.fold` n
 
 In contrast, matching output `A/B.app.O = S.fold.L/R` becomes the cross-circuit copy-constraint.
 Because `fold` and `app`'s trace are prepared in the same step, the verification/folding circuit for `app`'s output is only in the next step.
-This requires the public instance of `hashes` to be `[unified_S, fold.O, id_S, 0, 1]` (the parent also loses the child's `circuit_id`, which the `Aggregator`'s statement `ky` reads, so it is exported too); that of `S.app` stays as `[app.L, app.R, app.O]`.
-`S.fold` already holds `S.app.O` to its own `Preamble` wires, which `hashes` exports as `fold.O`; then, in step `T.fold`, the `ky` of `S`'s `hashes` takes `T`'s preamble copy of `S`'s output header, so `T.fold.L = S.fold.O = S.app.O`.
+This requires the public instance of `transcript` to be `[unified_S, fold.O, id_S, 0, 1]` (the parent also loses the child's `circuit_id`, which the `Aggregator`'s statement `ky` reads, so it is exported too); that of `S.app` stays as `[app.L, app.R, app.O]`.
+`S.fold` already holds `S.app.O` to its own `Preamble` wires, which `transcript` exports as `fold.O`; then, in step `T.fold`, the `ky` of `S`'s `transcript` takes `T`'s preamble copy of `S`'s output header, so `T.fold.L = S.fold.O = S.app.O`.
 Note: the cost of header-carry check decreased as we only need to carry the output header in the public instance (a.k.a. `unified_bridge_ky`) instead of both left and right headers.
 
 We pedantically explain this variant here because it's highly relevant in our decision to fold polynomial queries within the same step rather than deferring it.
@@ -274,22 +274,22 @@ Native Internal Circuits:
 ┌────────────┬──────────────────────────────────────┐
 │ Last stage │               Checkers               │
 ├────────────┼──────────────────────────────────────┤
-│ OuterError │ hashes                               │
+│ OuterError │ transcript                           │
 ├────────────┼──────────────────────────────────────┤
-│ InnerError │ collapse                             │
+│ InnerError │ fold                                 │
 ├────────────┼──────────────────────────────────────┤
-│ Eval       │ compute_v, bind_challenges           │
+│ Eval       │ batch_eval, bind_challenges          │
 ├────────────┼──────────────────────────────────────┤
-│ PointsWalk │ bind_endoscalar, endoscaling_step    │
+│ PointsWalk │ walk_step (final), walk_step[s]      │
 └────────────┴──────────────────────────────────────┘
 
 Nested Internal Circuits:
 ┌────────────┬─────────────────────────────┐
 │ Last stage │          Circuits           │
 ├────────────┼─────────────────────────────┤
-│ Points     │ endoscaling_steps           │
+│ Points     │ WalkStep(s)                 │
 ├────────────┼─────────────────────────────┤
-│ Challenges │ collapse, compute_v         │
+│ Challenges │ Fold                        │
 └────────────┴─────────────────────────────┘
 ```
 

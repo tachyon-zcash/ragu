@@ -30,7 +30,7 @@ not need their failure events to be independent.
 
 The code calls the quotient coefficients "error terms" and commits the native
 ones in the `inner_error` and `outer_error` stages. The
-[`collapse`](../construction/internal_circuits.md#native-collapse) circuit
+[`fold`](../construction/internal_circuits.md#native-collapse) circuit
 recomputes $c$ from the claims' targets, the $N$ inner quotients and the outer
 quotient.
 

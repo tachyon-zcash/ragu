@@ -77,10 +77,11 @@ emits are still discarded.
 ## Worked example
 
 The nested recursion circuits in `crates/ragu_pcd/src/internal/nested/`
-load every one of their stages [`unenforced`][unenforced-method]. Two
-circuits, `collapse` and `compute_v`, read the same twelve stages, and
-both load them through one function. It reserves every stage, finishes
-the builder, and injects each stage's gadget:
+load every one of their stages [`unenforced`][unenforced-method]. The
+`Fold` circuit reads all twelve stages through one function, and each
+walk step reads two of them, the endoscalar and points stages. The
+function reserves every stage, finishes the builder, and injects each
+stage's gadget:
 
 ```rust,ignore
 let (endoscalar, dr) = dr.add_stage::<EndoscalarStage>()?;
@@ -90,7 +91,9 @@ let (points, dr) = dr.add_stage::<PointsStage<C, P>>()?;
 let dr = dr.finish();
 
 let loaded = Loaded {
-    endoscalar: endoscalar.unenforced(dr, witness.as_ref().map(|w| w.endoscalar))?,
+    endoscalar: endoscalar
+        .unenforced(dr, witness.as_ref().map(|w| w.endoscalar))?
+        .unpack(dr)?,
     bridge_hash: bridge_hash.unenforced(dr, witness.as_ref().map(|w| w.bridge_hash))?,
     points: points.unenforced(dr, witness.as_ref().map(|w| w.points))?,
     // ...
@@ -107,9 +110,10 @@ curve.
 
 Loading the stage [`enforced`][enforced-method] would restore the
 invariant: `Point`'s [`Consistent`][consistent-trait] impl re-emits the
-curve equation on the real driver. Both circuits would then pay for it.
-Instead `collapse` emits the contracts once, for the two stages that
-have any, and `compute_v` relies on them:
+curve equation on the real driver. Every circuit that loads the stage,
+`Fold` and each walk step, would then pay for it. Instead `Fold` emits
+the contracts once, for the two stages that have any, and the walk steps
+rely on them:
 
 ```rust,ignore
 let (dr, stages) = common::load_all(dr, &witness)?;
@@ -119,7 +123,7 @@ stages.endoscalar.enforce_consistent(dr)?;
 ```
 
 A relation between two stages is emitted the same way, on the real
-driver from [`finish`][finish]. `collapse` holds each input of the points
+driver from [`finish`][finish]. `Fold` holds each input of the points
 stage equal to the copy a bridge stage carries:
 
 ```rust,ignore

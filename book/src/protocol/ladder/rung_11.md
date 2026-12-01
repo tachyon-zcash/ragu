@@ -39,7 +39,7 @@ scalar multiplication. Each field maps the bits to its own element by a fixed
 injective **lift**, and that element is the scalar the walk multiplies by. One
 bit string therefore gives two challenges. The native $\beta$ is its lift into
 $\F_p$, used by the walk for $P$ and, as a field element, by the native
-`compute_v` circuit. The nested $\beta_q$ is its lift into $\F_q$, used the same
+`batch_eval` circuit. The nested $\beta_q$ is its lift into $\F_q$, used the same
 way for $P_q$. Each ranges over only $2^{143}$ values.
 
 The other eight nested challenges are obtained the same way: each is the lift of

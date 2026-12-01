@@ -43,5 +43,5 @@ unverified scalar:
 - the wiring values $s_i(x, y)$, one for each circuit and each mask that a
   folded claim refers to.
 
-The [`compute_v`](../construction/internal_circuits.md#native-compute-v) circuit
+The [`batch_eval`](../construction/internal_circuits.md#native-compute-v) circuit
 performs this check.

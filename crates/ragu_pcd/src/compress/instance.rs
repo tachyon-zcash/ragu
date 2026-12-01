@@ -122,7 +122,7 @@ pub(crate) struct Instance<C: Cycle> {
     /// The native helper's quotient and evaluation sums, empty when the
     /// native online batch is inactive.
     pub native_online_fold: Vec<C::CircuitField>,
-    /// The online points, initial and auxiliary, exported by bind_endoscalar.
+    /// The online points, initial and auxiliary, exported by the final walk step.
     pub nested_online_commitments: Vec<C::NestedCurve>,
     /// Common claim targets for the actual native online walk points.
     pub native_online_commitments: Vec<C::HostCurve>,
@@ -316,7 +316,7 @@ impl<C: ProfiledCycle> Instance<C> {
             host.write_scalar(scalar)?;
         }
 
-        // These coordinates are also the bind_endoscalar common claim target.
+        // These coordinates are also the final walk step's common claim target.
         for &point in &self.nested_online_commitments {
             for coordinate in coordinates(point)? {
                 host.write_scalar(coordinate)?;

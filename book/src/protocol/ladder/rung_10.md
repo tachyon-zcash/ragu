@@ -33,7 +33,7 @@ names. It is one more $h_j$ with its own $e_j$, and the argument is unchanged.
 This is the third claim of the accumulator. The children's opening claims were
 among the $L$ inputs, so every opening owed anywhere in the subtree has been
 reduced to this one. The scalar half, the computation of $v$, runs in the
-`compute_v` circuit.
+`batch_eval` circuit.
 
 **Still owed.** The claim is about $P$, and $P$ is a combination of $J + 1$
 elliptic curve points weighted by powers of $\beta$. Something has to perform
