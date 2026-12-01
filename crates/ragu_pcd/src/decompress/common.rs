@@ -153,7 +153,8 @@ use ragu_circuits::{
     polynomials::Rank,
     registry::CircuitIndex,
     staging::{
-        MultiStage, MultiStageCircuit, StageBuilder, stage_wire_indices, wire_degree, wires_of,
+        MultiStage, MultiStageCircuit, StageBuilder, stage_wire_degree, stage_wire_indices,
+        wires_of,
     },
 };
 use ragu_core::{
@@ -870,7 +871,7 @@ pub(crate) fn ab_layout<C: ProfiledCycle<Profile = Standard>, K: Rank>()
     ];
     let mut terms: Vec<(usize, AbValue)> = wires
         .into_iter()
-        .map(wire_degree::<K>)
+        .map(stage_wire_degree::<K>)
         .zip(values)
         .collect();
     // The alpha sits at the SYSTEM gate, before the stage's own gates.
@@ -880,7 +881,7 @@ pub(crate) fn ab_layout<C: ProfiledCycle<Profile = Standard>, K: Rank>()
 
 /// The coefficient degree of a stage polynomial's alpha:
 /// [`StageExt::rx`](ragu_circuits::staging::StageExt::rx) puts it at the
-/// SYSTEM gate alone, gate zero, whose $a$ wire `wire_degree` numbers
+/// SYSTEM gate alone, gate zero, whose $a$ wire `stage_wire_degree` numbers
 /// $2n - 1$.
 fn alpha_degree<K: Rank>() -> usize {
     2 * K::n() - 1

@@ -9,7 +9,7 @@ use ragu_circuits::{
     Circuit,
     polynomials::{Rank, sparse},
     staging::{
-        MultiStage, Stage, StageExt, StageReader, stage_wire_indices, wire_degree, wires_of,
+        MultiStage, Stage, StageExt, StageReader, stage_wire_degree, stage_wire_indices, wires_of,
     },
 };
 use ragu_core::{
@@ -104,7 +104,7 @@ fn flipped_sign(
         C::nested_generators(app.params),
     );
     let delta = -sign - sign;
-    let generator = C::nested_generators(app.params).g()[wire_degree::<R>(sign_wire)];
+    let generator = C::nested_generators(app.params).g()[stage_wire_degree::<R>(sign_wire)];
     changed.nested_challenges_partial =
         (changed.nested_challenges_partial.to_projective() + generator * delta).to_affine();
     changed
@@ -571,8 +571,8 @@ fn nested_collapse_uses_challenge_stage_y_even_in_bootstrap() -> Result<()> {
                     ])
                 },
             )?;
-        let y_degree = wire_degree::<R>(stage_wires[0]);
-        let sign_degree = wire_degree::<R>(stage_wires[1]);
+        let y_degree = stage_wire_degree::<R>(stage_wires[0]);
+        let sign_degree = stage_wire_degree::<R>(stage_wires[1]);
 
         for (case, proof, sign) in [
             ("bootstrap", bootstrap.proof(), Fq::ONE),
@@ -635,7 +635,12 @@ fn nested_collapse_holds_every_walked_point_to_another_stage() -> Result<()> {
     type Challenges = challenges::Stage<EqAffine, R, crate::profile::Standard>;
 
     let n = R::n();
-    let degrees = |wires: Vec<usize>| wires.into_iter().map(wire_degree::<R>).collect::<Vec<_>>();
+    let degrees = |wires: Vec<usize>| {
+        wires
+            .into_iter()
+            .map(stage_wire_degree::<R>)
+            .collect::<Vec<_>>()
+    };
     let walked = degrees(stage_wire_indices::<Fq, R, Points>(|points| {
         let mut wires = wires_of(&points.initial)?;
         for input in points.inputs.iter() {
@@ -1640,7 +1645,7 @@ fn preamble_bridge_hash_must_match_unified_bridge_hash() -> Result<()> {
             )?;
         assert_eq!(point_wires.len(), 2);
         for (coordinate, wire) in point_wires.into_iter().enumerate() {
-            let degree = wire_degree::<R>(wire);
+            let degree = stage_wire_degree::<R>(wire);
             assert_eq!(
                 constraints
                     .linear

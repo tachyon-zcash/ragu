@@ -96,9 +96,7 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Target: Stage<D::F, R>>
 
     /// Reserves the gates of the circuit's whole chain, its last stage and
     /// every stage before it, as [`skip_stage`](Self::skip_stage) does for
-    /// each in turn, and returns the wires of those gates: the $a$ wire
-    /// then the $d$ wire of each, from the first gate after the SYSTEM
-    /// gate.
+    /// each in turn, and returns all four wires of each gate after SYSTEM.
     ///
     /// This is for a [page](crate::paging), which reads the stages of its
     /// chain by gate rather than as each stage's gadget. No stage is
@@ -111,14 +109,14 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Target: Stage<D::F, R>>
     /// Propagates any error from allocating the gates.
     pub(crate) fn reserve_chain(
         self,
-    ) -> Result<(Vec<D::Wire>, StageBuilder<'a, 'dr, D, R, Target, Target>)> {
-        // Every stage takes whole gates, two wires each, so one allocator
-        // over the chain's gates allocates what one per stage does.
+    ) -> Result<(
+        Vec<[D::Wire; 4]>,
+        StageBuilder<'a, 'dr, D, R, Target, Target>,
+    )> {
         let gates = Target::skip_gates() + Target::num_gates() - 1;
-        let allocator = &mut Standard::new();
-        let mut wires = Vec::with_capacity(2 * gates);
-        for _ in 0..2 * gates {
-            wires.push(allocator.alloc(self.driver, || Ok(Coeff::Zero))?);
+        let mut wires = Vec::with_capacity(gates);
+        for _ in 0..gates {
+            wires.push(reserve_gate(self.driver)?);
         }
         Ok((
             wires,
@@ -129,6 +127,12 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Target: Stage<D::F, R>>
             },
         ))
     }
+}
+
+fn reserve_gate<'dr, D: Driver<'dr>>(dr: &mut D) -> Result<[D::Wire; 4]> {
+    let (a, b, c, extra) = dr.gate(|| Ok((Coeff::Zero, Coeff::Zero, Coeff::Zero)))?;
+    let d = dr.assign_extra(extra, || Ok(Coeff::Zero))?;
+    Ok([a, b, c, d])
 }
 
 /// Injects pre-allocated stage wires into a gadget, without enforcing
@@ -262,7 +266,7 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
         // Invoke wireless emulator with dummy witness to get gadget structure.
         // The emulator never actually reads witness input.
         let mut emulator = Emulator::counter();
-        let mut num_wires = stage.witness(&mut emulator, Empty)?.num_wires()?;
+        let num_wires = stage.witness(&mut emulator, Empty)?.num_wires()?;
 
         // Check bounds
         if num_wires > Next::values() {
@@ -270,18 +274,25 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
                 limit: Next::num_gates(),
             });
         }
-
-        // Collect stage wires
-        let allocator = &mut Standard::new();
-        let mut wires = Vec::with_capacity(num_wires);
-        for _ in 0..num_wires {
-            wires.push(allocator.alloc(self.driver, || Ok(Coeff::Zero))?);
+        let packed = Next::packed_gates();
+        if num_wires < 4 * packed {
+            return Err(ragu_core::Error::InvalidWitness(
+                "stage output does not fill its packed gates".into(),
+            ));
         }
 
-        // Padding
-        while (num_wires / 2) < Next::num_gates() {
-            allocator.alloc(self.driver, || Ok(Coeff::Zero))?;
-            num_wires += 1;
+        // Collect stage wires
+        let mut wires = Vec::with_capacity(num_wires);
+        for _ in 0..packed {
+            wires.extend(reserve_gate(self.driver)?);
+        }
+        let allocator = &mut Standard::new();
+        // Reserve the whole linear tail, taking only the gadget's wires.
+        for i in 4 * packed..(2 * (Next::num_gates() + packed)) {
+            let wire = allocator.alloc(self.driver, || Ok(Coeff::Zero))?;
+            if i < num_wires {
+                wires.push(wire);
+            }
         }
 
         Ok((
@@ -357,12 +368,15 @@ mod tests {
     use crate::{
         WithAux, floor_planner, into_wiring_object,
         polynomials::TestRank,
-        staging::{MultiStage, MultiStageCircuit, Stage},
+        staging::{
+            MultiStage, MultiStageCircuit, Stage, StageExt, StageReader, stage_wire_indices,
+            wires_of,
+        },
     };
 
     type R = TestRank;
 
-    /// Four values: two whole gates.
+    /// Four values in one packed gate.
     #[derive(Default)]
     struct First;
 
@@ -373,6 +387,10 @@ mod tests {
 
         fn values() -> usize {
             4
+        }
+
+        fn packed_gates() -> usize {
+            1
         }
 
         fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = Fp>>(
@@ -387,6 +405,23 @@ mod tests {
                 Element::alloc(dr, &mut (), witness.as_ref().map(|values| values[i]))
             })
         }
+    }
+
+    #[test]
+    fn packed_stage_wires_round_trip_through_rx() -> Result<()> {
+        let values = [Fp::from(2), Fp::from(3), Fp::from(6), Fp::from(0)];
+        let rx = First::rx(Fp::from(0), values)?;
+        let reader = StageReader::<_, R>::new(&rx);
+        let indices = stage_wire_indices::<Fp, R, First>(|output| wires_of(&output))?;
+
+        assert_eq!(indices, [0, 1, 2, 3]);
+        assert!(
+            indices
+                .into_iter()
+                .map(|index| reader.read(index))
+                .eq(values)
+        );
+        Ok(())
     }
 
     /// Three values after [`First`]: two gates, the second half filled.
@@ -450,13 +485,12 @@ mod tests {
             let (dr, left, right) = if self.reserved {
                 let (wires, builder) = builder.reserve_chain()?;
                 let dr = builder.finish();
-                // The second value of the first stage is the $d$ wire of
-                // gate 1, and the third of the second the $a$ wire of
-                // gate 4.
+                // The second value of the first stage is the $b$ wire of
+                // gate 1, and the third of the second the $a$ wire of gate 3.
                 (
                     dr,
-                    Element::promote(wires[1].clone(), first.map(|values| values[1])),
-                    Element::promote(wires[6].clone(), second.map(|values| values[2])),
+                    Element::promote(wires[0][1].clone(), first.map(|values| values[1])),
+                    Element::promote(wires[2][0].clone(), second.map(|values| values[2])),
                 )
             } else {
                 let (first_stage, builder) = builder.add_stage::<First>()?;

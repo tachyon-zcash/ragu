@@ -19,7 +19,7 @@ pub(crate) mod support {
     use ragu_backend::{Backend, ReferenceBackend};
     use ragu_circuits::{
         polynomials::{Rank, WalletRank, sparse},
-        staging::{StageReader, stage_wire_indices, wire_degree, wires_of},
+        staging::{StageReader, stage_wire_degree, stage_wire_indices, wires_of},
     };
     use ragu_core::{
         Cycle, Result,
@@ -650,7 +650,7 @@ pub(crate) mod support {
         assert_eq!(wires.len(), values.len());
         edit(poly, |coefficients| {
             for (&wire, &value) in wires.iter().zip(values) {
-                coefficients[wire_degree::<R>(wire)] = value;
+                coefficients[stage_wire_degree::<R>(wire)] = value;
             }
         });
     }

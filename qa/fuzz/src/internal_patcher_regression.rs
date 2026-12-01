@@ -103,7 +103,7 @@ fn capture_check<'w, F: Field, Cir: Circuit<F>>(
     point: &str,
     spec: &CircuitSpec,
     circuit: &Cir,
-    stage_values: &[F],
+    stage_values: &[[F; 4]],
     make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
 ) -> Result<Check> {
     let name = spec.name.as_str();
@@ -322,7 +322,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for CaptureChecker {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[C::CircuitField],
+        stage_values: &[[C::CircuitField; 4]],
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         self.checks.push(capture_check(
@@ -339,7 +339,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for CaptureChecker {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[C::ScalarField],
+        stage_values: &[[C::ScalarField; 4]],
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         self.checks.push(capture_check(
@@ -658,7 +658,7 @@ impl GeneratedChecker<'_> {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[F],
+        stage_values: &[[F; 4]],
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         let (cap, resolution) =
@@ -706,7 +706,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for GeneratedChecker<'_> {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[C::CircuitField],
+        stage_values: &[[C::CircuitField; 4]],
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         if spec.name == self.native {
@@ -719,7 +719,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for GeneratedChecker<'_> {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[C::ScalarField],
+        stage_values: &[[C::ScalarField; 4]],
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         if spec.name == self.nested {

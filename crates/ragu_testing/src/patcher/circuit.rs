@@ -50,10 +50,9 @@ pub struct Capture<F> {
     /// The wires of the circuit's public instance, in the order the
     /// circuit's output gadget writes them — the $k(Y)$ order.
     pub instance: Vec<usize>,
-    /// The reserved stage wires of a `MultiStage` circuit, in reservation
-    /// order: index `i` is the `i`-th wire of the whole stage chain, the same
-    /// numbering `StageGuard` injects into the stage gadgets. Empty for a
-    /// plain circuit.
+    /// The reserved stage wires of a `MultiStage` circuit. A row capture
+    /// lists `(a, b, c, d)` per gate and a two-wire capture lists `(a, d)`.
+    /// Empty for a plain circuit.
     ///
     /// Reserved wires are free by contract — constrained by the stage masks
     /// and by whichever sibling circuit *checks* them, never by reservation —
@@ -113,6 +112,37 @@ pub fn capture_with_stage_values<'witness, F: Field, C: Circuit<F>>(
     witness: C::Witness<'witness>,
     stage_values: &[F],
 ) -> Result<Capture<F>> {
+    if !stage_values.len().is_multiple_of(2) {
+        return Err(ragu_core::Error::InvalidWitness(
+            "stage values come two per reserved gate".into(),
+        ));
+    }
+    let rows: Vec<_> = stage_values
+        .chunks_exact(2)
+        .map(|row| [row[0], F::ZERO, F::ZERO, row[1]])
+        .collect();
+    let mut capture = capture_with_stage_rows(circuit, witness, &rows)?;
+    capture.stage_wires = capture
+        .stage_wires
+        .chunks_exact(4)
+        .flat_map(|row| [row[0], row[3]])
+        .collect();
+    Ok(capture)
+}
+
+/// Captures a staged circuit with all four wire assignments per stage gate.
+///
+/// Indices into the resulting `stage_wires` count wires in `(a, b, c, d)`
+/// order from the first gate after SYSTEM.
+///
+/// # Errors
+/// Fails if the rows do not cover the reserved prefix or the witness fails
+/// any constraint after the overlay.
+pub fn capture_with_stage_rows<'witness, F: Field, C: Circuit<F>>(
+    circuit: &C,
+    witness: C::Witness<'witness>,
+    stage_rows: &[[F; 4]],
+) -> Result<Capture<F>> {
     let mut recorder = Recorder::<F>::new();
     let output = circuit
         .witness(&mut recorder, Always::maybe_just(|| witness))?
@@ -121,7 +151,7 @@ pub fn capture_with_stage_values<'witness, F: Field, C: Circuit<F>>(
     output.write(&mut recorder, &mut buffer)?;
     let instance = buffer.iter().map(|e| *e.wire()).collect();
 
-    let stage_wires = overlay_stage_values(&recorder.events, &mut recorder.values, stage_values)?;
+    let stage_wires = overlay_stage_values(&recorder.events, &mut recorder.values, stage_rows)?;
     Ok(Capture {
         recorder,
         instance,
@@ -135,33 +165,28 @@ pub fn capture_with_stage_values<'witness, F: Field, C: Circuit<F>>(
 ///
 /// Every `configure_stage` call happens before the circuit can touch the
 /// driver (`StageBuilder` only releases it from `finish`), and each stage
-/// reserves its wires through a fresh pooling allocator, so the recording
-/// begins with one allocation gate `a · 0 = 0` per reserved gate, each
-/// followed by the `assign_extra` of its $D$ wire: `a` and `d` are the two
-/// stage wires it carries, and `b` and `c` stay zero. Virtual
+/// reserves its wires as zero-valued gates followed by their extra wires.
+/// Virtual
 /// [`Lin`](Event::Lin) wires are definitions, so they are re-evaluated in
 /// emission order afterwards, which brings every value the recorder computed
 /// from a zero stage wire up to date.
 fn overlay_stage_values<F: Field>(
     events: &[Event<F>],
     values: &mut [F],
-    stage_values: &[F],
+    stage_rows: &[[F; 4]],
 ) -> Result<Vec<usize>> {
-    if !stage_values.len().is_multiple_of(2) {
-        return Err(ragu_core::Error::InvalidWitness(
-            "stage values come two per reserved gate".into(),
-        ));
-    }
-    let mut stage_wires = Vec::with_capacity(stage_values.len());
+    let mut stage_wires = Vec::with_capacity(4 * stage_rows.len());
     let mut prefix = events.iter();
-    for gate in 0..stage_values.len() / 2 {
+    for row in stage_rows {
         match (prefix.next(), prefix.next()) {
             (Some(Event::Gate { a, b, c }), Some(Event::Extra { c: extra_c, d }))
                 if c == extra_c && [*a, *b, *c, *d].iter().all(|&w| values[w] == F::ZERO) =>
             {
-                values[*a] = stage_values[2 * gate];
-                values[*d] = stage_values[2 * gate + 1];
-                stage_wires.extend([*a, *d]);
+                let wires = [*a, *b, *c, *d];
+                for (wire, value) in wires.into_iter().zip(row) {
+                    values[wire] = *value;
+                }
+                stage_wires.extend(wires);
             }
             _ => {
                 return Err(ragu_core::Error::InvalidWitness(

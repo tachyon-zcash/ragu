@@ -156,17 +156,16 @@ pub(crate) mod mask;
 mod rx_driver;
 
 pub use builder::{StageBuilder, StageGuard};
-pub use layout::{Indexed, StageReader, stage_wire_indices, wire_degree, wires_of};
+pub use layout::{
+    Indexed, StageReader, stage_wire_degree, stage_wire_indices, wire_degree, wires_of,
+};
 use ragu_core::{
     Coeff, Result,
-    drivers::{Driver, DriverValue, emulator::Emulator},
+    drivers::{Driver, DriverTypes, DriverValue, emulator::Emulator},
     gadgets::{Bound, GadgetKind},
     maybe::{Always, MaybeKind},
 };
-use ragu_primitives::{
-    allocator::{Allocator, Standard},
-    io::Write,
-};
+use ragu_primitives::io::Write;
 use rx_driver::RxDriver;
 use udon::field::Field;
 
@@ -198,6 +197,14 @@ pub trait Stage<F: Field, R: Rank> {
 
     /// Returns the number of values that are allocated in this stage.
     fn values() -> usize;
+
+    /// The number of leading gates that take four output wires each in
+    /// `(a, b, c, d)` order. The stage must declare and supply at least four
+    /// values per packed gate. These rows satisfy `a * b = c` and `c * d = 0`.
+    /// The remaining values use the ordinary two-wire layout.
+    fn packed_gates() -> usize {
+        0
+    }
 
     /// Produce the stage's [`OutputKind`](Self::OutputKind) gadget and the
     /// wire values it commits to.
@@ -405,7 +412,19 @@ impl<F: Field, R: Rank, S: MultiStageCircuit<F, R>> Circuit<F> for MultiStage<F,
 pub trait StageExt<F: Field, R: Rank>: Stage<F, R> {
     /// Returns the number of gates used for allocations.
     fn num_gates() -> usize {
-        Self::values().div_ceil(2)
+        Self::packed_gates() + (Self::values() - 4 * Self::packed_gates()).div_ceil(2)
+    }
+
+    /// Extracts the stage's assigned gates, including padding, without blinding.
+    ///
+    /// # Errors
+    /// Returns an error if the stage witness fails, its output exceeds its
+    /// declared capacity, or a packed gate's assignment is invalid.
+    fn stage_rows(&self, witness: Self::Witness<'_>) -> Result<alloc::vec::Vec<[F; 4]>> {
+        let mut dr = Emulator::extractor();
+        let out = self.witness(&mut dr, Always::maybe_just(|| witness))?;
+        let values = dr.wires(&out)?;
+        stage_rows(Self::values(), Self::packed_gates(), &values)
     }
 
     /// Compute the (partial) $r(X)$ polynomial for this stage.
@@ -433,13 +452,7 @@ pub trait StageExt<F: Field, R: Rank>: Stage<F, R> {
         blind: impl Into<Blind<F>>,
         witness: Self::Witness<'_>,
     ) -> Result<sparse::Polynomial<F, R>> {
-        let values = {
-            let mut dr = Emulator::extractor();
-            let out = self.witness(&mut dr, Always::maybe_just(|| witness))?;
-            dr.wires(&out)?
-        };
-
-        stage_rx(blind, Self::skip_gates(), Self::values(), &values)
+        stage_rx_rows(blind.into(), Self::skip_gates(), &self.stage_rows(witness)?)
     }
 
     /// Compute the (partial) $r(X)$ polynomial for this stage, using a
@@ -544,31 +557,68 @@ pub fn stage_rx<F: Field, R: Rank>(
     capacity: usize,
     values: &[F],
 ) -> Result<sparse::Polynomial<F, R>> {
-    let blind = blind.into();
-    let num_gates = stage_gates(capacity);
-    check_stage_bounds::<R>(skip_gates, num_gates)?;
+    check_stage_bounds::<R>(skip_gates, stage_gates(capacity))?;
+    stage_rx_rows(blind.into(), skip_gates, &stage_rows(capacity, 0, values)?)
+}
+
+fn stage_rows<F: Field>(
+    capacity: usize,
+    packed: usize,
+    values: &[F],
+) -> Result<alloc::vec::Vec<[F; 4]>> {
+    let packed_values = 4 * packed;
+    let num_gates = packed + stage_gates(capacity - packed_values);
     if values.len() > capacity {
         return Err(ragu_core::Error::GateBoundExceeded { limit: num_gates });
     }
-
-    let mut dr = RxDriver::<F, R>::with_capacity(skip_gates + num_gates);
-    let mut allocator = Standard::default();
-
-    // SYSTEM gate: alpha at a[0], 0 at d[0].
-    allocator.alloc(&mut dr, || Ok(Coeff::Arbitrary(blind.alpha)))?;
-    allocator.alloc(&mut dr, || Ok(Coeff::Zero))?;
-
-    // Skip gates 1..skip_gates: two zero allocs each.
-    for _ in 0..(2 * (skip_gates - 1)) {
-        allocator.alloc(&mut dr, || Ok(Coeff::Zero))?;
+    if values.len() < packed_values {
+        return Err(ragu_core::Error::InvalidWitness(
+            "stage output does not fill its packed gates".into(),
+        ));
     }
-
-    // Data values, padded with zeros to fill all stage slots.
-    for value in values {
-        allocator.alloc(&mut dr, || Ok(Coeff::Arbitrary(*value)))?;
+    let (packed, remaining) = values.split_at(packed_values);
+    let mut rows = alloc::vec::Vec::with_capacity(num_gates);
+    for row in packed.chunks_exact(4) {
+        let [a, b, c, d] = <[F; 4]>::try_from(row).expect("four packed wires");
+        if a * b != c || c * d != F::ZERO {
+            return Err(ragu_core::Error::InvalidWitness(
+                "invalid packed stage gate assignment".into(),
+            ));
+        }
+        rows.push([a, b, c, d]);
     }
-    for _ in values.len()..capacity {
-        allocator.alloc(&mut dr, || Ok(Coeff::Zero))?;
+    rows.extend(remaining.chunks(2).map(|values| {
+        [
+            values[0],
+            F::ZERO,
+            F::ZERO,
+            values.get(1).copied().unwrap_or(F::ZERO),
+        ]
+    }));
+    rows.resize(num_gates, [F::ZERO; 4]);
+    Ok(rows)
+}
+
+fn stage_rx_rows<F: Field, R: Rank>(
+    blind: Blind<F>,
+    skip_gates: usize,
+    rows: &[[F; 4]],
+) -> Result<sparse::Polynomial<F, R>> {
+    check_stage_bounds::<R>(skip_gates, rows.len())?;
+    let mut dr = RxDriver::<F, R>::with_capacity(skip_gates + rows.len());
+    dr.gate(|| Ok((Coeff::Arbitrary(blind.alpha), Coeff::Zero, Coeff::Zero)))?;
+    for _ in 1..skip_gates {
+        dr.gate(|| Ok((Coeff::Zero, Coeff::Zero, Coeff::Zero)))?;
+    }
+    for &[a, b, c, d] in rows {
+        let (_, _, _, extra) = dr.gate(|| {
+            Ok((
+                Coeff::Arbitrary(a),
+                Coeff::Arbitrary(b),
+                Coeff::Arbitrary(c),
+            ))
+        })?;
+        dr.assign_extra(extra, || Ok(Coeff::Arbitrary(d)))?;
     }
 
     Ok(dr.build(blind.gate))

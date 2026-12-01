@@ -12,7 +12,7 @@ use ragu_pcd::fuzzing::patcher::{
     capture_internal_circuits_bootstrap,
 };
 use ragu_testing::patcher::{
-    Capture, Prepared, ProbeOutcome, capture_with_stage_values, discover_free_advice, forced_by,
+    Capture, Prepared, ProbeOutcome, capture_with_stage_rows, discover_free_advice, forced_by,
     playback,
 };
 use rand::{SeedableRng, rngs::StdRng};
@@ -25,14 +25,14 @@ pub fn capture_checked<'w, F: Field, Cir: Circuit<F>>(
     name: &str,
     spec: &CircuitSpec,
     circuit: &Cir,
-    stage_values: &[F],
+    stage_values: &[[F; 4]],
     make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
 ) -> Result<(Capture<F>, Resolution)> {
-    let cap = capture_with_stage_values(circuit, make_witness()?, stage_values)
+    let cap = capture_with_stage_rows(circuit, make_witness()?, stage_values)
         .unwrap_or_else(|error| panic!("{name}: honest capture failed: {error:?}"));
     assert_eq!(
         cap.stage_wires.len(),
-        stage_values.len(),
+        4 * stage_values.len(),
         "{name}: stage wires"
     );
     assert!(
