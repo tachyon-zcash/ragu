@@ -153,8 +153,8 @@ use ragu_circuits::{
     polynomials::Rank,
     registry::CircuitIndex,
     staging::{
-        MultiStage, MultiStageCircuit, StageBuilder, stage_wire_degree, stage_wire_indices,
-        wires_of,
+        MultiStage, MultiStageCircuit, StageBuilder, physical_stage_wire_indices,
+        stage_wire_degree, wires_of,
     },
 };
 use ragu_core::{
@@ -851,7 +851,7 @@ pub(crate) enum AbValue {
 /// values.
 pub(crate) fn ab_layout<C: ProfiledCycle<Profile = Standard>, K: Rank>()
 -> Result<Vec<(usize, AbValue)>> {
-    let wires = stage_wire_indices::<
+    let wires = physical_stage_wire_indices::<
         C::ScalarField,
         K,
         nested::stages::ab::Stage<C::HostCurve, K, Standard>,

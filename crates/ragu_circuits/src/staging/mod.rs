@@ -56,6 +56,11 @@
 //! built on top of previous stages, with the trivial `()` implementation for a
 //! root stage provided by Ragu.
 //!
+//! [`physical_stage_wire_indices`] numbers four positions per reserved gate in
+//! `(a, b, c, d)` order. Pass those indices to [`StageReader::read_physical`]
+//! or [`stage_wire_degree`]. [`two_wire_degree`] instead takes an allocation
+//! ordinal in a stage that uses only the ordinary `(a, d)` layout.
+//!
 //! ### Normal Stages
 //!
 //! [`StageExt::rx`] produces a staging polynomial for a given stage, given a
@@ -157,7 +162,7 @@ mod rx_driver;
 
 pub use builder::{StageBuilder, StageGuard};
 pub use layout::{
-    Indexed, StageReader, stage_wire_degree, stage_wire_indices, wire_degree, wires_of,
+    Indexed, StageReader, physical_stage_wire_indices, stage_wire_degree, two_wire_degree, wires_of,
 };
 use ragu_core::{
     Coeff, Result,

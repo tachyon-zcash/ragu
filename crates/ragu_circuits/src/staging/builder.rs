@@ -369,8 +369,8 @@ mod tests {
         WithAux, floor_planner, into_wiring_object,
         polynomials::TestRank,
         staging::{
-            MultiStage, MultiStageCircuit, Stage, StageExt, StageReader, stage_wire_indices,
-            wires_of,
+            MultiStage, MultiStageCircuit, Stage, StageExt, StageReader,
+            physical_stage_wire_indices, wires_of,
         },
     };
 
@@ -412,13 +412,13 @@ mod tests {
         let values = [Fp::from(2), Fp::from(3), Fp::from(6), Fp::from(0)];
         let rx = First::rx(Fp::from(0), values)?;
         let reader = StageReader::<_, R>::new(&rx);
-        let indices = stage_wire_indices::<Fp, R, First>(|output| wires_of(&output))?;
+        let indices = physical_stage_wire_indices::<Fp, R, First>(|output| wires_of(&output))?;
 
         assert_eq!(indices, [0, 1, 2, 3]);
         assert!(
             indices
                 .into_iter()
-                .map(|index| reader.read(index))
+                .map(|index| reader.read_physical(index))
                 .eq(values)
         );
         Ok(())

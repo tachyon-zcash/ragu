@@ -320,7 +320,7 @@ mod stages {
     use ragu_backend::{Backend, ReferenceBackend};
     use ragu_circuits::{
         polynomials::sparse,
-        staging::{StageReader, stage_wire_indices, wires_of},
+        staging::{StageReader, physical_stage_wire_indices, wires_of},
     };
     use ragu_core::{
         Cycle, Result,
@@ -370,7 +370,10 @@ mod stages {
         assert!(first < second && second < ENDOSCALAR_DIGITS);
         assert_ne!(delta, F::ZERO);
         let reader = StageReader::new(poly);
-        let mut values: Vec<_> = wires.iter().map(|&wire| reader.read(wire)).collect();
+        let mut values: Vec<_> = wires
+            .iter()
+            .map(|&wire| reader.read_physical(wire))
+            .collect();
         assert_eq!(values.len(), ENDOSCALAR_BITS + ENDOSCALAR_PRODUCTS);
         let (bits, products) = values.split_at_mut(ENDOSCALAR_BITS);
         assert!(bits.iter().all(|bit| *bit == F::ZERO || *bit == F::ONE));
@@ -409,7 +412,10 @@ mod stages {
     ) {
         assert_ne!(delta, F::ZERO);
         let reader = StageReader::new(poly);
-        let mut values: Vec<_> = wires.iter().map(|&wire| reader.read(wire)).collect();
+        let mut values: Vec<_> = wires
+            .iter()
+            .map(|&wire| reader.read_physical(wire))
+            .collect();
         assert_eq!(values.len(), ENDOSCALAR_BITS + ENDOSCALAR_PRODUCTS);
         values[ENDOSCALAR_BITS + 2 * (selector % ENDOSCALAR_DIGITS)] += delta;
         support::set_wires(poly, wires, &values);
@@ -428,8 +434,8 @@ mod stages {
         let index = 2 * (selector % (wires.len() / 2 - 1));
         let wires = &wires[index..index + 2];
         let reader = StageReader::new(poly);
-        let x = reader.read(wires[0]);
-        let y = reader.read(wires[1]);
+        let x = reader.read_physical(wires[0]);
+        let y = reader.read_physical(wires[1]);
         assert!(P::from_xy(x, y).is_some());
         let mut replacement = y + delta;
         if replacement.square() == y.square() {
@@ -461,29 +467,32 @@ mod stages {
         assert!(app.verify_differential(&sibling, inputs.verifier_rng())?);
         let (native_wires, nested_wires) = match mutation {
             Mutation::Bits(_) | Mutation::Product(_) => (
-                stage_wire_indices::<_, R, WalkStage<EpAffine, crate::profile::Standard>>(
+                physical_stage_wire_indices::<_, R, WalkStage<EpAffine, crate::profile::Standard>>(
                     |stage| wires_of(&stage.endoscalar),
                 )?,
-                stage_wire_indices::<Fq, R, EndoscalarStage>(|stage| wires_of(&stage))?,
+                physical_stage_wire_indices::<Fq, R, EndoscalarStage>(|stage| wires_of(&stage))?,
             ),
             Mutation::Point(_) => (
-                stage_wire_indices::<_, R, WalkStage<EpAffine, crate::profile::Standard>>(
+                physical_stage_wire_indices::<_, R, WalkStage<EpAffine, crate::profile::Standard>>(
                     |stage| wires_of(&stage.interstitials),
                 )?,
-                stage_wire_indices::<_, R, nested::PointsStage<EqAffine, crate::profile::Standard>>(
-                    |stage| wires_of(&stage.interstitials),
-                )?,
+                physical_stage_wire_indices::<
+                    _,
+                    R,
+                    nested::PointsStage<EqAffine, crate::profile::Standard>,
+                >(|stage| wires_of(&stage.interstitials))?,
             ),
         };
         // Each walk's endpoint, the last interstitial, is its field's P.
-        let native_endpoint =
-            stage_wire_indices::<_, R, nested::PointsStage<EqAffine, crate::profile::Standard>>(
-                |stage| wires_of(stage.interstitials.last().unwrap()),
-            )?;
+        let native_endpoint = physical_stage_wire_indices::<
+            _,
+            R,
+            nested::PointsStage<EqAffine, crate::profile::Standard>,
+        >(|stage| wires_of(stage.interstitials.last().unwrap()))?;
         let nested_endpoint =
-            stage_wire_indices::<_, R, WalkStage<EpAffine, crate::profile::Standard>>(|stage| {
-                wires_of(stage.p())
-            })?;
+            physical_stage_wire_indices::<_, R, WalkStage<EpAffine, crate::profile::Standard>>(
+                |stage| wires_of(stage.p()),
+            )?;
 
         for (native, nested) in [(false, false), (true, false), (false, true), (true, true)] {
             let (mut changed, data) = honest.clone().into_parts();
@@ -560,7 +569,7 @@ mod stages {
             assert_eq!(
                 nested_endpoint
                     .iter()
-                    .map(|&wire| walked.read(wire))
+                    .map(|&wire| walked.read_physical(wire))
                     .collect::<Vec<_>>(),
                 support::coordinates(honest.proof().nested_p_commitment()),
                 "{mutation:?}: the native walk must still end at the committed P_n"
@@ -569,7 +578,7 @@ mod stages {
             assert_eq!(
                 native_endpoint
                     .iter()
-                    .map(|&wire| walked.read(wire))
+                    .map(|&wire| walked.read_physical(wire))
                     .collect::<Vec<_>>(),
                 support::coordinates(honest.proof().native_p_commitment()),
                 "{mutation:?}: the nested walk must still end at the committed P"

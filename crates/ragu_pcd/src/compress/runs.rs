@@ -150,7 +150,7 @@ impl StageShape {
 /// after `skip` gates, the SYSTEM gate among them: each point's $x$ and
 /// $y$, then each element, two wires per gate in order, the even wire of
 /// a gate at $2n - 1 - g$ and the odd at $4n - 1 - g$, as
-/// `StageExt::rx` places a stage's values and `wire_degree` numbers
+/// `StageExt::rx` places a stage's values and `two_wire_degree` numbers
 /// them.
 pub(crate) fn shape_degrees<R: Rank>(
     skip: usize,

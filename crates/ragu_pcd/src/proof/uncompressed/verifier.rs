@@ -49,7 +49,7 @@ use ragu_backend::Backend;
 use ragu_circuits::{
     polynomials::{Rank, sparse},
     registry::CircuitIndex,
-    staging::{StageExt, StageReader, stage_wire_indices, wires_of},
+    staging::{StageExt, StageReader, physical_stage_wire_indices, wires_of},
 };
 use ragu_core::{Cycle, Error, Result, drivers::emulator::Emulator, maybe::Maybe};
 use ragu_primitives::{GadgetExt as _, Point, extract_endoscalar};
@@ -466,7 +466,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
         // circuit id is the proof's: the root's `hashes_1` claim binds the
         // preamble's copy to it.
         let preamble = StageReader::<C::CircuitField, R>::new(&proof[RxIndex::Preamble]);
-        let child = stage_wire_indices::<_, R, Preamble<C, R, HEADER_SIZE>>(|out| {
+        let child = physical_stage_wire_indices::<_, R, Preamble<C, R, HEADER_SIZE>>(|out| {
             let mut wires = Vec::new();
             for child in [&out.left, &out.right] {
                 wires.extend(wires_of(&child.unified.x)?);
@@ -474,14 +474,15 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
             }
             Ok(wires)
         })?;
-        let child: Vec<C::CircuitField> = child.iter().map(|&i| preamble.read(i)).collect();
+        let child: Vec<C::CircuitField> =
+            child.iter().map(|&i| preamble.read_physical(i)).collect();
         let [left_x, left_y, right_x, right_y] = child.try_into().expect("four child values");
         let id = proof.circuit_id().omega_j();
 
         // The query stage's registry values.
         let query = StageReader::<C::CircuitField, R>::new(&proof[RxIndex::Query]);
         let mut fixed = Vec::new();
-        let claimed = stage_wire_indices::<_, R, Query<C, R, HEADER_SIZE>>(|out| {
+        let claimed = physical_stage_wire_indices::<_, R, Query<C, R, HEADER_SIZE>>(|out| {
             fixed = wires_of(&out.fixed_registry)?;
             let mut wires = wires_of(&out.registry_wxy)?;
             wires.extend(wires_of(&out.registry_xy_at_circuit_id)?);
@@ -498,9 +499,10 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
             .zip(&fixed)
             .all(|(id, &i)| {
                 let j = usize::from(id.circuit_index::<C::Profile>()) as u32;
-                query.read(i) == evals[bit_reverse(j as usize, log2_n)]
+                query.read_physical(i) == evals[bit_reverse(j as usize, log2_n)]
             });
-        let claimed: Vec<C::CircuitField> = claimed.iter().map(|&i| query.read(i)).collect();
+        let claimed: Vec<C::CircuitField> =
+            claimed.iter().map(|&i| query.read_physical(i)).collect();
         let query_claim = claimed
             == [
                 m(w, x, y),
@@ -513,7 +515,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
 
         // The eval stage's current-step evaluations at u.
         let eval = StageReader::<C::CircuitField, R>::new(&proof[RxIndex::Eval]);
-        let current = stage_wire_indices::<_, R, Eval<C, R, HEADER_SIZE>>(|out| {
+        let current = physical_stage_wire_indices::<_, R, Eval<C, R, HEADER_SIZE>>(|out| {
             let e = &out.evaluations;
             let mut wires = Vec::new();
             for element in [
@@ -528,7 +530,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
             }
             Ok(wires)
         })?;
-        let current: Vec<C::CircuitField> = current.iter().map(|&i| eval.read(i)).collect();
+        let current: Vec<C::CircuitField> =
+            current.iter().map(|&i| eval.read_physical(i)).collect();
         let eval_claim = current
             == [
                 m(w, left_x, u),
@@ -559,30 +562,32 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
 
         // The children's lifted challenges, off the preamble.
         let preamble = StageReader::<C::ScalarField, R>::new(&proof[RxIndex::BridgePreamble]);
-        let child = stage_wire_indices::<_, R, Preamble<C::HostCurve, R, C::Profile>>(|out| {
-            let mut wires = Vec::new();
-            for child in [&out.left, &out.right] {
-                wires.extend(wires_of(&child.nested.x)?);
-                wires.extend(wires_of(&child.nested.y)?);
-            }
-            Ok(wires)
-        })?;
-        let child: Vec<C::ScalarField> = child.iter().map(|&i| preamble.read(i)).collect();
+        let child =
+            physical_stage_wire_indices::<_, R, Preamble<C::HostCurve, R, C::Profile>>(|out| {
+                let mut wires = Vec::new();
+                for child in [&out.left, &out.right] {
+                    wires.extend(wires_of(&child.nested.x)?);
+                    wires.extend(wires_of(&child.nested.y)?);
+                }
+                Ok(wires)
+            })?;
+        let child: Vec<C::ScalarField> = child.iter().map(|&i| preamble.read_physical(i)).collect();
         let [left_x, left_y, right_x, right_y] = child.try_into().expect("four child values");
 
         // The query stage's registry values.
         let query = StageReader::<C::ScalarField, R>::new(&proof[RxIndex::BridgeQuery]);
         let mut fixed = Vec::new();
-        let claimed = stage_wire_indices::<_, R, Query<C::HostCurve, R, C::Profile>>(|out| {
-            let q = &out.nested;
-            fixed = wires_of(&q.fixed_registry)?;
-            let mut wires = wires_of(&q.registry_wxy)?;
-            for child in [&q.left, &q.right] {
-                wires.extend(wires_of(&child.child_registry_xy_at_current_w)?);
-                wires.extend(wires_of(&child.current_registry_wy_at_child_x)?);
-            }
-            Ok(wires)
-        })?;
+        let claimed =
+            physical_stage_wire_indices::<_, R, Query<C::HostCurve, R, C::Profile>>(|out| {
+                let q = &out.nested;
+                fixed = wires_of(&q.fixed_registry)?;
+                let mut wires = wires_of(&q.registry_wxy)?;
+                for child in [&q.left, &q.right] {
+                    wires.extend(wires_of(&child.child_registry_xy_at_current_w)?);
+                    wires.extend(wires_of(&child.current_registry_wy_at_child_x)?);
+                }
+                Ok(wires)
+            })?;
         let evals = Verifier::<B>::registry_wxy_over_domain(registry, x, y);
         let log2_n = registry.log2_domain();
         let fixed_registry_claim = InternalCircuitIndex::all::<C::Profile>()
@@ -590,9 +595,10 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
             .zip(&fixed)
             .all(|(id, &i)| {
                 let j = usize::from(id.circuit_index::<C::Profile>()) as u32;
-                query.read(i) == evals[bit_reverse(j as usize, log2_n)]
+                query.read_physical(i) == evals[bit_reverse(j as usize, log2_n)]
             });
-        let claimed: Vec<C::ScalarField> = claimed.iter().map(|&i| query.read(i)).collect();
+        let claimed: Vec<C::ScalarField> =
+            claimed.iter().map(|&i| query.read_physical(i)).collect();
         let query_claim = claimed
             == [
                 m(w, x, y),
@@ -604,22 +610,23 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
 
         // The eval stage's current-step evaluations at u_n.
         let eval = StageReader::<C::ScalarField, R>::new(&proof[RxIndex::BridgeEval]);
-        let current = stage_wire_indices::<_, R, Eval<C::HostCurve, R, C::Profile>>(|out| {
-            let e = &out.nested;
-            let mut wires = Vec::new();
-            for element in [
-                &e.registry_wx0,
-                &e.registry_wx1,
-                &e.registry_wy,
-                &e.a_poly,
-                &e.b_poly,
-                &e.registry_xy,
-            ] {
-                wires.extend(wires_of(element)?);
-            }
-            Ok(wires)
-        })?;
-        let current: Vec<C::ScalarField> = current.iter().map(|&i| eval.read(i)).collect();
+        let current =
+            physical_stage_wire_indices::<_, R, Eval<C::HostCurve, R, C::Profile>>(|out| {
+                let e = &out.nested;
+                let mut wires = Vec::new();
+                for element in [
+                    &e.registry_wx0,
+                    &e.registry_wx1,
+                    &e.registry_wy,
+                    &e.a_poly,
+                    &e.b_poly,
+                    &e.registry_xy,
+                ] {
+                    wires.extend(wires_of(element)?);
+                }
+                Ok(wires)
+            })?;
+        let current: Vec<C::ScalarField> = current.iter().map(|&i| eval.read_physical(i)).collect();
         let eval_claim = current
             == [
                 m(w, left_x, u),
@@ -705,21 +712,22 @@ pub(crate) fn nested_points_match<C: ProfiledCycle, R: Rank>(proof: &Proof<C, R>
     use native_internal::{RxIndex, stages::points};
 
     let ab = StageReader::<C::CircuitField, R>::new(&proof[RxIndex::PointsAb]);
-    let ab_wires =
-        stage_wire_indices::<_, R, points::AbStage<C::NestedCurve, C::Profile>>(|stage| {
+    let ab_wires = physical_stage_wire_indices::<_, R, points::AbStage<C::NestedCurve, C::Profile>>(
+        |stage| {
             let mut wires = wires_of(&stage.a)?;
             wires.extend(wires_of(&stage.b)?);
             Ok(wires)
-        })?;
+        },
+    )?;
     let f = StageReader::<C::CircuitField, R>::new(&proof[RxIndex::PointsF]);
     let registry_wires =
-        stage_wire_indices::<_, R, points::FStage<C::NestedCurve, C::Profile>>(|stage| {
+        physical_stage_wire_indices::<_, R, points::FStage<C::NestedCurve, C::Profile>>(|stage| {
             wires_of(&stage.registry_xy)
         })?;
     let held = ab_wires
         .iter()
-        .map(|&i| ab.read(i))
-        .chain(registry_wires.iter().map(|&i| f.read(i)));
+        .map(|&i| ab.read_physical(i))
+        .chain(registry_wires.iter().map(|&i| f.read_physical(i)));
 
     let mut expected = Vec::with_capacity(6);
     for point in [

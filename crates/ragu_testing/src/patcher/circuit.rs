@@ -55,10 +55,10 @@ pub struct Capture<F> {
     /// Empty for a plain circuit.
     ///
     /// Reserved wires are free by contract — constrained by the stage masks
-    /// and by whichever sibling circuit *checks* them, never by reservation —
-    /// so a soundness oracle must declare every one: as an input it pins, or,
-    /// for the stage values this circuit is responsible for checking, as an
-    /// output it watches.
+    /// and by whichever sibling circuit *checks* them, never by reservation.
+    /// A soundness oracle must pin or watch the wires that carry stage values.
+    /// The unused `b` and `c` wires of a linear row can remain mutation
+    /// candidates, while a packed row uses all four wires.
     pub stage_wires: Vec<usize>,
 }
 

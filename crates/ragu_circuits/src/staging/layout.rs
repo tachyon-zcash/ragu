@@ -1,6 +1,6 @@
 //! Stage wire indices and their locations in rx polynomials.
 //!
-//! [`StageExt::rx`](super::StageExt::rx) writes packed multiplication rows
+//! [`StageExt::rx`] writes packed multiplication rows
 //! followed by the linear allocations. These helpers identify the physical
 //! wire of each stage field and read its value from the polynomial.
 
@@ -97,7 +97,7 @@ impl<F: Field> WireMap<F> for WireCollector<F> {
 }
 
 /// The reservation indices of a sub-gadget of a stage output rebound by
-/// [`stage_wire_indices`] (a `Point` yields its two coordinates).
+/// [`physical_stage_wire_indices`] (a `Point` yields its two coordinates).
 pub fn wires_of<'dr, F: Field, G: Gadget<'dr, Indexed<F>>>(gadget: &G) -> Result<Vec<usize>> {
     let mut collector = WireCollector::<F> {
         wires: Vec::new(),
@@ -110,7 +110,7 @@ pub fn wires_of<'dr, F: Field, G: Gadget<'dr, Indexed<F>>>(gadget: &G) -> Result
 /// The reservation indices of the wires `select` picks from stage `S`'s
 /// output gadget. An index counts all four wires of each reserved gate in
 /// `(a, b, c, d)` order, starting immediately after SYSTEM.
-pub fn stage_wire_indices<F: Field, R: Rank, S: Stage<F, R> + Default>(
+pub fn physical_stage_wire_indices<F: Field, R: Rank, S: Stage<F, R> + Default>(
     select: impl for<'dst> FnOnce(Bound<'dst, Indexed<F>, S::OutputKind>) -> Result<Vec<usize>>,
 ) -> Result<Vec<usize>> {
     let mut counter = Emulator::counter();
@@ -130,13 +130,15 @@ pub fn stage_wire_indices<F: Field, R: Rank, S: Stage<F, R> + Default>(
     select(rebound)
 }
 
-/// The degree at which a stage rx polynomial carries the value at
-/// reservation index `index`: the $a$ wire of its gate for an even index,
+/// The degree at which a two-wire stage layout carries the value at
+/// allocation ordinal `index`: the $a$ wire of its gate for an even index,
 /// the $d$ wire for an odd one, in the trace layout (`a[g]` at
 /// $2n - 1 - g$, `d[g]` at $4n - 1 - g$), the SYSTEM gate being gate zero.
 ///
-/// `index` must name a reserved stage wire within the rank's gate capacity.
-pub fn wire_degree<R: Rank>(index: usize) -> usize {
+/// This is for two-wire layouts addressed by allocation ordinal, not physical
+/// wire indices from [`physical_stage_wire_indices`].
+/// `index` must be an allocation ordinal within the rank's gate capacity.
+pub fn two_wire_degree<R: Rank>(index: usize) -> usize {
     let gate = 1 + index / 2;
     if index.is_multiple_of(2) {
         2 * R::n() - 1 - gate
@@ -145,7 +147,7 @@ pub fn wire_degree<R: Rank>(index: usize) -> usize {
     }
 }
 
-/// The degree of a physical wire index from [`stage_wire_indices`].
+/// The degree of a physical wire index from [`physical_stage_wire_indices`].
 pub fn stage_wire_degree<R: Rank>(index: usize) -> usize {
     let gate = 1 + index / 4;
     match index % 4 {
@@ -156,7 +158,7 @@ pub fn stage_wire_degree<R: Rank>(index: usize) -> usize {
     }
 }
 
-/// Reads a stage's values off its rx polynomial by reservation index.
+/// Reads a stage's values off its rx polynomial by physical wire index.
 pub struct StageReader<F, R> {
     coeffs: Vec<F>,
     _marker: PhantomData<R>,
@@ -171,10 +173,10 @@ impl<F: Field, R: Rank> StageReader<F, R> {
         }
     }
 
-    /// The value at physical index `index` from [`stage_wire_indices`].
+    /// The value at physical index `index` from [`physical_stage_wire_indices`].
     ///
     /// `index` must name a reserved stage wire within the rank's gate capacity.
-    pub fn read(&self, index: usize) -> F {
+    pub fn read_physical(&self, index: usize) -> F {
         self.coeffs[stage_wire_degree::<R>(index)]
     }
 }

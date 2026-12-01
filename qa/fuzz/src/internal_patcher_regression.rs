@@ -56,8 +56,8 @@ use ragu_core::{
 use ragu_pcd::{
     ApplicationBuilder,
     fuzzing::patcher::{
-        CircuitSpec, InternalCircuitVisitor, OutputRef, Resolution, capture_internal_circuits,
-        capture_internal_circuits_bootstrap,
+        CircuitSpec, InternalCircuitVisitor, OutputRef, Resolution, StageRows,
+        capture_internal_circuits, capture_internal_circuits_bootstrap,
     },
 };
 use ragu_testing::{
@@ -76,7 +76,7 @@ use crate::internal_patcher::{
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Census {
     name: String,
-    /// Reserved stage wires (two per reserved gate).
+    /// Stage input slots, two per linear gate and four per packed gate.
     stage_wires: usize,
     wires: usize,
     instance: usize,
@@ -103,7 +103,7 @@ fn capture_check<'w, F: Field, Cir: Circuit<F>>(
     point: &str,
     spec: &CircuitSpec,
     circuit: &Cir,
-    stage_values: &[[F; 4]],
+    stage_values: &StageRows<F>,
     make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
 ) -> Result<Check> {
     let name = spec.name.as_str();
@@ -181,7 +181,7 @@ fn check<F: Field>(
             name: "hashes_1 (wrong)".into(),
             outputs: vec![OutputRef::Instance(0)],
         }
-        .resolve(&cap.instance, &cap.stage_wires)?;
+        .resolve(&cap.instance, &cap.stage_wires, &resolution.stage_inputs)?;
         let mut granted = wrong.inputs.clone();
         granted.extend(free.iter().copied().filter(|w| !wrong.outputs.contains(w)));
         let forced = forced_by(&rec.events, &rec.values, &granted);
@@ -284,7 +284,7 @@ fn check<F: Field>(
 
     Ok(Census {
         name: spec.name.clone(),
-        stage_wires: cap.stage_wires.len(),
+        stage_wires: resolution.stage_inputs.len(),
         wires: rec.values.len(),
         instance: cap.instance.len(),
         outputs: resolution.outputs.len(),
@@ -322,7 +322,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for CaptureChecker {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[[C::CircuitField; 4]],
+        stage_values: &StageRows<C::CircuitField>,
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         self.checks.push(capture_check(
@@ -339,7 +339,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for CaptureChecker {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[[C::ScalarField; 4]],
+        stage_values: &StageRows<C::ScalarField>,
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         self.checks.push(capture_check(
@@ -658,7 +658,7 @@ impl GeneratedChecker<'_> {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[[F; 4]],
+        stage_values: &StageRows<F>,
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         let (cap, resolution) =
@@ -706,7 +706,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for GeneratedChecker<'_> {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[[C::CircuitField; 4]],
+        stage_values: &StageRows<C::CircuitField>,
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         if spec.name == self.native {
@@ -719,7 +719,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for GeneratedChecker<'_> {
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[[C::ScalarField; 4]],
+        stage_values: &StageRows<C::ScalarField>,
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         if spec.name == self.nested {
