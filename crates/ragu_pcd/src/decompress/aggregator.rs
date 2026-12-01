@@ -71,7 +71,7 @@ use crate::{
 // TODO(#1039): retune the counts and carry capacities for Tachyon's
 // declared header width once it is fixed.
 const PACKED_HEADER_SIZE: usize = 19;
-const NATIVE_CARRY: usize = 609;
+const NATIVE_CARRY: usize = 648;
 const NESTED_CARRY: usize = 192;
 
 /// The aggregator profile: the fuse plus the circuits that verify a
