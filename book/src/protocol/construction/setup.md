@@ -274,8 +274,8 @@ points.
 ## Shape {#shape}
 
 Each [walk](walks.md) folds commitments to the opposite side's rx polynomials
-from both child proofs. An rx polynomial added by a walk step therefore adds
-two endoscalings to the opposite walk, one per child.
+from both child proofs. An rx polynomial added by a point walk circuit
+therefore costs two endoscalings in the opposite walk, one per child.
 
 The table records the earlier layout with four endoscalings per step.
 
@@ -312,19 +312,19 @@ native walk. The nested counts are derived from the native ones. The tests of
 
 ### Walk Convergence {#walk-convergence}
 
-Suppose each standalone walk step adds one rx polynomial and both walks
-can perform $k$ endoscalings per step. Each extra step contributes one
-commitment from each of the two child proofs to the opposite walk.
-Folding those commitments adds two endoscalings, or $2/k$ of a step
-before rounding.
+Suppose that on both sides, each point walk internal circuit contributes
+one rx polynomial and performs up to $k$ endoscalings. An extra circuit
+adds one commitment from each of the two child proofs to the opposite
+walk. Folding the two commitments takes two endoscalings, or $2/k$ of a
+circuit before rounding.
 
-The first round counts the steps needed for the two batches before
-adding any commitments from standalone walk steps. Each later round
-counts the extra steps needed to fold the commitments added by the
-previous round, so its step count is the previous count times $2/k$.
+The first round counts the circuits needed for the two batches before
+adding commitments from the point walk circuits. Each later round counts
+the extra circuits needed to fold the commitments from the previous
+round, so its circuit count is the previous count times $2/k$.
 
-Divide each round's step count by the first round's count, so the series
-starts at $1$. For $k > 2$, the total multiplier is
+Divide each round's circuit count by the first round's count, so the
+series starts at $1$. For $k > 2$, the total multiplier is
 
 $$1 + \frac{2}{k} + \left(\frac{2}{k}\right)^2 + \cdots
   = \frac{1}{1 - 2/k} = \frac{k}{k - 2}.$$
