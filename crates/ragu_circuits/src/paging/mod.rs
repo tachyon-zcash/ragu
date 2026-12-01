@@ -206,14 +206,23 @@ use crate::{
 };
 
 mod check;
+#[cfg(feature = "test-utils")]
+mod components;
 mod page;
 mod pager;
 mod record;
 #[cfg(test)]
 mod tests;
 
+#[cfg(feature = "test-utils")]
+pub use self::components::{
+    LinearForm, StageComponent, StageComposer, StageRecording, stage_components,
+};
 #[cfg(any(test, feature = "test-utils"))]
 pub use self::pager::reads;
+#[cfg(feature = "test-utils")]
+#[doc(hidden)]
+pub use self::record::Prober;
 pub use self::{
     page::{LastPagedCircuit, PagedCircuit},
     pager::size,

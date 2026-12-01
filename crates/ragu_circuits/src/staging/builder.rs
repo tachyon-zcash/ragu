@@ -79,6 +79,8 @@ pub struct StageBuilder<
 > {
     driver: &'a mut D,
     on_finish: fn(&mut D),
+    #[cfg(feature = "test-utils")]
+    reserved: Option<&'a [[D::Wire; 4]]>,
     _marker: PhantomData<(&'dr (), R, Current, Target)>,
 }
 
@@ -90,7 +92,18 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Target: Stage<D::F, R>>
         StageBuilder {
             driver,
             on_finish,
+            #[cfg(feature = "test-utils")]
+            reserved: None,
             _marker: PhantomData,
+        }
+    }
+
+    /// Binds the chain to gate rows already allocated by the composer.
+    #[cfg(feature = "test-utils")]
+    pub(crate) fn over_reserved(driver: &'a mut D, reserved: &'a [[D::Wire; 4]]) -> Self {
+        Self {
+            reserved: Some(reserved),
+            ..Self::new(driver, |_| {})
         }
     }
 
@@ -128,6 +141,8 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Target: Stage<D::F, R>>
             StageBuilder {
                 driver: self.driver,
                 on_finish: self.on_finish,
+                #[cfg(feature = "test-utils")]
+                reserved: self.reserved,
                 _marker: PhantomData,
             },
         ))
@@ -263,7 +278,7 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
     /// uses more wires than declared, or an initialization error for a
     /// malformed packed stage layout.
     pub fn configure_stage<Next: Stage<D::F, R, Parent = Current> + 'dr>(
-        self,
+        mut self,
         stage: Next,
     ) -> Result<(
         StageGuard<'dr, D, R, Next>,
@@ -288,8 +303,49 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
             ));
         }
 
-        // Collect stage wires
+        let wires = self.stage_wires::<Next>(num_wires, packed, packed_values, num_gates)?;
+
+        Ok((
+            StageGuard {
+                stage,
+                stage_wires: wires,
+                _marker: PhantomData,
+            },
+            StageBuilder {
+                driver: self.driver,
+                on_finish: self.on_finish,
+                #[cfg(feature = "test-utils")]
+                reserved: self.reserved,
+                _marker: PhantomData,
+            },
+        ))
+    }
+
+    fn stage_wires<Next: Stage<D::F, R>>(
+        &mut self,
+        num_wires: usize,
+        packed: usize,
+        packed_values: usize,
+        num_gates: usize,
+    ) -> Result<Vec<D::Wire>> {
         let mut wires = Vec::with_capacity(num_wires);
+        #[cfg(feature = "test-utils")]
+        if let Some(reserved) = self.reserved {
+            let start = Next::skip_gates() - 1;
+            let gates = reserved.get(start..start + num_gates).ok_or_else(|| {
+                ragu_core::Error::InvalidWitness("stage exceeds its reserved wires".into())
+            })?;
+            let (packed, linear) = gates.split_at(packed);
+            wires.extend(packed.iter().flatten().cloned());
+            wires.extend(
+                linear
+                    .iter()
+                    .flat_map(|[a, _, _, d]| [a.clone(), d.clone()]),
+            );
+            wires.truncate(num_wires);
+            return Ok(wires);
+        }
+
         for _ in 0..packed {
             wires.extend(reserve_gate(self.driver)?);
         }
@@ -302,19 +358,7 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
                 wires.push(wire);
             }
         }
-
-        Ok((
-            StageGuard {
-                stage,
-                stage_wires: wires,
-                _marker: PhantomData,
-            },
-            StageBuilder {
-                driver: self.driver,
-                on_finish: self.on_finish,
-                _marker: PhantomData,
-            },
-        ))
+        Ok(wires)
     }
 
     /// Adds the next stage to the builder using [`Self::configure_stage`],

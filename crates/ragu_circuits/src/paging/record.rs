@@ -33,7 +33,7 @@ use crate::{
 pub(super) const DERIVED_LIMIT: u32 = DERIVED - 2;
 
 /// A planning linear expression: its raw terms.
-struct Terms<F> {
+pub struct Terms<F> {
     terms: Vec<(u32, F)>,
     gain: F,
 }
@@ -67,6 +67,9 @@ impl<F: Field> LinearExpression<u32, F> for Terms<F> {
 pub(super) struct Recording<F> {
     /// The gates the circuit allocates, the SYSTEM gate included.
     pub(super) num_gates: usize,
+    /// The enclosing trace segment for each emitted gate, in DFS order.
+    #[cfg(feature = "test-utils")]
+    pub(super) segments: Vec<usize>,
     /// The linear combinations [`Driver::add`] made, each over gates'
     /// wires and the combinations made before it, which a wire names by
     /// [`DERIVED`] and an index here.
@@ -93,18 +96,7 @@ impl<F: Field> Recording<F> {
     /// gate wires. Unlike the pager's recording, this walk follows the
     /// complete relation that a registered circuit enforces.
     pub(super) fn all_of<C: Circuit<F>>(circuit: &C) -> Result<(usize, Vec<Vec<(u32, F)>>)> {
-        let mut dr = Prober {
-            recording: Recording {
-                num_gates: 0,
-                derived: Vec::new(),
-                raw: Vec::new(),
-                raw_outputs: Vec::new(),
-                routines: Vec::new(),
-                constraints: Vec::new(),
-                outputs: Vec::new(),
-            },
-            depth: 0,
-        };
+        let mut dr = Prober::new();
         raw::orchestrate(&mut dr, &CircuitAdapterRef(circuit), Empty)?;
         let recording = dr.recording.expanded();
         Ok((
@@ -144,18 +136,7 @@ impl<F: Field> Recording<F> {
 
     /// Walks `circuit` for what it emits, as emitted.
     pub(super) fn raw_of<C: Circuit<F>>(circuit: &C) -> Result<Self> {
-        let mut dr = Prober {
-            recording: Recording {
-                num_gates: 0,
-                derived: Vec::new(),
-                raw: Vec::new(),
-                raw_outputs: Vec::new(),
-                routines: Vec::new(),
-                constraints: Vec::new(),
-                outputs: Vec::new(),
-            },
-            depth: 0,
-        };
+        let mut dr = Prober::new();
         walk(&mut dr, &CircuitAdapterRef(circuit))?;
         Ok(dr.recording)
     }
@@ -163,6 +144,20 @@ impl<F: Field> Recording<F> {
     /// Walks `circuit`, and follows every wire back to the gates' wires.
     pub(super) fn of<C: Circuit<F>>(circuit: &C) -> Result<Self> {
         Ok(Self::raw_of(circuit)?.expanded())
+    }
+
+    /// Records the complete body and serialized public outputs.
+    #[cfg(feature = "test-utils")]
+    pub(super) fn with_serialized_outputs<C: Circuit<F>>(circuit: &C) -> Result<Self> {
+        use ragu_primitives::GadgetExt as _;
+
+        let mut dr = Prober::new();
+        allocate_system(&mut dr)?;
+        let output = circuit.witness(&mut dr, Empty)?.into_output();
+        let mut written = Vec::new();
+        output.write(&mut dr, &mut written)?;
+        dr.recording.raw_outputs = written.iter().map(|output| *output.wire()).collect();
+        Ok(dr.recording.expanded())
     }
 
     /// The recording with every constraint and every wire of the public
@@ -196,7 +191,7 @@ impl<F: Field> Recording<F> {
     /// counts for: a sum built one term at a time expands in one pass
     /// over its terms, and a combination that several others name is not
     /// walked again for each.
-    fn expand(&self, terms: Vec<(u32, F)>) -> Vec<(u32, F)> {
+    pub(super) fn expand(&self, terms: Vec<(u32, F)>) -> Vec<(u32, F)> {
         let mut sum: BTreeMap<u32, F> = BTreeMap::new();
         let mut pending: BTreeMap<u32, F> = BTreeMap::new();
         let mut take = |pending: &mut BTreeMap<u32, F>, wire: u32, coeff: F| {
@@ -223,10 +218,37 @@ impl<F: Field> Recording<F> {
 
 /// The planning driver: its wires are the gates' wires or the linear
 /// combinations the circuit makes of them, each kept as made.
-struct Prober<F> {
-    recording: Recording<F>,
+pub struct Prober<F> {
+    pub(super) recording: Recording<F>,
     /// The routines the walk is within.
     depth: usize,
+    #[cfg(feature = "test-utils")]
+    segment: usize,
+    #[cfg(feature = "test-utils")]
+    next_segment: usize,
+}
+
+impl<F: Field> Prober<F> {
+    pub(super) fn new() -> Self {
+        Self {
+            recording: Recording {
+                num_gates: 0,
+                #[cfg(feature = "test-utils")]
+                segments: Vec::new(),
+                derived: Vec::new(),
+                raw: Vec::new(),
+                raw_outputs: Vec::new(),
+                routines: Vec::new(),
+                constraints: Vec::new(),
+                outputs: Vec::new(),
+            },
+            depth: 0,
+            #[cfg(feature = "test-utils")]
+            segment: 0,
+            #[cfg(feature = "test-utils")]
+            next_segment: 1,
+        }
+    }
 }
 
 impl<F: Field> DriverTypes for Prober<F> {
@@ -243,6 +265,8 @@ impl<F: Field> DriverTypes for Prober<F> {
     ) -> Result<(u32, u32, u32, u32)> {
         let gate = u32::try_from(self.recording.num_gates).expect("gate indices fit a wire");
         assert!(gate < DERIVED / 4, "gate indices fit a wire");
+        #[cfg(feature = "test-utils")]
+        self.recording.segments.push(self.segment);
         self.recording.num_gates += 1;
         Ok((4 * gate, 4 * gate + 1, 4 * gate + 2, 4 * gate + 3))
     }
@@ -282,10 +306,20 @@ impl<'dr, F: Field> Driver<'dr> for Prober<F> {
         // runs it, and noted for the gates it allocates: a page holds
         // all of them or none.
         let start = self.recording.num_gates;
+        #[cfg(feature = "test-utils")]
+        let parent = {
+            let parent = core::mem::replace(&mut self.segment, self.next_segment);
+            self.next_segment += 1;
+            parent
+        };
         self.depth += 1;
         let output = Emulator::predict(&routine, &input)
             .and_then(|predicted| routine.execute(self, input, predicted.into_aux()));
         self.depth -= 1;
+        #[cfg(feature = "test-utils")]
+        {
+            self.segment = parent;
+        }
         let gates = start..self.recording.num_gates;
         if self.depth == 0 && !gates.is_empty() {
             self.recording.routines.push(gates);
@@ -307,11 +341,15 @@ impl<F: Field> WireMap<F> for Recorder<'_, F> {
     }
 }
 
-/// Walks `circuit` on the planning driver.
-fn walk<'dr, F: Field, RC: RawCircuit<F> + 'dr>(dr: &mut Prober<F>, circuit: &RC) -> Result<()> {
-    // The SYSTEM gate, which a page's driver has already allocated.
+pub(super) fn allocate_system<F: Field>(dr: &mut Prober<F>) -> Result<()> {
     let (_, _, _, extra) = dr.gate(|| Ok((Coeff::Zero, Coeff::Zero, Coeff::Zero)))?;
     dr.assign_extra(extra, || Ok(Coeff::Zero))?;
+    Ok(())
+}
+
+/// Walks `circuit` on the planning driver.
+fn walk<'dr, F: Field, RC: RawCircuit<F> + 'dr>(dr: &mut Prober<F>, circuit: &RC) -> Result<()> {
+    allocate_system(dr)?;
 
     let output = circuit.witness(dr, Empty)?.into_output();
     output.map(&mut Recorder(dr))?;

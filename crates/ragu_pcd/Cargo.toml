@@ -164,3 +164,7 @@ name = "roundtrip"
 
 [[test]]
 name = "serialization"
+
+[[example]]
+name = "monolithic_fuse"
+required-features = ["baked", "test-utils"]
