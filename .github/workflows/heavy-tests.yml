@@ -29,13 +29,24 @@ jobs:
         uses: $/.github/actions/rust-setup
         with:
           cache-suffix: heavy-tests
+          ci-release-profile: true
           cargo-tools: ${{ env.NEXTEST_TOOL }}
+      # Compiling the PCD unit tests alongside the other test targets exceeds
+      # the runner's memory. Build the unit tests first, one crate at a time;
+      # the archive step then reuses them.
+      - name: Build unit tests
+        env:
+          RAGU_PCD_NIGHTLY_TESTS: '1'
+        run: >-
+          cargo test --release --locked --workspace --all-features --lib --no-run --jobs 1
+          --config .github/actions/rust-setup/ci-release.toml
       - name: Build and archive the workspace tests
         shell: bash
         env:
           RAGU_PCD_NIGHTLY_TESTS: '1'
         run: >-
           cargo nextest archive --release --locked --workspace --all-features --tests
+          --config .github/actions/rust-setup/ci-release.toml
           --archive-file "$RUNNER_TEMP/heavy-tests.tar.zst"
       - name: Upload the test archive
         id: upload
