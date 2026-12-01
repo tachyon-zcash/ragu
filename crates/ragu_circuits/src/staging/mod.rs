@@ -254,6 +254,22 @@ pub trait Stage<F: Field, R: Rank> {
         ranges.push(start..start + <Self as StageExt<F, R>>::num_gates());
         ranges
     }
+
+    /// The packed gates of this stage and of every stage before it, in gate
+    /// order: each stage's `skip_gates()..skip_gates() + packed_gates()`,
+    /// the base case `()` contributing none. A gate of the chain holds
+    /// values on all four of its wires if it is in one of these, and on its
+    /// $a$ and $d$ alone otherwise. **This should not be overridden by
+    /// implementations except by the base implementation for `()`**.
+    fn packed_ranges() -> alloc::vec::Vec<core::ops::Range<usize>>
+    where
+        Self: Sized,
+    {
+        let mut ranges = Self::Parent::packed_ranges();
+        let start = Self::skip_gates();
+        ranges.push(start..start + Self::packed_gates());
+        ranges
+    }
 }
 
 impl<F: Field, R: Rank> Stage<F, R> for () {
@@ -281,6 +297,13 @@ impl<F: Field, R: Rank> Stage<F, R> for () {
     }
 
     fn gate_ranges() -> alloc::vec::Vec<core::ops::Range<usize>>
+    where
+        Self: Sized,
+    {
+        alloc::vec::Vec::new()
+    }
+
+    fn packed_ranges() -> alloc::vec::Vec<core::ops::Range<usize>>
     where
         Self: Sized,
     {
@@ -416,15 +439,27 @@ impl<F: Field, R: Rank, S: MultiStageCircuit<F, R>> Circuit<F> for MultiStage<F,
 /// Extension trait blanket-implemented for all [`Stage<F, R>`](Stage) types.
 pub trait StageExt<F: Field, R: Rank>: Stage<F, R> {
     /// Returns the number of gates used for allocations.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the stage declares fewer values than its packed gates hold.
     fn num_gates() -> usize {
-        Self::packed_gates() + (Self::values() - 4 * Self::packed_gates()).div_ceil(2)
+        let (values, packed) = (Self::values(), Self::packed_gates());
+        assert!(
+            4 * packed <= values,
+            "a stage declares {values} values, fewer than the {} of its packed gates",
+            4 * packed
+        );
+        packed + (values - 4 * packed).div_ceil(2)
     }
 
     /// Extracts the stage's assigned gates, including padding, without blinding.
     ///
     /// # Errors
-    /// Returns an error if the stage witness fails, its output exceeds its
-    /// declared capacity, or a packed gate's assignment is invalid.
+    /// Returns an error if the stage witness fails, the stage declares fewer
+    /// values than its packed gates hold, its output exceeds its declared
+    /// capacity or does not fill its packed gates, or a packed gate's
+    /// assignment is invalid.
     fn stage_rows(&self, witness: Self::Witness<'_>) -> Result<alloc::vec::Vec<[F; 4]>> {
         let mut dr = Emulator::extractor();
         let out = self.witness(&mut dr, Always::maybe_just(|| witness))?;
@@ -451,7 +486,11 @@ pub trait StageExt<F: Field, R: Rank>: Stage<F, R> {
     ///
     /// Returns a capacity error if the stage emits more wires than its
     /// configured value count. Returns a witness-generation error if the
-    /// stage witness body cannot produce its output from witness input.
+    /// stage witness body cannot produce its output from witness input, if
+    /// the output does not fill the stage's packed gates, or if a packed
+    /// gate's values break `a * b = c` or `c * d = 0`. Returns an
+    /// initialization error if the stage declares fewer values than its
+    /// packed gates hold.
     fn rx_configured(
         &self,
         blind: impl Into<Blind<F>>,
@@ -572,7 +611,12 @@ fn stage_rows<F: Field>(
     values: &[F],
 ) -> Result<alloc::vec::Vec<[F; 4]>> {
     let packed_values = 4 * packed;
-    let num_gates = packed + stage_gates(capacity - packed_values);
+    let Some(linear) = capacity.checked_sub(packed_values) else {
+        return Err(ragu_core::Error::Initialization(
+            "a stage declares fewer values than its packed gates hold".into(),
+        ));
+    };
+    let num_gates = packed + stage_gates(linear);
     if values.len() > capacity {
         return Err(ragu_core::Error::GateBoundExceeded { limit: num_gates });
     }

@@ -23,7 +23,7 @@ use super::{Stage, StageExt};
 use crate::polynomials::{Rank, sparse};
 
 /// A driver that is never driven: its `usize` wires let a stage gadget be
-/// rebound onto reservation indices, exactly as [`StageGuard`](super::StageGuard)
+/// rebound onto physical wire indices, exactly as [`StageGuard`](super::StageGuard)
 /// rebinds it onto the reserved wires, so a stage field can be named by index.
 pub struct Indexed<F>(PhantomData<F>);
 
@@ -61,8 +61,8 @@ impl<'dr, F: Field> Driver<'dr> for Indexed<F> {
     }
 }
 
-/// Hands out successive reservation indices, the way `StageWireInjector`
-/// hands out successive reserved wires.
+/// Hands out a stage's physical wire indices in the order `StageWireInjector`
+/// hands out its reserved wires.
 struct Indexer<F> {
     indices: alloc::vec::IntoIter<usize>,
     _marker: PhantomData<F>,
@@ -96,7 +96,7 @@ impl<F: Field> WireMap<F> for WireCollector<F> {
     }
 }
 
-/// The reservation indices of a sub-gadget of a stage output rebound by
+/// The physical wire indices of a sub-gadget of a stage output rebound by
 /// [`physical_stage_wire_indices`] (a `Point` yields its two coordinates).
 pub fn wires_of<'dr, F: Field, G: Gadget<'dr, Indexed<F>>>(gadget: &G) -> Result<Vec<usize>> {
     let mut collector = WireCollector::<F> {
@@ -107,9 +107,10 @@ pub fn wires_of<'dr, F: Field, G: Gadget<'dr, Indexed<F>>>(gadget: &G) -> Result
     Ok(collector.wires)
 }
 
-/// The reservation indices of the wires `select` picks from stage `S`'s
+/// The physical wire indices of the wires `select` picks from stage `S`'s
 /// output gadget. An index counts all four wires of each reserved gate in
-/// `(a, b, c, d)` order, starting immediately after SYSTEM.
+/// `(a, b, c, d)` order, starting immediately after SYSTEM: a packed gate's
+/// values take all four, and a linear gate's its $a$ and $d$.
 pub fn physical_stage_wire_indices<F: Field, R: Rank, S: Stage<F, R> + Default>(
     select: impl for<'dst> FnOnce(Bound<'dst, Indexed<F>, S::OutputKind>) -> Result<Vec<usize>>,
 ) -> Result<Vec<usize>> {

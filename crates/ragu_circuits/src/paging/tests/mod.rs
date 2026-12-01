@@ -19,7 +19,7 @@ use super::{pager::*, record::*, *};
 use crate::{
     Blind, Circuit, CircuitExt, WiringObject, WithAux, floor_planner, into_wiring_object,
     polynomials::sparse,
-    staging::{MultiStage, StageBuilder, StageExt},
+    staging::{MultiStage, StageBuilder, StageExt, stage_wire_degree},
     wiring::monomials::{Monomial, Monomials},
 };
 
@@ -699,23 +699,28 @@ fn a_digest_tells_two_cuts_apart() -> Result<()> {
     Ok(())
 }
 
-/// Four values every page reads.
+/// `N` values every page reads, the first `4 P` in packed gates: by default
+/// four, two to a gate.
 #[derive(Default)]
-struct Seeds;
+struct Seeds<const N: usize = 4, const P: usize = 0>;
 
-impl Stage<Fp, R> for Seeds {
+impl<const N: usize, const P: usize> Stage<Fp, R> for Seeds<N, P> {
     type Parent = ();
-    type Witness<'source> = [Fp; 4];
-    type OutputKind = Kind![Fp; FixedVec<Element<'_, _>, ConstLen<4>>];
+    type Witness<'source> = [Fp; N];
+    type OutputKind = Kind![Fp; FixedVec<Element<'_, _>, ConstLen<N>>];
 
     fn values() -> usize {
-        4
+        N
+    }
+
+    fn packed_gates() -> usize {
+        P
     }
 
     fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = Fp>>(
         &self,
         dr: &mut D,
-        witness: DriverValue<D, [Fp; 4]>,
+        witness: DriverValue<D, [Fp; N]>,
     ) -> Result<Bound<'dr, D, Self::OutputKind>>
     where
         Self: 'dr,
@@ -728,22 +733,24 @@ impl Stage<Fp, R> for Seeds {
 
 /// `LEN` squarings, each followed by adding one of the stage's values:
 /// a circuit over a stage that every page reads.
-struct Seeded<const LEN: usize>;
+struct Seeded<const LEN: usize, const N: usize = 4, const P: usize = 0>;
 
-impl<const LEN: usize> Seeded<LEN> {
-    fn run(seeds: [Fp; 4]) -> Fp {
-        (0..LEN).fold(seeds[0], |acc, step| acc.square() + seeds[step % 4])
+impl<const LEN: usize, const N: usize, const P: usize> Seeded<LEN, N, P> {
+    fn run(seeds: [Fp; N]) -> Fp {
+        (0..LEN).fold(seeds[0], |acc, step| acc.square() + seeds[step % N])
     }
 }
 
-impl<const LEN: usize> Pageable<Fp, R> for Seeded<LEN> {
+impl<const LEN: usize, const N: usize, const P: usize> Pageable<Fp, R> for Seeded<LEN, N, P> {
     type Carry = ConstLen<256>;
 }
 
-impl<const LEN: usize> MultiStageCircuit<Fp, R> for Seeded<LEN> {
-    type Last = Seeds;
+impl<const LEN: usize, const N: usize, const P: usize> MultiStageCircuit<Fp, R>
+    for Seeded<LEN, N, P>
+{
+    type Last = Seeds<N, P>;
     type Instance<'source> = Fp;
-    type Witness<'source> = [Fp; 4];
+    type Witness<'source> = [Fp; N];
     type Output = Kind![Fp; Element<'_, _>];
     type Aux<'source> = ();
 
@@ -758,18 +765,18 @@ impl<const LEN: usize> MultiStageCircuit<Fp, R> for Seeded<LEN> {
     fn witness<'a, 'dr, 'source: 'dr, D: Driver<'dr, F = Fp>>(
         &self,
         builder: StageBuilder<'a, 'dr, D, R, (), Self::Last>,
-        witness: DriverValue<D, [Fp; 4]>,
+        witness: DriverValue<D, [Fp; N]>,
     ) -> Result<WithAux<Bound<'dr, D, Self::Output>, DriverValue<D, ()>>>
     where
         Self: 'dr,
     {
-        let (seeds, builder) = builder.add_stage::<Seeds>()?;
+        let (seeds, builder) = builder.add_stage::<Seeds<N, P>>()?;
         let dr = builder.finish();
         let seeds = seeds.unenforced(dr, witness)?;
         let mut acc = seeds[0].clone();
         for step in 0..LEN {
             acc = acc.square(dr)?;
-            acc = acc.add(dr, &seeds[step % 4]);
+            acc = acc.add(dr, &seeds[step % N]);
         }
         Ok(WithAux::new(acc, D::unit()))
     }
@@ -818,6 +825,73 @@ fn a_staged_circuit_pages_after_its_stage() -> Result<()> {
     }
     assert!(page_claim_holds(paged.last(), seeds, instance, &loaded)?);
     assert!(!page_claim_holds(paged.last(), seeds, instance, &carry)?);
+    Ok(())
+}
+
+/// `(3, 5, 15, 0)` and `(7, 0, 0, 11)` in two packed gates, then 13, 17 and
+/// 19 two to a gate.
+fn packed_seeds() -> [Fp; 11] {
+    [3u64, 5, 15, 0, 7, 0, 0, 11, 13, 17, 19].map(Fp::from)
+}
+
+/// A stage with packed gates pages as any other: the pages read its packed
+/// gates' $b$ and $c$ wires as well, and every page holds those gates to the
+/// gate equations.
+#[test]
+fn a_packed_stage_pages_as_any_other() -> Result<()> {
+    type PackedSeeded = Seeded<90, 11, 2>;
+    let seeds = packed_seeds();
+    let instance = PackedSeeded::run(seeds);
+    assert_eq!(
+        Stages::of::<Fp, R, PackedSeeded>().own_start(),
+        5,
+        "the SYSTEM gate and the stage's two packed and two linear gates"
+    );
+    let paged = fitted(MultiStage::new(Seeded::<90, 11, 2>), 24)?;
+    let pages = paged.num_pages();
+    assert!(pages >= 4, "the circuit takes several pages");
+    check::check(&paged)?;
+    assert!(paged.report().pages.iter().all(|page| page.stage_wires > 0));
+    // Some page names the $b$ or $c$ wire of a packed gate, gates 1 and 2.
+    assert!(paged.plan.programs.iter().any(|program| {
+        program
+            .sums
+            .iter()
+            .chain(&program.constraints)
+            .flatten()
+            .any(|&(wire, _)| {
+                wire & DERIVED == 0 && (1..3).contains(&(wire / 4)) && matches!(wire % 4, 1 | 2)
+            })
+    }));
+
+    let captured = paged.capture(seeds)?;
+    let mut rng = rand::rng();
+    let carry = paged.carry_rx(Blind::<Fp>::random(&mut rng), &captured.carry)?;
+    let stage = <Seeds<11, 2> as StageExt<Fp, R>>::rx(Blind::<Fp>::random(&mut rng), seeds)?;
+    let claims = |stage: &sparse::Polynomial<Fp, R>| -> Result<Vec<bool>> {
+        let mut loaded = carry.clone();
+        loaded.add_assign(stage);
+        let mut holds = (0..pages - 1)
+            .map(|index| {
+                page_claim_holds(paged.page(index), &captured.pages[index][..], (), &loaded)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        holds.push(page_claim_holds(paged.last(), seeds, instance, &loaded)?);
+        Ok(holds)
+    };
+    assert!(claims(&stage)?.into_iter().all(|holds| holds));
+    assert!(
+        claims(&sparse::Polynomial::new())?
+            .into_iter()
+            .all(|holds| !holds)
+    );
+
+    // The first packed gate's $c$ off its product fails every page, whether
+    // or not the page reads it.
+    let mut coeffs: Vec<Fp> = stage.iter_coeffs().collect();
+    coeffs[stage_wire_degree::<R>(2)] += Fp::ONE;
+    let moved = sparse::Polynomial::from_coeffs(coeffs);
+    assert!(claims(&moved)?.into_iter().all(|holds| !holds));
     Ok(())
 }
 
@@ -1263,6 +1337,37 @@ fn a_program_that_names_a_wire_it_does_not_hold_is_refused() -> Result<()> {
         plan.programs[0].constraints[0].push((0, one));
     });
     assert!(refused(&wrong, refusal));
+    Ok(())
+}
+
+/// A page names the $b$ or $c$ wire of a reserved gate only where a packed
+/// gate holds a value: one that names the empty $b$ or $c$ of a linear gate,
+/// of a stage or of the carry stage, is refused before it allocates.
+#[test]
+fn a_page_that_names_an_empty_wire_of_a_reserved_gate_is_refused() -> Result<()> {
+    let one = Coeff::Arbitrary(Fp::ONE);
+    let refusal = "names a wire it does not hold";
+    let linear = fitted(MultiStage::new(Seeded::<90>), 24)?;
+    check::check(&linear)?;
+    let carry = 4 * linear.layout().carry.start as u32;
+    // The $b$ and $c$ of the stage's first gate, then of the carry stage's.
+    for wire in [5, 6, carry + 1, carry + 2] {
+        let wrong = compiled(&linear, |plan| {
+            plan.programs[0].constraints[0].push((wire, one));
+        });
+        assert!(refused(&wrong, refusal), "wire {wire}");
+    }
+
+    // The $b$ and $c$ of a packed gate hold values, and a page may name
+    // them: a constraint changed to name one is the check's to refuse.
+    let packed = fitted(MultiStage::new(Seeded::<90, 11, 2>), 24)?;
+    for wire in [5, 6] {
+        let wrong = compiled(&packed, |plan| {
+            plan.programs[0].constraints[0].push((wire, one));
+        });
+        assert!(check::check(&wrong).is_err(), "wire {wire}");
+        assert!(!refused(&wrong, refusal), "wire {wire}");
+    }
     Ok(())
 }
 
