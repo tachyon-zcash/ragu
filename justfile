@@ -54,14 +54,21 @@ test_ci *ARGS: (_test "ci" ARGS)
 [group('dev')]
 test_full *ARGS: (_test "full" ARGS)
 
+# The test recipes run unit, integration and bin tests through cargo-nextest,
+# installed on first use, which runs the tests of every binary in one pool,
+# each in its own process; on a warm fast tier it took 8 s where `cargo test`
+# took 12.5 s. Doctests, which nextest does not run, go through `cargo test`.
+# ARGS go after `--`, where nextest takes libtest's filters, `--ignored`,
+# `--include-ignored`, `--exact` and `--nocapture`.
+#
 # `test` builds in the default target directory; `test_ci` and `test_full`
 # build in `target/test-ci` and `target/test-full`. A tier change rebuilds
 # `ragu_pcd` and what depends on it, about ten minutes for the ci tier, so
 # each tier keeps its own build. The fast tier runs 32 cases of each proptest
 # that takes its case count from `PROPTEST_CASES` (proptest's default is 256);
 # set `PROPTEST_CASES` to run more.
-_test TIER *ARGS:
-  {{ if TIER == "fast" { "PROPTEST_CASES=${PROPTEST_CASES:-32}" } else { "" } }} RAGU_TEST_TIER={{TIER}} cargo test --profile fast-test {{ if TIER == "fast" { "" } else { '--target-dir "${CARGO_TARGET_DIR:-target}/test-' + TIER + '"' } }} --workspace --all-features --locked --lib --bins --tests -- {{ARGS}}
+_test TIER *ARGS: _nextest_setup
+  {{ if TIER == "fast" { "PROPTEST_CASES=${PROPTEST_CASES:-32}" } else { "" } }} RAGU_TEST_TIER={{TIER}} cargo nextest run --cargo-profile fast-test {{ if TIER == "fast" { "" } else { '--target-dir "${CARGO_TARGET_DIR:-target}/test-' + TIER + '"' } }} --workspace --all-features --locked -- {{ARGS}}
   {{ if TIER == "fast" { "PROPTEST_CASES=${PROPTEST_CASES:-32}" } else { "" } }} RAGU_TEST_TIER={{TIER}} cargo test --profile fast-test {{ if TIER == "fast" { "" } else { '--target-dir "${CARGO_TARGET_DIR:-target}/test-' + TIER + '"' } }} --workspace --all-features --locked --doc -- {{ARGS}}
 
 # fails on any fast-tier test that takes 5 s or more (test-split.yml); `--slow SECONDS` moves the limit
@@ -88,6 +95,10 @@ _install_binstall:
 
 _book_setup: _install_binstall
   @cargo binstall --quiet --no-confirm mdbook@0.4.52 mdbook-katex@0.9.4 mdbook-mermaid@0.16.2 mdbook-linkcheck@0.7.7 mdbook-admonish@1.20.0
+
+# the version CI installs (heavy-tests.yml), when none is installed
+_nextest_setup: _install_binstall
+  @command -v cargo-nextest > /dev/null || cargo binstall --quiet --no-confirm cargo-nextest@0.9.151
 
 _typos_setup: _install_binstall
   @cargo binstall --quiet --no-confirm typos-cli

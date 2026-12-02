@@ -30,6 +30,6 @@ jobs:
         uses: $/.github/actions/rust-setup
         with:
           cache-suffix: test-split
-          cargo-tools: just@1.43.1
+          cargo-tools: just@1.43.1,cargo-nextest@0.9.151
       - name: Check the test split
         run: just test_split --slow 20

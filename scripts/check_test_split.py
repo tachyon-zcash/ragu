@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Check that `just test` stays short.
 
-Tests outside the fast tier sit in modules declared `ragu_tier_ci`.
-This script runs the command `just test` runs, with libtest's per-test timing,
-and fails if a test takes `--slow` seconds or more (default 5). Integration
-targets declared with `test = false` remain opt-in CI suites.
+Tests outside the fast tier sit in modules declared `ragu_tier_ci`. This
+script runs the nextest command `just test` runs, one test at a time, and
+fails if a test takes `--slow` seconds or more (default 5). Doctests are left
+out. Integration targets declared with `test = false` remain opt-in CI
+suites.
 
 Only the Python standard library is required.
 """
 
 import argparse
-import json
 import os
 from pathlib import Path
 import re
@@ -19,73 +19,53 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 
-# libtest reports per-test times only behind `-Zunstable-options`, which a
-# stable test binary accepts when `RUSTC_BOOTSTRAP` is set. Setting it for
-# Cargo would rerun the build scripts that read it, such as proc-macro2's,
-# and rebuild everything above them, so a runner sets it for the test
-# binaries alone. Tests run one at a time, so a test's time is its own and
-# not its neighbours' contention for the machine.
-TIMING_ARGS = ["-Zunstable-options", "--report-time", "--format", "json", "--test-threads=1"]
+# One test at a time, so a test's time is its own and not its neighbours'
+# contention for the machine; every passing test is printed, uncolored.
+TIMING_ARGS = [
+    "--test-threads",
+    "1",
+    "--status-level",
+    "pass",
+    "--final-status-level",
+    "none",
+    "--color",
+    "never",
+]
 
-# Cargo's line before each test binary, such as
-# `Running unittests src/lib.rs (target/fast-test/deps/ragu_pcd-0123abcd)`.
-RUNNING = re.compile(r"^\s*Running (?:unittests )?(\S+) \((\S+)\)\s*$")
-
-
-def run(*command):
-    return subprocess.run(command, cwd=ROOT, check=True, capture_output=True, text=True)
-
-
-def runner():
-    """Return the runner that sets `RUSTC_BOOTSTRAP` for each test binary."""
-    command = "env RUSTC_BOOTSTRAP=1"
-    # macOS strips the `DYLD_*` variables Cargo sets from `/usr/bin/env`, and
-    # a proc-macro crate's test binary links the standard library dynamically,
-    # so the runner names its directory again.
-    if sys.platform == "darwin":
-        libdir = run("rustc", "--print", "target-libdir").stdout.strip()
-        command += f" DYLD_FALLBACK_LIBRARY_PATH={libdir}"
-    return command
+# nextest's line for each passing test, such as
+# `PASS [   0.006s] (  1/740) ragu_pcd::paging some::test_name`.
+PASS = re.compile(r"^\s*PASS \[\s*([0-9.]+)s\]\s+(?:\(\s*\d+/\s*\d+\)\s+)?(\S+)\s+(\S.*?)\s*$")
 
 
 def time_fast_suite():
-    """Run `just test`'s unit and integration tests; return each test's time."""
-    # `--dry-run` prints the commands `just test` would run, interpolated. The
-    # first runs the unit and integration tests; the second runs the doctests,
-    # which take no runner on stable and are left out.
-    lines = run("just", "--dry-run", "test", *TIMING_ARGS).stderr.splitlines()
-    command = next(line for line in lines if line.strip())
-    if "cargo test" not in command or " --doc " in command:
-        sys.exit(f"error: `just test` no longer starts with its unit tests: {command}")
+    """Run `just test`'s nextest command; return each test's time."""
+    # `--dry-run` prints the commands `just test` would run, interpolated.
+    lines = subprocess.run(
+        ["just", "--dry-run", "test"], cwd=ROOT, check=True, capture_output=True, text=True
+    ).stderr.splitlines()
+    command = next((line for line in lines if "cargo nextest run" in line), None)
+    if command is None:
+        sys.exit("error: `just test` no longer runs `cargo nextest run`")
+    # nextest's own options go before the `--` that starts libtest's.
+    before, separator, after = command.partition(" -- ")
+    command = before + " " + " ".join(TIMING_ARGS) + separator + after
 
-    host = re.search(r"^host: (\S+)$", run("rustc", "-vV").stdout, re.MULTILINE).group(1)
-    variable = "CARGO_TARGET_" + re.sub(r"\W", "_", host).upper() + "_RUNNER"
     print(f"$ {command}", file=sys.stderr, flush=True)
-    # Uncolored, so that `RUNNING` matches Cargo's lines on CI too.
     process = subprocess.Popen(
         ["sh", "-c", command],
         cwd=ROOT,
-        env={**os.environ, variable: runner(), "CARGO_TERM_COLOR": "never"},
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
     )
-    binary, times = "?", []
+    times = []
     for line in process.stdout:
-        running = RUNNING.match(line)
-        if running:
-            source, executable = running.groups()
-            binary = re.sub(r"-[0-9a-f]+$", "", Path(executable).name) + " " + source
-        if line.startswith("{"):
-            try:
-                event = json.loads(line)
-            except ValueError:
-                event = None
-            if isinstance(event, dict):
-                if event.get("type") == "test" and "exec_time" in event:
-                    times.append((event["exec_time"], binary, event["name"]))
-                continue
-        sys.stderr.write(line)
+        passed = PASS.match(line)
+        if passed:
+            seconds, binary, name = passed.groups()
+            times.append((float(seconds), binary, name))
+        else:
+            sys.stderr.write(line)
     if process.wait() != 0:
         sys.exit("error: `just test` failed; fix it before checking the split")
     return times
