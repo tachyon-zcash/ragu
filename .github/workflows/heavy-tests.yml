@@ -25,17 +25,43 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Compiling the PCD unit tests with the nightly tests peaks at about
+      # 14 GB even one crate at a time, close to the runner's 16 GB. Extra swap
+      # lets the peak spill to disk instead of the runner being killed.
+      - name: Add swap
+        shell: bash
+        run: |
+          set -euo pipefail
+          swap=/mnt/heavy-tests.swap
+          [[ -d /mnt ]] || swap=/heavy-tests.swap
+          sudo fallocate -l 8G "$swap"
+          sudo chmod 600 "$swap"
+          sudo mkswap "$swap" > /dev/null
+          sudo swapon "$swap"
+          swapon --show
+          free -h
       - name: Setup Rust
         uses: $/.github/actions/rust-setup
         with:
           cache-suffix: heavy-tests
+          ci-release-profile: true
           cargo-tools: ${{ env.NEXTEST_TOOL }}
+      # Compiling the PCD unit tests alongside the other test targets exceeds
+      # the runner's memory. Build the unit tests first, one crate at a time;
+      # the archive step then reuses them.
+      - name: Build unit tests
+        env:
+          RAGU_PCD_NIGHTLY_TESTS: '1'
+        run: >-
+          cargo test --release --locked --workspace --all-features --lib --no-run --jobs 1
+          --config .github/actions/rust-setup/ci-release.toml
       - name: Build and archive the workspace tests
         shell: bash
         env:
           RAGU_PCD_NIGHTLY_TESTS: '1'
         run: >-
           cargo nextest archive --release --locked --workspace --all-features --tests
+          --config .github/actions/rust-setup/ci-release.toml
           --archive-file "$RUNNER_TEMP/heavy-tests.tar.zst"
       - name: Upload the test archive
         id: upload
