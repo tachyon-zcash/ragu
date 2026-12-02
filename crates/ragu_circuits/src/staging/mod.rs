@@ -720,6 +720,15 @@ pub fn final_mask<R: Rank>(skip_gates: usize) -> Result<MaskObject<R>> {
     Ok(MaskObject::new(mask::StageMask::new_final(skip_gates)?))
 }
 
+/// A mask for a page's local gates, which can occupy several disjoint spans.
+/// # Errors
+/// Returns an error if the spans are out of order, overlap, or exceed the
+/// usable gates at this rank.
+#[cfg(feature = "test-utils")]
+pub fn page_mask<R: Rank>(ranges: &[core::ops::Range<usize>]) -> Result<MaskObject<R>> {
+    Ok(MaskObject::new(mask::StageMask::for_ranges(ranges)?))
+}
+
 #[cfg(test)]
 mod runtime_tests {
     use ragu_core::{Error, pasta::Fp};

@@ -105,6 +105,8 @@ pub(crate) fn global_project<F: Field, R: Rank>(p: F) -> sparse::Polynomial<F, R
 pub struct StageMask<R: Rank> {
     skip_gates: usize,
     num_gates: usize,
+    #[cfg(feature = "test-utils")]
+    other_spans: alloc::vec::Vec<(usize, usize)>,
     _marker: core::marker::PhantomData<R>,
 }
 
@@ -137,6 +139,8 @@ impl<R: Rank> StageMask<R> {
         Ok(Self {
             skip_gates,
             num_gates,
+            #[cfg(feature = "test-utils")]
+            other_spans: alloc::vec::Vec::new(),
             _marker: core::marker::PhantomData,
         })
     }
@@ -163,8 +167,26 @@ impl<R: Rank> StageMask<R> {
         Ok(Self {
             skip_gates,
             num_gates,
+            #[cfg(feature = "test-utils")]
+            other_spans: alloc::vec::Vec::new(),
             _marker: core::marker::PhantomData,
         })
+    }
+
+    #[cfg(feature = "test-utils")]
+    pub(super) fn for_ranges(ranges: &[core::ops::Range<usize>]) -> Result<Self> {
+        let mut mask = Self::new(1, 0)?;
+        let mut end = 1;
+        for range in ranges {
+            if range.start < end || range.start > range.end || range.end > R::blind_gate() {
+                return Err(ragu_core::Error::Initialization(
+                    "invalid mask spans".into(),
+                ));
+            }
+            mask.other_spans.push((range.start, range.len()));
+            end = range.end;
+        }
+        Ok(mask)
     }
 
     /// Returns a sparse polynomial containing the negated notch entries for
@@ -213,7 +235,13 @@ impl<R: Rank> StageMask<R> {
     }
 
     fn notch_project<F: Field>(&self, p: F) -> sparse::Polynomial<F, R> {
-        Self::project_span(p, self.skip_gates, self.num_gates)
+        let result = Self::project_span(p, self.skip_gates, self.num_gates);
+        #[cfg(feature = "test-utils")]
+        let result = self.other_spans.iter().fold(result, |mut result, &(g, m)| {
+            result += &Self::project_span(p, g, m);
+            result
+        });
+        result
     }
 }
 
@@ -250,7 +278,10 @@ impl<F: Field, R: Rank> WiringObject<F, R> for StageMask<R> {
                 -notch
             }
         };
-        span(self.skip_gates, self.num_gates)
+        let result = span(self.skip_gates, self.num_gates);
+        #[cfg(feature = "test-utils")]
+        let result = result + self.other_spans.iter().map(|&(g, m)| span(g, m)).sum::<F>();
+        result
     }
 
     fn sx(
