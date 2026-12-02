@@ -18,12 +18,17 @@ the [blind gate](wiring.md#blind-gate); it owns the $m$ consecutive gates
 $g, g+1, \ldots, g+m-1$ and their $4m$ wire positions. The code calls $g$ the
 stage's `skip_gates`.
 
-Stages are built on top of one another. Each stage declares a parent and a
-number of values, and its gates begin where the gates of its parent end:
+Stages are built on top of one another. Each stage declares a parent, an
+output capacity, and a layout. Its gates begin where its parent's gates end.
+The layout can start with groups of fixed rows. Each fixed row takes as
+many values as it has output columns. The layout's trailing pattern repeats
+over the remaining capacity, rounding up to a whole gate when needed. If
+the fixed groups contain $k_i$ gates each and the tail uses $m_{\text{tail}}$
+gates, then
 
 $$
 g = g_{\text{parent}} + m_{\text{parent}}, \qquad
-m = \left\lceil \text{values} / 2 \right\rceil.
+m = \sum_i k_i + m_{\text{tail}}.
 $$
 
 The chain of parents ends at a root stage that has no values and starts after
@@ -31,12 +36,18 @@ the `SYSTEM` gate, with $(g, m) = (1, 0)$. The parent of a stage is a matter of
 gate layout. It is unrelated to the parent of a proof, and it does not say
 which of two stages is committed first.
 
-A gate holds two values of a stage. Value $k$ is in gate
+The default layout repeats paired rows. Value $k$ is in gate
 $g + \lfloor k / 2 \rfloor$, on the wire $\v{a}$ if $k$ is even and on the wire
 $\v{d}$ if $k$ is odd. With $\v{b}_i = \v{c}_i = 0$, the gate equations hold for
 any $\v{a}_i$ and $\v{d}_i$, so these two wires are free to carry values. The
 values are the wires of the stage's output gadget in field declaration order,
 and a curve point contributes its $x$ coordinate and then its $y$ coordinate.
+
+A packed row holds four consecutive values in
+$(\v{a}, \v{b}, \v{c}, \v{d})$ order. These values satisfy
+$\v{a}_i\v{b}_i = \v{c}_i$ and $\v{c}_i\v{d}_i = 0$. An A-only row holds one
+value. An A/D tail with an odd remaining capacity pads its last $\v{d}$ with
+zero.
 
 ### Stage Polynomials {#stage-polynomial}
 
@@ -47,13 +58,25 @@ the [`SYSTEM` gate](wiring.md#system-gate), and the
 $\color{#dc2626}{\v{a}_{n-1}}$ and $\color{#dc2626}{\v{d}_{n-1}}$ of the blind
 gate.
 
+Let $(A_j,B_j,C_j,D_j)$ be the four values at the stage's gate $g+j$,
+including zeros in unused slots. Its polynomial is
+
 $$
 \textcolor{#dc2626}{\v{a}_0} \, X^{2n-1}
-+ \sum_{k \text{ even}} \nu_k \, X^{2n-1-g-k/2}
-+ \sum_{k \text{ odd}} \nu_k \, X^{4n-1-g-(k-1)/2}
++ \sum_{j=0}^{m-1} \left(
+    A_j X^{2n-1-g-j}
+  + B_j X^{2n+g+j}
+  + C_j X^{g+j}
+  + D_j X^{4n-1-g-j}
+\right)
 + \textcolor{#dc2626}{\v{a}_{n-1}} \, X^{n}
 + \textcolor{#dc2626}{\v{d}_{n-1}} \, X^{3n}.
 $$
+
+The stage fills the output columns of each row in layout order. A packed row
+consumes the next four values. An A-only row takes one value on $\v{a}$, and
+a paired row takes up to two values on $\v{a}$ and $\v{d}$. The honest stage
+fills unused slots with zeros.
 
 All of its other coefficients are zero. In particular $\v{d}_0 = 0$: a stage has
 no `ONE` wire. Without $\color{#dc2626}{\v{a}_0}$, a stage polynomial could be
@@ -64,7 +87,8 @@ whose [contents](stage_contents.md#nested-stages) call for a value of
 $\color{#dc2626}{\v{a}_0}$ that is fixed or derived. Such a stage has zeros at
 the blind gate.
 
-Laid out beside the monomials of a trace, a stage polynomial has this form.
+For an ordinary stage, the stage polynomial has this form beside the
+monomials of a trace.
 
 | trace $\uparrow$ | monomials | stage polynomial |
 |:--:|:--:|:--:|
@@ -73,10 +97,10 @@ Laid out beside the monomials of a trace, a stage polynomial has this form.
 | $\left.\begin{array}{l} \color{#dc2626}{\v{a}_0} \\ \vdots \\ \v{a}_g \\ \vdots \\ \v{a}_{g+m-1} \\ \vdots \\ \v{a}_{n-1} \end{array}\right\}\v{a}$ | $\begin{array}{c} X^{2n-1} \\ \vdots \\ X^{2n-1-g} \\ \vdots \\ X^{2n-g-m} \\ \vdots \\ X^{n} \end{array}$ | $\begin{array}{c} \color{#dc2626}{\v{a}_0} \\ 0 \\ \nu_0 \\ \vdots \\ \nu_{2m-2} \\ 0 \\ \color{#dc2626}{\v{a}_{n-1}} \end{array}$ |
 | $\left.\begin{array}{l} \v{c}_{n-1} \\ \vdots \\ \v{c}_0 \end{array}\right\}\v{c}$ | $\begin{array}{c} X^{n-1} \\ \vdots \\ X^0 \end{array}$ | $\begin{array}{c} 0 \\ \vdots \\ \color{#7e22ce}{0} \end{array}$ |
 
-The values fill the gates of the stage in order, two to a gate. A stage with an
-odd number of values has no $\nu_{2m-1}$, and its last wire $\v{d}_{g+m-1}$ is
-zero. When $g = 1$ the run of zeros before the stage is empty, and when
-$g + m = n - 1$ so is the run after it, which ends at the blind gate.
+In this default layout, values fill the gates of the stage in order, two to a
+gate. A stage with an odd number of values has no $\nu_{2m-1}$, and its last
+wire $\v{d}_{g+m-1}$ is zero. The run of zeros before the stage is empty when
+$g = 1$; the run after it is empty when $g + m = n - 1$, at the blind gate.
 
 A circuit that reads a stage **loads** it: the circuit reserves the gates of the
 stage and leaves them zero in its own witness. A circuit names one stage as its
@@ -159,6 +183,13 @@ only $\v{c}_0$, through the term $\color{#7e22ce}{\kappa} \cdot (XY)^{4n-1}$:
 this is the [registry constraint](wiring.md#system-gate)
 $\color{#7e22ce}{\kappa} \v{c}_0 = 0$, which every wiring polynomial carries.
 
+For example, a packed row $(\v{a},\v{b},\v{c},\v{d})=(2,3,7,0)$ in the
+stage's gates passes the mask: none of those four positions is masked. It
+fails the gate equation $\v{a}\v{b}=\v{c}$, since $2\cdot3\ne7$. The circuit
+claim that loads the stage checks that equation on the combined trace.
+An extension profile must name the packed stage in at least one circuit's
+loaded stages; registration rejects the profile otherwise.
+
 The mask therefore enforces less than the honest prover does. In the table
 below, each cell gives the constraint of the stage mask on a wire and then the
 value that the honest prover writes there in the stage's polynomial.
@@ -167,7 +198,7 @@ value that the honest prover writes there in the stage's polynomial.
 |:--|:--|:--|:--|:--|
 | `SYSTEM` gate $0$ | none; $\textcolor{#dc2626}{\v{a}_0}$, free | none; $0$ | $\textcolor{#7e22ce}{\kappa} \v{c}_0 = 0$; $\textcolor{#7e22ce}{0}$ | none; $\textcolor{blue}{0}$ |
 | $1, \dots, g - 1$ | zero; $0$ | zero; $0$ | zero; $0$ | zero; $0$ |
-| the stage, $g, \dots, g + m - 1$ | none; a value $\nu_k$ | none; $0$ | none; $0$ | none; a value $\nu_k$ |
+| the stage, $g, \dots, g + m - 1$ | none; a value $\nu_k$ | none; a value $\nu_k$ in a packed gate, otherwise $0$ | none; a value $\nu_k$ in a packed gate, otherwise $0$ | none; a value $\nu_k$ or padding $0$ |
 | $g + m, \dots, n - 2$ | zero; $0$ | zero; $0$ | zero; $0$ | zero; $0$ |
 | blind gate $n - 1$ | none; $\textcolor{#dc2626}{\v{a}_{n-1}}$, free | zero; $0$ | zero; $0$ | none; $\textcolor{#dc2626}{\v{d}_{n-1}}$, free |
 
