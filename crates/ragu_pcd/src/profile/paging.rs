@@ -980,7 +980,10 @@ impl<'params, F: Field, R: Rank> Registrar<'params, F, R> {
             let carry = carry.clone();
             return Ok(Slotted::Paged(
                 registry.register_mask(mask),
-                Registration::StageMask(carry),
+                Registration::StageMask {
+                    gates: carry,
+                    has_packed_rows: false, // The carry stage uses the two-wire layout.
+                },
             ));
         }
         if index < stages + paged + final_masks {

@@ -53,7 +53,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   against what its hooks register: a staged circuit through
   `CircuitSlot::register_staged` and a stage's masks through
   `MaskSlot::register_stage_mask` and `register_final_mask`; a mask of another
-  shape cannot be registered.
+  shape cannot be registered. Finalization rejects a packed extension stage
+  unless at least one registered circuit loads it and checks its gate equations.
 - Added optional `baked-aggregator` parameters through
   `pasta::baked_aggregator()`, sized for `R<15>`. The aggregator profile
   proves at `AggregatorRank`, which is `R<14>`, and does not need them.

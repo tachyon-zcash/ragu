@@ -1181,8 +1181,8 @@ impl<'params, F: Field, R: Rank> MaskSlot<'params, F, R> {
     }
 
     /// Registers the stage mask of `S` in the slot and records the
-    /// stage's gates for the registry to check against the profile's
-    /// declaration ([`Extension::stages`]).
+    /// stage's gates and whether any are packed for the registry to check
+    /// against the profile's declaration ([`Extension::stages`]).
     ///
     /// # Errors
     ///
@@ -1190,7 +1190,10 @@ impl<'params, F: Field, R: Rank> MaskSlot<'params, F, R> {
     pub fn register_stage_mask<S: Stage<F, R>>(self) -> Result<Registered<'params, F, R>> {
         Ok(Registered {
             registry: self.0.register_mask(S::stage_mask()?),
-            registration: Registration::StageMask(stage_gates::<F, R, S>()),
+            registration: Registration::StageMask {
+                gates: stage_gates::<F, R, S>(),
+                has_packed_rows: S::layout().has_packed_rows(S::values())?,
+            },
         })
     }
 
@@ -1246,9 +1249,12 @@ pub(crate) enum Registration {
     /// A staged circuit, with the gates of each stage it loads in gate
     /// order ([`CircuitSlot::register_staged`]).
     Staged(Vec<Range<usize>>),
-    /// A stage's mask, over the stage's gates
-    /// ([`MaskSlot::register_stage_mask`]).
-    StageMask(Range<usize>),
+    /// A stage's mask, over the stage's gates, and whether any of them
+    /// are packed ([`MaskSlot::register_stage_mask`]).
+    StageMask {
+        gates: Range<usize>,
+        has_packed_rows: bool,
+    },
     /// A final mask, from a gate on ([`MaskSlot::register_final_mask`]).
     FinalMask(usize),
 }
@@ -1363,7 +1369,8 @@ pub struct Extension {
     /// circuit loads them, which is the order of their gates: a stage's
     /// gates follow its parent's, so the indices number the stages in gate
     /// order and each list is strictly increasing. Its last entry is then
-    /// the stage whose final mask covers the circuit's gates.
+    /// the stage whose final mask covers the circuit's gates. At least one
+    /// circuit must load each packed stage so its gate equations are checked.
     pub circuits: Vec<Vec<u32>>,
     /// The number of stages.
     pub stages: usize,
@@ -1567,10 +1574,12 @@ impl Extension {
 
     /// Checks what the profile's hooks registered for this extension
     /// against the declaration: mask `j` below [`stages`](Self::stages)
-    /// is stage `j`'s mask and every later one a final mask; a circuit
-    /// declared to load stages was registered as a staged circuit whose
-    /// stages are the declared ones in order, each over the gates its mask
-    /// covers, under the final mask that starts where its last stage ends;
+    /// is stage `j`'s mask and every later one a final mask; every packed
+    /// stage is loaded by at least one circuit, whose claim enforces its
+    /// gate equations; a circuit declared to load stages was registered
+    /// as a staged circuit whose stages are the declared ones in order,
+    /// each over the gates its mask covers, under the final mask that
+    /// starts where its last stage ends;
     /// and a circuit declared to load none loads none. `circuits` and
     /// `masks` are the registrations in the declaration's order; `side`
     /// names the extension in the error.
@@ -1605,8 +1614,21 @@ impl Extension {
         let mut stage_masks = Vec::with_capacity(self.stages);
         for (j, registration) in masks.iter().enumerate() {
             match registration {
-                Registration::StageMask(gates) if j < self.stages => {
-                    stage_masks.push(gates.clone())
+                Registration::StageMask {
+                    gates,
+                    has_packed_rows,
+                } if j < self.stages => {
+                    if *has_packed_rows
+                        && !self
+                            .circuits
+                            .iter()
+                            .any(|stages| stages.iter().any(|&stage| stage as usize == j))
+                    {
+                        return refuse(alloc::format!(
+                            "registers packed stage {j} but no circuit loads it"
+                        ));
+                    }
+                    stage_masks.push(gates.clone());
                 }
                 Registration::FinalMask(_) if j >= self.stages => {}
                 _ if j < self.stages => {

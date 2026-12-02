@@ -63,6 +63,10 @@ fn registrations_are_held_to_the_declaration() {
 
     use Registration::*;
     let single = |gates: Range<usize>| Staged(vec![gates]);
+    let stage_mask = |gates: Range<usize>| StageMask {
+        gates,
+        has_packed_rows: false,
+    };
     let extension = Extension {
         circuits: vec![vec![0, 1], vec![], vec![0]],
         stages: 2,
@@ -71,7 +75,12 @@ fn registrations_are_held_to_the_declaration() {
         binding: None,
     };
     assert!(extension.is_consistent());
-    let masks = vec![StageMask(1..4), StageMask(4..9), FinalMask(9), FinalMask(4)];
+    let masks = vec![
+        stage_mask(1..4),
+        stage_mask(4..9),
+        FinalMask(9),
+        FinalMask(4),
+    ];
     let circuits = vec![Staged(vec![1..4, 4..9]), Circuit, single(1..4)];
     assert!(
         extension
@@ -111,32 +120,126 @@ fn registrations_are_held_to_the_declaration() {
     assert!(refused(
         circuits.clone(),
         vec![
-            StageMask(1..4),
-            StageMask(4..9),
+            stage_mask(1..4),
+            stage_mask(4..9),
             FinalMask(10),
             FinalMask(4)
         ]
     ));
     assert!(refused(
         circuits.clone(),
-        vec![StageMask(1..4), StageMask(4..8), FinalMask(9), FinalMask(4)]
+        vec![
+            stage_mask(1..4),
+            stage_mask(4..8),
+            FinalMask(9),
+            FinalMask(4)
+        ]
     ));
     assert!(refused(
         circuits.clone(),
-        vec![StageMask(1..4), FinalMask(9), FinalMask(9), FinalMask(4)]
+        vec![stage_mask(1..4), FinalMask(9), FinalMask(9), FinalMask(4)]
     ));
     assert!(refused(
         circuits.clone(),
         vec![
-            StageMask(1..4),
-            StageMask(4..9),
-            StageMask(9..12),
+            stage_mask(1..4),
+            stage_mask(4..9),
+            stage_mask(9..12),
             FinalMask(4)
         ]
     ));
     // Other counts than the declaration's.
     assert!(refused(circuits[..2].to_vec(), masks.clone()));
     assert!(refused(circuits.clone(), masks[..3].to_vec()));
+}
+
+/// A packed stage's mask only checks its support. Setup must also ensure that
+/// some circuit loads it and checks its gate equations.
+#[test]
+fn a_packed_stage_requires_a_loading_circuit() -> Result<()> {
+    use alloc::vec;
+
+    use ragu_circuits::staging::{StageLayout, StageRow};
+    use ragu_core::{maybe::Maybe, pasta::Fp};
+    use ragu_primitives::vec::{ConstLen, FixedVec};
+
+    #[derive(Default)]
+    struct PackedStage;
+
+    impl Stage<Fp, R<14>> for PackedStage {
+        type Parent = ();
+        type Witness<'source> = &'source [Fp; 4];
+        type OutputKind = Kind![Fp; FixedVec<Element<'_, _>, ConstLen<4>>];
+
+        fn values() -> usize {
+            4
+        }
+
+        fn layout() -> StageLayout {
+            StageLayout::rows(1, StageRow::Abcd)
+        }
+
+        fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = Fp>>(
+            &self,
+            dr: &mut D,
+            witness: DriverValue<D, Self::Witness<'source>>,
+        ) -> Result<Bound<'dr, D, Self::OutputKind>>
+        where
+            Self: 'dr,
+        {
+            FixedVec::try_from_fn(|i| {
+                Element::alloc(dr, &mut (), witness.as_ref().map(|values| values[i]))
+            })
+        }
+    }
+
+    let (_, packed_mask) = MaskSlot::new(RegistryBuilder::<Fp, R<14>>::new())
+        .register_stage_mask::<PackedStage>()?
+        .into_parts();
+    let unloaded = Extension {
+        circuits: vec![],
+        stages: 1,
+        final_masks: vec![],
+        statement: None,
+        binding: None,
+    };
+    assert!(unloaded.is_consistent());
+    assert!(matches!(
+        unloaded.check_registered("native", &[], core::slice::from_ref(&packed_mask)),
+        Err(Error::Initialization(message)) if alloc::format!("{message}").contains("packed stage 0")
+    ));
+
+    // An ordinary stage may be used solely as a masked commitment.
+    assert!(
+        unloaded
+            .check_registered(
+                "native",
+                &[],
+                &[Registration::StageMask {
+                    gates: 1..2,
+                    has_packed_rows: false,
+                }],
+            )
+            .is_ok()
+    );
+
+    let loaded = Extension {
+        circuits: vec![vec![0]],
+        stages: 1,
+        final_masks: vec![vec![0]],
+        statement: None,
+        binding: None,
+    };
+    assert!(
+        loaded
+            .check_registered(
+                "native",
+                &[Registration::Staged(core::iter::once(1..2).collect())],
+                &[packed_mask, Registration::FinalMask(2)],
+            )
+            .is_ok()
+    );
+    Ok(())
 }
 
 #[test]
