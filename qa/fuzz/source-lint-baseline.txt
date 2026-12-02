@@ -83,3 +83,5 @@ RAGU005|crates/ragu_pcd/src/internal/nested/circuits/batch_eval.rs|188|The profi
 RAGU005|crates/ragu_pcd/src/internal/native/circuits/bind_challenges.rs|89|The fixed challenge-stage positions select which instance slot to read.
 RAGU005|crates/ragu_pcd/src/internal/nested/circuits/batch_eval.rs|208|The profile determines whether its nested online polynomials contribute to the fold.
 RAGU004|crates/ragu_pcd/src/internal/native/circuits/transcript.rs|287|Reading the bridge-hash commitment allocates and exports its public instance slot. The transcript deliberately absorbs only the other bridge commitments.
+RAGU005|crates/ragu_pcd/src/profile/paging/monolithic/replay.rs|230|The registered plan fixes the page's output length and the position at which zero padding begins.
+RAGU005|crates/ragu_pcd/src/profile/paging/monolithic/replay.rs|281|The registered plan fixes which output positions replay recorded linear forms and which are zero padding.
