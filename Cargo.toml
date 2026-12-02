@@ -75,9 +75,10 @@ resolver = "2"
 inherits = "release"
 
 # Build scripts and proc macros at opt-level 3 in check, clippy, rustdoc and
-# debug builds. `ragu_pcd`'s build script derives the baked generators, about
-# 98,000 hash-to-curve points: 47 s unoptimized, 8 s optimized. It runs once
-# per feature set and again whenever a `RAGU_PCD_*` variable changes, ahead of
+# debug builds, and in the justfile's test recipes below. `ragu_pcd`'s build
+# script derives the baked generators, about 98,000 hash-to-curve points: 47 s
+# unoptimized, 8 s optimized. It runs once per feature set and target
+# directory, and again whenever a variable it reads changes, ahead of
 # everything that depends on `ragu_pcd`.
 [profile.dev.build-override]
 opt-level = 3
@@ -97,6 +98,12 @@ lto = "off"
 
 [profile.fast-test.package.ragu_pcd]
 opt-level = 1
+
+# `fast-test` inherits `release`, whose build scripts are unoptimized. With
+# this, the generator build script ran in 10 s instead of 35 s, and a cold
+# `ragu_pcd` build took 59 s instead of 75 s.
+[profile.fast-test.build-override]
+opt-level = 3
 
 [workspace.package]
 version = "0.0.0"
