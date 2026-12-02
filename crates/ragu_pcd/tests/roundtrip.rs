@@ -19,14 +19,18 @@ use std::time::Instant;
 use ragu_circuits::polynomials::{AggregatorRank, Rank, WalletRank};
 use ragu_core::{
     Cycle, Result,
-    pasta::{Fp, Pasta},
+    pasta::{Eq, Fp, Fq, Pasta},
 };
 use ragu_pcd::{
-    ApplicationBuilder,
+    ApplicationBuilder, bridge_hash,
     profile::{Aggregator, Decompression, Profiled},
 };
 use ragu_testing::pcd::nontrivial::{Hash2, WitnessLeaf};
 use rand::{SeedableRng, rngs::StdRng};
+use udon::{
+    curve::{Affine, Projective},
+    field::Field,
+};
 
 /// The headers' size in field elements, the same for both applications.
 const HEADER_SIZE: usize = 4;
@@ -34,6 +38,21 @@ const HEADER_SIZE: usize = 4;
 /// The aggregator's cycle: the wallet's curves under the aggregator
 /// profile.
 type Agg = Profiled<Pasta, Aggregator<HEADER_SIZE>>;
+
+#[test]
+fn bridge_hash_places_both_coordinates_in_one_paired_row() -> Result<()> {
+    let point = Eq::generator().to_affine();
+    let (x, y) = point.coordinates().expect("the generator is affine");
+    let rx = bridge_hash::rx::<_, WalletRank>(point)?;
+    let mut coefficients = rx.iter_coeffs().enumerate().filter(|&(_, c)| c != Fq::ZERO);
+    let (a_degree, a_value) = coefficients.next().expect("the stage has an A coefficient");
+    let n = WalletRank::n();
+    assert!((n + 1..2 * n - 1).contains(&a_degree));
+    assert_eq!(a_value, x);
+    assert_eq!(coefficients.next(), Some((a_degree + 2 * n, y)));
+    assert_eq!(coefficients.next(), None);
+    Ok(())
+}
 
 /// Runs `f`, printing `label` and how long it took.
 fn timed<T>(label: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {

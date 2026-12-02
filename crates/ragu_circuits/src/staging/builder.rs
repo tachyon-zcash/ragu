@@ -60,12 +60,9 @@ use ragu_core::{
     gadgets::{Bound, Gadget},
     maybe::Empty,
 };
-use ragu_primitives::{
-    allocator::{Allocator, Standard},
-    consistent::Consistent,
-};
+use ragu_primitives::consistent::Consistent;
 
-use super::{Stage, StageExt};
+use super::{Stage, check_stage_bounds};
 use crate::polynomials::Rank;
 
 /// Builder object for executing a multi-stage circuit witness.
@@ -96,9 +93,7 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Target: Stage<D::F, R>>
 
     /// Reserves the gates of the circuit's whole chain, its last stage and
     /// every stage before it, as [`skip_stage`](Self::skip_stage) does for
-    /// each in turn, and returns the wires of those gates: the $a$ wire
-    /// then the $d$ wire of each, from the first gate after the SYSTEM
-    /// gate.
+    /// each in turn, and returns all four wires of each gate after SYSTEM.
     ///
     /// This is for a [page](crate::paging), which reads the stages of its
     /// chain by gate rather than as each stage's gadget. No stage is
@@ -108,17 +103,22 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Target: Stage<D::F, R>>
     ///
     /// # Errors
     ///
-    /// Propagates any error from allocating the gates.
+    /// Returns a capacity error if the chain exceeds the rank, an
+    /// initialization error for a malformed packed stage layout, or an error
+    /// from allocating the gates.
     pub(crate) fn reserve_chain(
         self,
-    ) -> Result<(Vec<D::Wire>, StageBuilder<'a, 'dr, D, R, Target, Target>)> {
-        // Every stage takes whole gates, two wires each, so one allocator
-        // over the chain's gates allocates what one per stage does.
-        let gates = Target::skip_gates() + Target::num_gates() - 1;
-        let allocator = &mut Standard::new();
-        let mut wires = Vec::with_capacity(2 * gates);
-        for _ in 0..2 * gates {
-            wires.push(allocator.alloc(self.driver, || Ok(Coeff::Zero))?);
+    ) -> Result<(
+        Vec<[D::Wire; 4]>,
+        StageBuilder<'a, 'dr, D, R, Target, Target>,
+    )> {
+        let num_gates = Target::layout().resolve(Target::values())?.gates;
+        let skip_gates = Target::skip_gates();
+        check_stage_bounds::<R>(skip_gates, num_gates)?;
+        let gates = skip_gates + num_gates - 1;
+        let mut wires = Vec::with_capacity(gates);
+        for _ in 0..gates {
+            wires.push(reserve_gate(self.driver)?);
         }
         Ok((
             wires,
@@ -129,6 +129,12 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Target: Stage<D::F, R>>
             },
         ))
     }
+}
+
+fn reserve_gate<'dr, D: Driver<'dr>>(dr: &mut D) -> Result<[D::Wire; 4]> {
+    let (a, b, c, extra) = dr.gate(|| Ok((Coeff::Zero, Coeff::Zero, Coeff::Zero)))?;
+    let d = dr.assign_extra(extra, || Ok(Coeff::Zero))?;
+    Ok([a, b, c, d])
 }
 
 /// Injects pre-allocated stage wires into a gadget, without enforcing
@@ -250,8 +256,9 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
     ///
     /// # Errors
     ///
-    /// Returns a capacity error if the stage output uses more wires than its
-    /// configured value count.
+    /// Returns a capacity error if the stage exceeds the rank or its output
+    /// uses more wires than declared, or an initialization error for a
+    /// malformed packed stage layout.
     pub fn configure_stage<Next: Stage<D::F, R, Parent = Current> + 'dr>(
         self,
         stage: Next,
@@ -259,29 +266,27 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
         StageGuard<'dr, D, R, Next>,
         StageBuilder<'a, 'dr, D, R, Next, Target>,
     )> {
+        let layout = Next::layout();
+        let layout = layout.resolve(Next::values())?;
+        check_stage_bounds::<R>(Next::skip_gates(), layout.gates)?;
+
         // Invoke wireless emulator with dummy witness to get gadget structure.
         // The emulator never actually reads witness input.
         let mut emulator = Emulator::counter();
-        let mut num_wires = stage.witness(&mut emulator, Empty)?.num_wires()?;
+        let num_wires = stage.witness(&mut emulator, Empty)?.num_wires()?;
 
-        // Check bounds
-        if num_wires > Next::values() {
-            return Err(ragu_core::Error::GateBoundExceeded {
-                limit: Next::num_gates(),
-            });
-        }
+        layout.check_output(num_wires)?;
 
         // Collect stage wires
-        let allocator = &mut Standard::new();
         let mut wires = Vec::with_capacity(num_wires);
-        for _ in 0..num_wires {
-            wires.push(allocator.alloc(self.driver, || Ok(Coeff::Zero))?);
-        }
-
-        // Padding
-        while (num_wires / 2) < Next::num_gates() {
-            allocator.alloc(self.driver, || Ok(Coeff::Zero))?;
-            num_wires += 1;
+        for slots in layout.row_slots() {
+            let row = reserve_gate(self.driver)?;
+            wires.extend(
+                slots
+                    .iter()
+                    .take(num_wires - wires.len())
+                    .map(|&slot| row[slot].clone()),
+            );
         }
 
         Ok((
@@ -340,8 +345,10 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Finished: Stage<D::F, R>>
 
 #[cfg(test)]
 mod tests {
+    use core::marker::PhantomData;
+
     use ragu_core::{
-        Result,
+        Error, Result,
         drivers::{Driver, DriverValue},
         gadgets::{Bound, Kind},
         maybe::Maybe,
@@ -352,33 +359,47 @@ mod tests {
         allocator::Standard,
         vec::{ConstLen, FixedVec},
     };
+    use rand::Rng;
+    use udon::field::Field;
 
     use super::StageBuilder;
     use crate::{
-        WithAux, floor_planner, into_wiring_object,
-        polynomials::TestRank,
-        staging::{MultiStage, MultiStageCircuit, Stage},
+        Blind, Circuit, CircuitExt, MaskObject, WiringObject, WithAux, floor_planner,
+        into_wiring_object,
+        polynomials::{Rank, TestRank, sparse},
+        staging::{
+            MultiStage, MultiStageCircuit, Stage, StageExt, StageLayout, StageReader, StageRow,
+            mask::global_project, physical_stage_wire_indices, stage_rx, stage_wire_degree,
+            two_wire_degree, wires_of,
+        },
     };
 
     type R = TestRank;
 
-    /// Four values: two whole gates.
+    /// `N` slots with `P` packed rows, a repeating tail, and `W` outputs.
     #[derive(Default)]
-    struct First;
+    struct Values<const N: usize, const P: usize, const W: usize, const A_ONLY: bool = false>;
 
-    impl Stage<Fp, R> for First {
+    impl<const N: usize, const P: usize, const W: usize, const A_ONLY: bool> Stage<Fp, R>
+        for Values<N, P, W, A_ONLY>
+    {
         type Parent = ();
-        type Witness<'source> = [Fp; 4];
-        type OutputKind = Kind![Fp; FixedVec<Element<'_, _>, ConstLen<4>>];
+        type Witness<'source> = [Fp; W];
+        type OutputKind = Kind![Fp; FixedVec<Element<'_, _>, ConstLen<W>>];
 
         fn values() -> usize {
-            4
+            N
+        }
+
+        fn layout() -> StageLayout {
+            let tail = if A_ONLY { StageRow::A } else { StageRow::Ad };
+            StageLayout::rows(P, StageRow::Abcd).then_repeat(tail)
         }
 
         fn witness<'dr, 'source: 'dr, D: Driver<'dr, F = Fp>>(
             &self,
             dr: &mut D,
-            witness: DriverValue<D, [Fp; 4]>,
+            witness: DriverValue<D, [Fp; W]>,
         ) -> Result<Bound<'dr, D, Self::OutputKind>>
         where
             Self: 'dr,
@@ -387,6 +408,148 @@ mod tests {
                 Element::alloc(dr, &mut (), witness.as_ref().map(|values| values[i]))
             })
         }
+    }
+
+    /// Four values in one packed gate.
+    type First = Values<4, 1, 4>;
+
+    /// Two packed gates, then three values two to a gate.
+    type Packed = Values<11, 2, 11>;
+
+    #[test]
+    fn a_only_stage_matches_paired_padding_and_generator_indices() -> Result<()> {
+        type AOnly = Values<3, 0, 3, true>;
+        let values = [Fp::from(2u64), Fp::from(3u64), Fp::from(5u64)];
+        let actual = AOnly::rx(Fp::ZERO, values)?;
+        let padded = values.map(|value| [value, Fp::ZERO]).concat();
+        let expected = stage_rx::<Fp, R>(Fp::ZERO, AOnly::skip_gates(), padded.len(), &padded)?;
+        assert!(actual.iter_coeffs().eq(expected.iter_coeffs()));
+
+        let indices = physical_stage_wire_indices::<Fp, R, AOnly>(|output| wires_of(&output))?;
+        assert_eq!(indices.len(), values.len());
+        for (row, wire) in indices.into_iter().enumerate() {
+            assert_eq!(
+                stage_wire_degree::<R>(wire),
+                AOnly::generator_index_for_a(row)
+            );
+        }
+        Ok(())
+    }
+
+    /// `(2, 3, 6, 0)` and `(5, 0, 0, 7)`, then 11, 13 and 17: each of $a$,
+    /// $b$, $c$ and $d$ holds a nonzero value in some gate, and no two
+    /// nonzero values are equal.
+    fn packed() -> [Fp; 11] {
+        [2u64, 3, 6, 0, 5, 0, 0, 7, 11, 13, 17].map(Fp::from)
+    }
+
+    /// A packed stage's polynomial holds `alpha` at `a[0]` and each value at
+    /// the degree of its physical wire, and nothing else.
+    #[test]
+    fn a_packed_stage_holds_each_value_at_its_wire_alone() -> Result<()> {
+        let alpha = Fp::from(1009u64);
+        let rx = Packed::rx(alpha, packed())?;
+        let indices = physical_stage_wire_indices::<Fp, R, Packed>(|output| wires_of(&output))?;
+        // Both packed gates whole, then the $a$ and $d$ wires of the linear
+        // gates, all but the last gate's padding.
+        assert_eq!(indices, [0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 12]);
+
+        let reader = StageReader::<_, R>::new(&rx);
+        assert!(
+            indices
+                .iter()
+                .map(|&index| reader.read_physical(index))
+                .eq(packed())
+        );
+
+        let mut expected = alloc::vec![Fp::ZERO; R::num_coeffs()];
+        expected[2 * R::n() - 1] = alpha;
+        for (&index, value) in indices.iter().zip(packed()) {
+            expected[stage_wire_degree::<R>(index)] = value;
+        }
+        assert!(rx.iter_coeffs().eq(expected));
+        Ok(())
+    }
+
+    /// A stage without packed gates keeps the two-wire layout: its physical
+    /// wires are the $a$ and $d$ wires that `two_wire_degree` numbers.
+    #[test]
+    fn a_stage_without_packed_gates_keeps_the_two_wire_layout() -> Result<()> {
+        let indices = physical_stage_wire_indices::<Fp, R, Second>(|output| wires_of(&output))?;
+        // Past the SYSTEM gate and the one packed gate of `First`.
+        assert_eq!(indices, [4, 7, 8]);
+        let first = 2 * (<Second as Stage<Fp, R>>::skip_gates() - 1);
+        for (ordinal, index) in (first..).zip(indices) {
+            assert_eq!(stage_wire_degree::<R>(index), two_wire_degree::<R>(ordinal));
+        }
+        Ok(())
+    }
+
+    /// `rx` refuses a packed gate whose values break `a b = c` or `c d = 0`.
+    #[test]
+    fn rx_refuses_a_packed_gate_that_breaks_its_equations() {
+        let mut product = packed();
+        product[2] = Fp::from(7u64);
+        let mut annihilated = packed();
+        annihilated[3] = Fp::ONE;
+        for values in [product, annihilated] {
+            assert!(matches!(
+                Packed::rx(Fp::ZERO, values),
+                Err(Error::InvalidWitness(_))
+            ));
+        }
+    }
+
+    /// Malformed declarations and stages larger than the rank fail before
+    /// trying to allocate their declared rows or physical wire indices.
+    #[test]
+    fn stage_layout_preflight_rejects_overflow_and_excessive_capacity() {
+        type Overflow = Values<0, { usize::MAX }, 0>;
+        assert!(matches!(
+            Overflow::default().stage_rows([]),
+            Err(Error::Initialization(_))
+        ));
+        assert!(matches!(
+            physical_stage_wire_indices::<Fp, R, Overflow>(|output| wires_of(&output)),
+            Err(Error::Initialization(_))
+        ));
+        assert!(matches!(
+            into_wiring_object::<Fp, _, R>(MultiStage::new(Loads::<Overflow>(PhantomData))),
+            Err(Error::Initialization(_))
+        ));
+
+        type Oversized = Values<{ usize::MAX }, 0, 0>;
+        assert!(matches!(
+            Oversized::default().stage_rows([]),
+            Err(Error::GateBoundExceeded { .. })
+        ));
+        assert!(matches!(
+            physical_stage_wire_indices::<Fp, R, Oversized>(|output| wires_of(&output)),
+            Err(Error::GateBoundExceeded { .. })
+        ));
+        assert!(matches!(
+            into_wiring_object::<Fp, _, R>(MultiStage::new(Loads::<Oversized>(PhantomData))),
+            Err(Error::GateBoundExceeded { .. })
+        ));
+    }
+
+    /// Index lookup rejects output shapes that circuit construction and
+    /// polynomial extraction cannot use, including a value in tail padding.
+    #[test]
+    fn physical_indices_reject_invalid_stage_output_lengths() {
+        type Short = Values<6, 1, 3>;
+        assert!(matches!(
+            physical_stage_wire_indices::<Fp, R, Short>(|output| wires_of(&output)),
+            Err(Error::InvalidWitness(_))
+        ));
+
+        // Five declared values occupy one packed gate and one half-filled
+        // linear gate. A sixth output would otherwise map to its padding d.
+        type Long = Values<5, 1, 6>;
+        assert!(matches!(
+            physical_stage_wire_indices::<Fp, R, Long>(|output| wires_of(&output)),
+            Err(Error::GateBoundExceeded { .. })
+        ));
     }
 
     /// Three values after [`First`]: two gates, the second half filled.
@@ -450,13 +613,12 @@ mod tests {
             let (dr, left, right) = if self.reserved {
                 let (wires, builder) = builder.reserve_chain()?;
                 let dr = builder.finish();
-                // The second value of the first stage is the $d$ wire of
-                // gate 1, and the third of the second the $a$ wire of
-                // gate 4.
+                // The second value of the first stage is the $b$ wire of
+                // gate 1, and the third of the second the $a$ wire of gate 3.
                 (
                     dr,
-                    Element::promote(wires[1].clone(), first.map(|values| values[1])),
-                    Element::promote(wires[6].clone(), second.map(|values| values[2])),
+                    Element::promote(wires[0][1].clone(), first.map(|values| values[1])),
+                    Element::promote(wires[2][0].clone(), second.map(|values| values[2])),
                 )
             } else {
                 let (first_stage, builder) = builder.add_stage::<First>()?;
@@ -479,6 +641,216 @@ mod tests {
             Ok(object.monomials(&plan))
         };
         assert_eq!(registered(true)?, registered(false)?);
+        Ok(())
+    }
+
+    /// Loads stage `S` and outputs a zero.
+    struct Loads<S>(PhantomData<fn() -> S>);
+
+    impl<S: Stage<Fp, R, Parent = ()> + Default + 'static> MultiStageCircuit<Fp, R> for Loads<S> {
+        type Last = S;
+        type Instance<'source> = ();
+        type Witness<'source> = ();
+        type Output = Kind![Fp; Element<'_, _>];
+        type Aux<'source> = ();
+
+        fn instance<'dr, 'source: 'dr, D: Driver<'dr, F = Fp>>(
+            &self,
+            dr: &mut D,
+            _: DriverValue<D, ()>,
+        ) -> Result<Bound<'dr, D, Self::Output>> {
+            Ok(Element::zero(dr))
+        }
+
+        fn witness<'a, 'dr, 'source: 'dr, D: Driver<'dr, F = Fp>>(
+            &self,
+            builder: StageBuilder<'a, 'dr, D, R, (), Self::Last>,
+            _: DriverValue<D, ()>,
+        ) -> Result<WithAux<Bound<'dr, D, Self::Output>, DriverValue<D, ()>>>
+        where
+            Self: 'dr,
+        {
+            let dr = builder.skip_stage::<S>()?.finish();
+            Ok(WithAux::new(Element::zero(dr), D::unit()))
+        }
+    }
+
+    /// A stage whose output does not fill its packed gates is refused where
+    /// a circuit lays it out and where its polynomial is computed.
+    #[test]
+    fn a_stage_that_does_not_fill_its_packed_gates_is_refused() {
+        type Short = Values<6, 1, 3>;
+        assert!(matches!(
+            into_wiring_object::<Fp, _, R>(MultiStage::new(Loads::<Short>(PhantomData))),
+            Err(Error::InvalidWitness(_))
+        ));
+        assert!(matches!(
+            Short::rx(Fp::ZERO, [Fp::ONE; 3]),
+            Err(Error::InvalidWitness(_))
+        ));
+    }
+
+    /// Fixed rows must fit in the declared output capacity.
+    #[test]
+    fn stage_layout_rejects_a_prefix_larger_than_capacity() {
+        type Short = Values<3, 1, 3>;
+        assert!(matches!(
+            Short::rx(Fp::ZERO, [Fp::ONE; 3]),
+            Err(Error::Initialization(_))
+        ));
+        assert!(matches!(
+            into_wiring_object::<Fp, _, R>(MultiStage::new(Loads::<Short>(PhantomData))),
+            Err(Error::Initialization(_))
+        ));
+    }
+
+    #[test]
+    fn stage_layout_rejects_overflow_across_groups() {
+        let layout = StageLayout::rows(usize::MAX, StageRow::A).then_rows(1, StageRow::A);
+        assert!(matches!(
+            layout.row_slots(usize::MAX),
+            Err(Error::Initialization(_))
+        ));
+    }
+
+    #[test]
+    fn stage_layout_rejects_unplaced_capacity_and_partial_packed_rows() {
+        for layout in [
+            StageLayout::rows(1, StageRow::Ad),
+            StageLayout::repeat(StageRow::Abcd),
+        ] {
+            assert!(matches!(layout.row_slots(3), Err(Error::Initialization(_))));
+        }
+    }
+
+    /// The values of [`Packed`] that [`ReadsPacked`] reads: the $a$ wires of
+    /// both packed gates, the second's $d$, and the linear values. It reads
+    /// no $b$ or $c$, nor the first packed gate's $d$.
+    const READ: [usize; 6] = [0, 4, 7, 8, 9, 10];
+
+    /// Outputs the sum of the values of [`Packed`] in [`READ`].
+    struct ReadsPacked;
+
+    impl MultiStageCircuit<Fp, R> for ReadsPacked {
+        type Last = Packed;
+        type Instance<'source> = Fp;
+        type Witness<'source> = [Fp; 11];
+        type Output = Kind![Fp; Element<'_, _>];
+        type Aux<'source> = ();
+
+        fn instance<'dr, 'source: 'dr, D: Driver<'dr, F = Fp>>(
+            &self,
+            dr: &mut D,
+            instance: DriverValue<D, Fp>,
+        ) -> Result<Bound<'dr, D, Self::Output>> {
+            Element::alloc(dr, &mut Standard::new(), instance)
+        }
+
+        fn witness<'a, 'dr, 'source: 'dr, D: Driver<'dr, F = Fp>>(
+            &self,
+            builder: StageBuilder<'a, 'dr, D, R, (), Self::Last>,
+            witness: DriverValue<D, [Fp; 11]>,
+        ) -> Result<WithAux<Bound<'dr, D, Self::Output>, DriverValue<D, ()>>>
+        where
+            Self: 'dr,
+        {
+            let (stage, builder) = builder.add_stage::<Packed>()?;
+            let dr = builder.finish();
+            let values = stage.unenforced(dr, witness)?;
+            let mut sum = values[READ[0]].clone();
+            for &value in &READ[1..] {
+                sum = sum.add(dr, &values[value]);
+            }
+            Ok(WithAux::new(sum, D::unit()))
+        }
+    }
+
+    /// Whether the revdot claim of `circuit` holds on its own polynomial plus
+    /// `stage`, for random challenges.
+    fn claim_holds<C: Circuit<Fp>>(
+        circuit: C,
+        witness: C::Witness<'_>,
+        instance: C::Instance<'_>,
+        stage: &sparse::Polynomial<Fp, R>,
+    ) -> Result<bool> {
+        let mut rng = rand::rng();
+        let trace = circuit.trace(witness)?.into_output();
+        let y = Fp::random(|bytes| rng.fill_bytes(bytes));
+        let z = Fp::random(|bytes| rng.fill_bytes(bytes));
+        let expected = circuit.ky(instance, y)?;
+        let object = into_wiring_object::<_, _, R>(circuit)?;
+        let plan = floor_planner::floor_plan(object.segment_records());
+        let mut a = trace.assemble::<R>(&plan, Blind::<Fp>::random(&mut rng))?;
+        a.add_assign(stage);
+        let mut b = a.clone();
+        b.dilate(z);
+        b.add_assign(&object.sy(y, &plan));
+        b.add_assign(&R::tz(z));
+        Ok(expected == a.revdot(&b))
+    }
+
+    /// A circuit that loads a packed stage holds each packed gate to
+    /// `a b = c` and `c d = 0`, the wires it never reads among them.
+    #[test]
+    fn loading_a_packed_stage_holds_its_gate_equations() -> Result<()> {
+        let values = packed();
+        let instance = READ
+            .iter()
+            .fold(Fp::ZERO, |sum, &value| sum + values[value]);
+        let stage = Packed::rx(Blind::<Fp>::random(&mut rand::rng()), values)?;
+        let holds = |stage: &sparse::Polynomial<Fp, R>| {
+            claim_holds(MultiStage::new(ReadsPacked), values, instance, stage)
+        };
+        assert!(holds(&stage)?);
+        assert!(!holds(&sparse::Polynomial::new())?);
+
+        let indices = physical_stage_wire_indices::<Fp, R, Packed>(|output| wires_of(&output))?;
+        let moved = |changes: &[(usize, u64)]| {
+            let mut coeffs: alloc::vec::Vec<Fp> = stage.iter_coeffs().collect();
+            for &(value, to) in changes {
+                coeffs[stage_wire_degree::<R>(indices[value])] = Fp::from(to);
+            }
+            sparse::Polynomial::<Fp, R>::from_coeffs(coeffs)
+        };
+        // Each wire of a packed gate that the circuit does not read, moved
+        // alone, breaks an equation: `b` and `c` of either gate, and the
+        // first gate's `d` against its nonzero `c`.
+        for (value, to) in [(1, 4), (2, 7), (3, 1), (5, 1), (6, 1)] {
+            assert!(!holds(&moved(&[(value, to)]))?, "value {value}");
+        }
+        // Moved together to keep both equations, `b` and `c` of the first
+        // gate pass: the equations alone held them above.
+        assert!(holds(&moved(&[(1, 4), (2, 8)]))?);
+        Ok(())
+    }
+
+    /// The stage mask leaves all four wires of each of a packed stage's gates
+    /// to the stage, and the final mask holds a circuit's own polynomial off
+    /// them.
+    #[test]
+    fn the_masks_cover_all_four_wires_of_a_packed_gate() -> Result<()> {
+        let y = Fp::random(|bytes| rand::rng().fill_bytes(bytes));
+        let full = |mask: MaskObject<R>| {
+            let mut sy = global_project::<Fp, R>(y);
+            sy += &mask.into_inner().sy(y, &[]);
+            sy
+        };
+        let stage = full(Packed::stage_mask()?);
+        let last = full(Packed::final_mask()?);
+        let rx = Packed::rx(Blind::<Fp>::random(&mut rand::rng()), packed())?;
+        assert_eq!(rx.revdot(&stage), Fp::ZERO);
+
+        // The stage's four gates, then the first gate past them.
+        let gates = <Packed as StageExt<Fp, R>>::num_gates();
+        assert_eq!(gates, 4);
+        for index in 0..4 * (gates + 1) {
+            let mut coeffs = alloc::vec![Fp::ZERO; R::num_coeffs()];
+            coeffs[stage_wire_degree::<R>(index)] = Fp::ONE;
+            let unit = sparse::Polynomial::<Fp, R>::from_coeffs(coeffs);
+            let staged = index < 4 * gates;
+            assert_eq!(unit.revdot(&stage) == Fp::ZERO, staged, "{index}");
+            assert_eq!(unit.revdot(&last) == Fp::ZERO, !staged, "{index}");
+        }
         Ok(())
     }
 }

@@ -27,7 +27,7 @@ pub mod corrupt;
 /// is `tests/fuzzing/patcher.rs`, mounted as `fuse::patcher`.
 pub mod patcher {
     pub use crate::fuse::patcher::{
-        CircuitSpec, InternalCircuitVisitor, OutputRef, Resolution, capture_internal_circuits,
-        capture_internal_circuits_bootstrap,
+        CircuitSpec, InternalCircuitVisitor, OutputRef, Resolution, StageRows,
+        capture_internal_circuits, capture_internal_circuits_bootstrap,
     };
 }

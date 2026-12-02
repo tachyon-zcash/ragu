@@ -9,7 +9,8 @@ use ragu_circuits::{
     Circuit,
     polynomials::{Rank, sparse},
     staging::{
-        MultiStage, Stage, StageExt, StageReader, stage_wire_indices, wire_degree, wires_of,
+        MultiStage, Stage, StageExt, StageReader, physical_stage_wire_indices, stage_wire_degree,
+        wires_of,
     },
 };
 use ragu_core::{
@@ -95,7 +96,7 @@ fn flipped_sign(
 ) -> Proof<C, R> {
     let mut changed = proof.clone();
     assert_eq!(
-        StageReader::new(&changed.nested_challenges_rx).read(sign_wire),
+        StageReader::new(&changed.nested_challenges_rx).read_physical(sign_wire),
         sign
     );
     support::set_wires(&mut changed.nested_challenges_rx, &[sign_wire], &[-sign]);
@@ -104,7 +105,7 @@ fn flipped_sign(
         C::nested_generators(app.params),
     );
     let delta = -sign - sign;
-    let generator = C::nested_generators(app.params).g()[wire_degree::<R>(sign_wire)];
+    let generator = C::nested_generators(app.params).g()[stage_wire_degree::<R>(sign_wire)];
     changed.nested_challenges_partial =
         (changed.nested_challenges_partial.to_projective() + generator * delta).to_affine();
     changed
@@ -166,10 +167,11 @@ fn check_signs(app: &support::App, inputs: &support::Inputs) -> Result<()> {
             .0,
         ),
     ];
-    let sign_wire =
-        stage_wire_indices::<_, R, challenges::Stage<EqAffine, R, crate::profile::Standard>>(
-            |stage| wires_of(&stage.base_case.lift),
-        )?[0];
+    let sign_wire = physical_stage_wire_indices::<
+        _,
+        R,
+        challenges::Stage<EqAffine, R, crate::profile::Standard>,
+    >(|stage| wires_of(&stage.base_case.lift))?[0];
     // Only Dummy x Dummy selects +1. In particular, one Dummy input or
     // ordinary unit headers must not select the exception.
     let suffixes = [
@@ -562,17 +564,18 @@ fn nested_collapse_uses_challenge_stage_y_even_in_bootstrap() -> Result<()> {
         assert!(app.verify_uncompressed(&bootstrap, StdRng::seed_from_u64(873009))?);
         assert!(app.verify_uncompressed(&ordinary, StdRng::seed_from_u64(873010))?);
 
-        let stage_wires =
-            stage_wire_indices::<_, R, challenges::Stage<EqAffine, R, crate::profile::Standard>>(
-                |stage| {
-                    Ok(vec![
-                        *stage.pairs[challenges::Y].lift.wire(),
-                        *stage.base_case.lift.wire(),
-                    ])
-                },
-            )?;
-        let y_degree = wire_degree::<R>(stage_wires[0]);
-        let sign_degree = wire_degree::<R>(stage_wires[1]);
+        let stage_wires = physical_stage_wire_indices::<
+            _,
+            R,
+            challenges::Stage<EqAffine, R, crate::profile::Standard>,
+        >(|stage| {
+            Ok(vec![
+                *stage.pairs[challenges::Y].lift.wire(),
+                *stage.base_case.lift.wire(),
+            ])
+        })?;
+        let y_degree = stage_wire_degree::<R>(stage_wires[0]);
+        let sign_degree = stage_wire_degree::<R>(stage_wires[1]);
 
         for (case, proof, sign) in [
             ("bootstrap", bootstrap.proof(), Fq::ONE),
@@ -635,15 +638,20 @@ fn nested_collapse_holds_every_walked_point_to_another_stage() -> Result<()> {
     type Challenges = challenges::Stage<EqAffine, R, crate::profile::Standard>;
 
     let n = R::n();
-    let degrees = |wires: Vec<usize>| wires.into_iter().map(wire_degree::<R>).collect::<Vec<_>>();
-    let walked = degrees(stage_wire_indices::<Fq, R, Points>(|points| {
+    let degrees = |wires: Vec<usize>| {
+        wires
+            .into_iter()
+            .map(stage_wire_degree::<R>)
+            .collect::<Vec<_>>()
+    };
+    let walked = degrees(physical_stage_wire_indices::<Fq, R, Points>(|points| {
         let mut wires = wires_of(&points.initial)?;
         for input in points.inputs.iter() {
             wires.extend(wires_of(input)?);
         }
         Ok(wires)
     })?);
-    let interstitials = degrees(stage_wire_indices::<Fq, R, Points>(|points| {
+    let interstitials = degrees(physical_stage_wire_indices::<Fq, R, Points>(|points| {
         let mut wires = Vec::new();
         for interstitial in points.interstitials.iter() {
             wires.extend(wires_of(interstitial)?);
@@ -1634,13 +1642,14 @@ fn preamble_bridge_hash_must_match_unified_bridge_hash() -> Result<()> {
         let coefficients: Vec<_> = trace.iter_coeffs().collect();
         assert!(constraints.hold(&coefficients), "honest collapse trace");
 
-        let point_wires =
-            stage_wire_indices::<_, R, native::stages::preamble::Stage<C, R, HEADER_SIZE>>(
-                |stage| wires_of(&stage.bridge_hash_commitment),
-            )?;
+        let point_wires = physical_stage_wire_indices::<
+            _,
+            R,
+            native::stages::preamble::Stage<C, R, HEADER_SIZE>,
+        >(|stage| wires_of(&stage.bridge_hash_commitment))?;
         assert_eq!(point_wires.len(), 2);
         for (coordinate, wire) in point_wires.into_iter().enumerate() {
-            let degree = wire_degree::<R>(wire);
+            let degree = stage_wire_degree::<R>(wire);
             assert_eq!(
                 constraints
                     .linear

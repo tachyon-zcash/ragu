@@ -666,11 +666,11 @@ fn native_online_stage_copies_bind_at_all_three_deadlines() -> Result<()> {
 #[cfg(feature = "unstable-fuzzing")]
 mod capture {
     use ragu_circuits::Circuit;
-    use ragu_testing::patcher::{capture_with_stage_values, constraints_hold, playback};
+    use ragu_testing::patcher::{capture_with_stage_rows, constraints_hold, playback};
 
     use super::*;
     use crate::fuzzing::patcher::{
-        CircuitSpec, InternalCircuitVisitor, capture_internal_circuits,
+        CircuitSpec, InternalCircuitVisitor, StageRows, capture_internal_circuits,
         capture_internal_circuits_bootstrap,
     };
     struct Visitor([usize; 2]);
@@ -679,11 +679,12 @@ mod capture {
             &mut self,
             spec: &CircuitSpec,
             circuit: &Cir,
-            stage_values: &[Cy::CircuitField],
+            stage_values: &StageRows<Cy::CircuitField>,
             make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
         ) -> Result<()> {
             if spec.name == "compute_v" {
-                let capture = capture_with_stage_values(circuit, make_witness()?, stage_values)?;
+                let capture =
+                    capture_with_stage_rows(circuit, make_witness()?, &stage_values.rows)?;
                 assert!(constraints_hold(
                     &capture.recorder.events,
                     &capture.recorder.values
@@ -697,11 +698,12 @@ mod capture {
             &mut self,
             spec: &CircuitSpec,
             circuit: &Cir,
-            stage_values: &[Cy::ScalarField],
+            stage_values: &StageRows<Cy::ScalarField>,
             make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
         ) -> Result<()> {
             if spec.name == "nested_compute_v" {
-                let capture = capture_with_stage_values(circuit, make_witness()?, stage_values)?;
+                let capture =
+                    capture_with_stage_rows(circuit, make_witness()?, &stage_values.rows)?;
                 assert!(constraints_hold(
                     &capture.recorder.events,
                     &capture.recorder.values

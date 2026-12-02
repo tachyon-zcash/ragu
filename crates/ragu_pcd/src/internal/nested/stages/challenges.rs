@@ -293,7 +293,7 @@ mod tests {
 
     use ragu_circuits::{
         polynomials::WalletRank,
-        staging::{StageExt, StageReader, stage_wire_indices, wires_of},
+        staging::{StageExt, StageReader, physical_stage_wire_indices, wires_of},
     };
     use ragu_core::pasta::EqAffine;
 
@@ -320,7 +320,7 @@ mod tests {
         let rx = <Stage<EqAffine, R, Standard> as StageExt<F, R>>::rx(F::from(11), &witness)?;
         let reader = StageReader::<F, R>::new(&rx);
 
-        let indices = stage_wire_indices::<F, R, Stage<EqAffine, R, Standard>>(|out| {
+        let indices = physical_stage_wire_indices::<F, R, Stage<EqAffine, R, Standard>>(|out| {
             let mut wires = Vec::new();
             for pair in out.pairs.iter() {
                 wires.extend(wires_of(&pair.lift)?);
@@ -330,10 +330,10 @@ mod tests {
             Ok(wires)
         })?;
         for (i, lift) in lifts.iter().enumerate() {
-            assert_eq!(reader.read(indices[i]), *lift, "lift {i}");
+            assert_eq!(reader.read_physical(indices[i]), *lift, "lift {i}");
         }
-        assert_eq!(reader.read(indices[SIGN_INDEX]), -F::ONE);
-        assert_eq!(reader.read(indices[BETA_INDEX]), beta);
+        assert_eq!(reader.read_physical(indices[SIGN_INDEX]), -F::ONE);
+        assert_eq!(reader.read_physical(indices[BETA_INDEX]), beta);
         Ok(())
     }
 }

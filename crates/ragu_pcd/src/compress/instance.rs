@@ -20,7 +20,7 @@ use ragu_backend::Backend;
 use ragu_circuits::{
     polynomials::{Rank, sparse},
     registry::{CircuitIndex, Registry},
-    staging::{StageExt, StageReader, stage_wire_indices, wire_degree, wires_of},
+    staging::{StageExt, StageReader, physical_stage_wire_indices, stage_wire_degree, wires_of},
 };
 use ragu_core::{Cycle, Error, Result};
 use ragu_primitives::extract_endoscalar;
@@ -153,9 +153,9 @@ pub(crate) fn degrees<F: Field, R: Rank, S: ragu_circuits::staging::Stage<F, R> 
         ragu_core::gadgets::Bound<'dst, ragu_circuits::staging::Indexed<F>, S::OutputKind>,
     ) -> Result<Vec<usize>>,
 ) -> Result<Vec<usize>> {
-    Ok(stage_wire_indices::<F, R, S>(select)?
+    Ok(physical_stage_wire_indices::<F, R, S>(select)?
         .into_iter()
-        .map(wire_degree::<R>)
+        .map(stage_wire_degree::<R>)
         .collect())
 }
 
@@ -172,28 +172,29 @@ impl<C: ProfiledCycle> Instance<C> {
     /// from its polynomials and the wires read off its stages.
     pub(crate) fn of<R: Rank, const HEADER_SIZE: usize>(proof: &Proof<C, R>) -> Result<Self> {
         let preamble = StageReader::<C::CircuitField, R>::new(&proof[native::RxIndex::Preamble]);
-        let child = stage_wire_indices::<_, R, NativePreamble<C, R, HEADER_SIZE>>(|out| {
-            let mut wires = Vec::new();
-            for child in [&out.left, &out.right] {
-                wires.extend(wires_of(&child.unified.x)?);
-                wires.extend(wires_of(&child.unified.y)?);
-            }
-            Ok(wires)
-        })?;
-        let child: Vec<_> = child.iter().map(|&i| preamble.read(i)).collect();
+        let child =
+            physical_stage_wire_indices::<_, R, NativePreamble<C, R, HEADER_SIZE>>(|out| {
+                let mut wires = Vec::new();
+                for child in [&out.left, &out.right] {
+                    wires.extend(wires_of(&child.unified.x)?);
+                    wires.extend(wires_of(&child.unified.y)?);
+                }
+                Ok(wires)
+            })?;
+        let child: Vec<_> = child.iter().map(|&i| preamble.read_physical(i)).collect();
         let [lx, ly, rx, ry] = child.try_into().expect("four child values");
 
         let eval = StageReader::<C::CircuitField, R>::new(&proof[native::RxIndex::Eval]);
-        let ab = stage_wire_indices::<_, R, NativeEval<C, R, HEADER_SIZE>>(|out| {
+        let ab = physical_stage_wire_indices::<_, R, NativeEval<C, R, HEADER_SIZE>>(|out| {
             let mut wires = wires_of(&out.evaluations.a_poly)?;
             wires.extend(wires_of(&out.evaluations.b_poly)?);
             Ok(wires)
         })?;
-        let [a_at_u, b_at_u] = [eval.read(ab[0]), eval.read(ab[1])];
+        let [a_at_u, b_at_u] = [eval.read_physical(ab[0]), eval.read_physical(ab[1])];
 
         let bridge_preamble =
             StageReader::<C::ScalarField, R>::new(&proof[nested::RxIndex::BridgePreamble]);
-        let nested_child = stage_wire_indices::<_, R, NestedPreamble<C, R>>(|out| {
+        let nested_child = physical_stage_wire_indices::<_, R, NestedPreamble<C, R>>(|out| {
             let mut wires = Vec::new();
             for child in [&out.left, &out.right] {
                 wires.extend(wires_of(&child.nested.x)?);
@@ -203,21 +204,21 @@ impl<C: ProfiledCycle> Instance<C> {
         })?;
         let nested_child: Vec<_> = nested_child
             .iter()
-            .map(|&i| bridge_preamble.read(i))
+            .map(|&i| bridge_preamble.read_physical(i))
             .collect();
         let [left_x, left_y, right_x, right_y] =
             nested_child.try_into().expect("four child values");
 
         let bridge_eval =
             StageReader::<C::ScalarField, R>::new(&proof[nested::RxIndex::BridgeEval]);
-        let nested_ab = stage_wire_indices::<_, R, NestedEval<C, R>>(|out| {
+        let nested_ab = physical_stage_wire_indices::<_, R, NestedEval<C, R>>(|out| {
             let mut wires = wires_of(&out.nested.a_poly)?;
             wires.extend(wires_of(&out.nested.b_poly)?);
             Ok(wires)
         })?;
         let [nested_a_at_u, nested_b_at_u] = [
-            bridge_eval.read(nested_ab[0]),
-            bridge_eval.read(nested_ab[1]),
+            bridge_eval.read_physical(nested_ab[0]),
+            bridge_eval.read_physical(nested_ab[1]),
         ];
 
         Ok(Instance {

@@ -12,7 +12,7 @@ use ragu_backend::{Backend, ReferenceBackend};
 use ragu_circuits::{
     Circuit, CircuitExt, MaskObject,
     polynomials::{AggregatorRank, Rank, WalletRank, sparse},
-    staging::{Stage, StageExt, wire_degree},
+    staging::{Stage, StageExt, two_wire_degree},
 };
 use ragu_core::{
     Cycle, FixedGenerators,
@@ -166,7 +166,7 @@ fn reserved<S: Front<Pasta, TestR, R, HEADER_SIZE>>(prepared: &Prepared<Pasta, S
         - 1;
     (0..2 * gates)
         .map(|index| {
-            let degree = wire_degree::<R>(index);
+            let degree = two_wire_degree::<R>(index);
             coefficients
                 .iter()
                 .fold(S::F::ZERO, |sum, stage| sum + stage[degree])

@@ -986,7 +986,7 @@ mod challenge_stage {
     //! decider's challenge-stage equality alone.
 
     use proptest::prelude::*;
-    use ragu_circuits::staging::{StageReader, stage_wire_indices, wires_of};
+    use ragu_circuits::staging::{StageReader, physical_stage_wire_indices, wires_of};
     use ragu_core::{
         Error, Result,
         pasta::{EqAffine, Fq},
@@ -1012,13 +1012,14 @@ mod challenge_stage {
             );
         }
 
-        let pad =
-            stage_wire_indices::<_, R, challenges::Stage<EqAffine, R, crate::profile::Standard>>(
-                |stage| wires_of(&stage.base_case.zero),
-            )?[0];
+        let pad = physical_stage_wire_indices::<
+            _,
+            R,
+            challenges::Stage<EqAffine, R, crate::profile::Standard>,
+        >(|stage| wires_of(&stage.base_case.zero))?[0];
         let mut stale = child.proof().clone();
         assert_eq!(
-            StageReader::new(&stale.nested_challenges_rx).read(pad),
+            StageReader::new(&stale.nested_challenges_rx).read_physical(pad),
             Fq::ZERO
         );
         support::set_wires(&mut stale.nested_challenges_rx, &[pad], &[delta]);

@@ -56,6 +56,11 @@
 //! built on top of previous stages, with the trivial `()` implementation for a
 //! root stage provided by Ragu.
 //!
+//! [`physical_stage_wire_indices`] numbers four positions per reserved gate in
+//! `(a, b, c, d)` order. Pass those indices to [`StageReader::read_physical`]
+//! or [`stage_wire_degree`]. [`two_wire_degree`] instead takes an allocation
+//! ordinal in a stage that uses only the ordinary `(a, d)` layout.
+//!
 //! ### Normal Stages
 //!
 //! [`StageExt::rx`] produces a staging polynomial for a given stage, given a
@@ -127,10 +132,10 @@
 //!
 //! ## Stage Output Contracts
 //!
-//! Stage outputs are gadgets rebound onto pre-allocated stage wires.
-//! [`Stage::witness`] determines the canonical wire layout for the stage output,
-//! but the stage constraints themselves are not emitted into the consuming
-//! circuit. [`unenforced`](StageGuard::unenforced) therefore delegates the
+//! [`Stage::witness`] builds the output gadget. Staging maps its wires in
+//! traversal order onto the slots declared by [`Stage::layout`].
+//! The framework discards constraints emitted by the witness body.
+//! [`unenforced`](StageGuard::unenforced) delegates the
 //! output gadget's wire contracts to some other circuit or external argument.
 //! [`enforced`](StageGuard::enforced) calls
 //! [`Consistent`](ragu_primitives::consistent::Consistent) to re-emit the wire
@@ -156,17 +161,17 @@ pub(crate) mod mask;
 mod rx_driver;
 
 pub use builder::{StageBuilder, StageGuard};
-pub use layout::{Indexed, StageReader, stage_wire_indices, wire_degree, wires_of};
+pub use layout::{
+    Indexed, StageLayout, StageReader, StageRow, physical_stage_wire_indices, stage_wire_degree,
+    two_wire_degree, wires_of,
+};
 use ragu_core::{
     Coeff, Result,
-    drivers::{Driver, DriverValue, emulator::Emulator},
+    drivers::{Driver, DriverTypes, DriverValue, emulator::Emulator},
     gadgets::{Bound, GadgetKind},
     maybe::{Always, MaybeKind},
 };
-use ragu_primitives::{
-    allocator::{Allocator, Standard},
-    io::Write,
-};
+use ragu_primitives::io::Write;
 use rx_driver::RxDriver;
 use udon::field::Field;
 
@@ -196,15 +201,23 @@ pub trait Stage<F: Field, R: Rank> {
     /// instance encoded into $k(Y)$.
     type OutputKind: GadgetKind<F>;
 
-    /// Returns the number of values that are allocated in this stage.
+    /// Declares the number of output slots the stage reserves.
     fn values() -> usize;
+
+    /// Declares the physical placement of the stage's outputs. The default
+    /// pairs values on A and D over the stage's declared capacity.
+    /// Packed rows require a circuit claim that loads the stage to enforce
+    /// their gate equations.
+    fn layout() -> StageLayout {
+        StageLayout::repeat(StageRow::Ad)
+    }
 
     /// Produce the stage's [`OutputKind`](Self::OutputKind) gadget and the
     /// wire values it commits to.
     ///
-    /// This method determines the output gadget's wire layout — see the
-    /// module-level [stage output contracts](self#stage-output-contracts)
-    /// section. The framework invokes this method only on stub drivers: a
+    /// Staging places the gadget's wires in traversal order using
+    /// [`Self::layout`]. See [stage output contracts](self#stage-output-contracts).
+    /// The framework invokes this method only on stub drivers, using a
     /// wireless emulator inside [`StageBuilder`] (where `gate`, `add`, and
     /// `enforce_zero` are all no-ops) or a wired emulator inside
     /// [`StageExt::rx`] (where `gate` and `add` execute to collect values, but
@@ -242,6 +255,18 @@ pub trait Stage<F: Field, R: Rank> {
         ranges.push(start..start + <Self as StageExt<F, R>>::num_gates());
         ranges
     }
+
+    /// The layouts and capacities of this chain's stages, in gate order
+    /// after SYSTEM. Used when paging reserves the whole chain at once.
+    /// **Only the base stage `()` should override this method.**
+    fn chain_layouts() -> alloc::vec::Vec<(StageLayout, usize)>
+    where
+        Self: Sized,
+    {
+        let mut layouts = Self::Parent::chain_layouts();
+        layouts.push((Self::layout(), Self::values()));
+        layouts
+    }
 }
 
 impl<F: Field, R: Rank> Stage<F, R> for () {
@@ -269,6 +294,13 @@ impl<F: Field, R: Rank> Stage<F, R> for () {
     }
 
     fn gate_ranges() -> alloc::vec::Vec<core::ops::Range<usize>>
+    where
+        Self: Sized,
+    {
+        alloc::vec::Vec::new()
+    }
+
+    fn chain_layouts() -> alloc::vec::Vec<(StageLayout, usize)>
     where
         Self: Sized,
     {
@@ -404,8 +436,32 @@ impl<F: Field, R: Rank, S: MultiStageCircuit<F, R>> Circuit<F> for MultiStage<F,
 /// Extension trait blanket-implemented for all [`Stage<F, R>`](Stage) types.
 pub trait StageExt<F: Field, R: Rank>: Stage<F, R> {
     /// Returns the number of gates used for allocations.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the layout is incompatible with the declared capacity.
     fn num_gates() -> usize {
-        Self::values().div_ceil(2)
+        Self::layout()
+            .resolve(Self::values())
+            .expect("invalid stage layout")
+            .gates
+    }
+
+    /// Extracts the stage's assigned gates, including padding, without blinding.
+    ///
+    /// # Errors
+    /// Returns an error if the stage's layout is malformed or exceeds the
+    /// rank, the stage witness fails, its output exceeds its declared capacity
+    /// or does not fill its required rows, or a packed gate's assignment is
+    /// invalid.
+    fn stage_rows(&self, witness: Self::Witness<'_>) -> Result<alloc::vec::Vec<[F; 4]>> {
+        let layout = Self::layout();
+        let layout = layout.resolve(Self::values())?;
+        check_stage_bounds::<R>(Self::skip_gates(), layout.gates)?;
+        let mut dr = Emulator::extractor();
+        let out = self.witness(&mut dr, Always::maybe_just(|| witness))?;
+        let values = dr.wires(&out)?;
+        stage_rows(layout, &values)
     }
 
     /// Compute the (partial) $r(X)$ polynomial for this stage.
@@ -427,19 +483,16 @@ pub trait StageExt<F: Field, R: Rank>: Stage<F, R> {
     ///
     /// Returns a capacity error if the stage emits more wires than its
     /// configured value count. Returns a witness-generation error if the
-    /// stage witness body cannot produce its output from witness input.
+    /// stage witness body cannot produce its output from witness input, if
+    /// the output does not fill the stage's required rows, or if a packed
+    /// gate's values break `a * b = c` or `c * d = 0`. Returns an
+    /// initialization error if the layout is incompatible with the capacity.
     fn rx_configured(
         &self,
         blind: impl Into<Blind<F>>,
         witness: Self::Witness<'_>,
     ) -> Result<sparse::Polynomial<F, R>> {
-        let values = {
-            let mut dr = Emulator::extractor();
-            let out = self.witness(&mut dr, Always::maybe_just(|| witness))?;
-            dr.wires(&out)?
-        };
-
-        stage_rx(blind, Self::skip_gates(), Self::values(), &values)
+        stage_rx_rows(blind.into(), Self::skip_gates(), &self.stage_rows(witness)?)
     }
 
     /// Compute the (partial) $r(X)$ polynomial for this stage, using a
@@ -455,8 +508,9 @@ pub trait StageExt<F: Field, R: Rank>: Stage<F, R> {
         Self::default().rx_configured(blind, witness)
     }
 
-    /// Creates a mask polynomial that enforces well-formedness checks on
-    /// this stage's partial trace.
+    /// Creates a mask polynomial that confines nonzero wires to this stage's
+    /// gates. The mask does not enforce the gate equations inside those gates;
+    /// a checked circuit claim loading the stage does that.
     ///
     /// Staging circuits do not behave like normal circuits because their
     /// SYSTEM gate carries only an alpha value in `a[0]` (no `d[0] = 1`
@@ -465,9 +519,11 @@ pub trait StageExt<F: Field, R: Rank>: Stage<F, R> {
     ///
     /// # Errors
     ///
-    /// Returns a capacity error if the mask cannot be represented at rank `R`.
+    /// Returns a capacity error if the mask cannot be represented at rank `R`,
+    /// or an initialization error for a malformed packed stage layout.
     fn stage_mask() -> Result<MaskObject<R>> {
-        stage_mask(Self::skip_gates(), Self::num_gates())
+        let num_gates = Self::layout().resolve(Self::values())?.gates;
+        stage_mask(Self::skip_gates(), num_gates)
     }
 
     /// Creates a mask polynomial that can be used to enforce well-formedness
@@ -476,16 +532,19 @@ pub trait StageExt<F: Field, R: Rank>: Stage<F, R> {
     ///
     /// # Errors
     ///
-    /// Returns a capacity error if the mask cannot be represented at rank `R`.
+    /// Returns a capacity error if the mask cannot be represented at rank `R`,
+    /// or an initialization error for a malformed packed stage layout.
     fn final_mask() -> Result<MaskObject<R>> {
-        final_mask(Self::skip_gates() + Self::num_gates())
+        let num_gates = Self::layout().resolve(Self::values())?.gates;
+        let skip_gates = Self::skip_gates();
+        check_stage_bounds::<R>(skip_gates, num_gates)?;
+        final_mask(skip_gates + num_gates)
     }
 
-    /// Returns the generator index for the i-th first-value coefficient of
-    /// this stage's alloc gates.
+    /// Returns the generator index for the A wire in row
+    /// `coefficient_index` of this stage.
     ///
-    /// With the `(a, 0, 0, d)` gate layout, the first allocated value occupies
-    /// the $a$-wire position at degree
+    /// The A wire is at degree
     /// $2n - 1 - \text{skip\_gates} - \text{coefficient\_index}$.
     fn generator_index_for_a(coefficient_index: usize) -> usize {
         assert!(
@@ -544,31 +603,55 @@ pub fn stage_rx<F: Field, R: Rank>(
     capacity: usize,
     values: &[F],
 ) -> Result<sparse::Polynomial<F, R>> {
-    let blind = blind.into();
-    let num_gates = stage_gates(capacity);
-    check_stage_bounds::<R>(skip_gates, num_gates)?;
-    if values.len() > capacity {
-        return Err(ragu_core::Error::GateBoundExceeded { limit: num_gates });
+    let layout = StageLayout::repeat(StageRow::Ad);
+    let layout = layout.resolve(capacity)?;
+    check_stage_bounds::<R>(skip_gates, layout.gates)?;
+    stage_rx_rows(blind.into(), skip_gates, &stage_rows(layout, values)?)
+}
+
+fn stage_rows<F: Field>(
+    layout: layout::ResolvedLayout<'_>,
+    values: &[F],
+) -> Result<alloc::vec::Vec<[F; 4]>> {
+    layout.check_output(values.len())?;
+    let mut rows = alloc::vec::Vec::with_capacity(layout.gates);
+    let mut values = values.iter().copied();
+    for slots in layout.row_slots() {
+        let mut row = [F::ZERO; 4];
+        for &slot in slots {
+            row[slot] = values.next().unwrap_or(F::ZERO);
+        }
+        let [a, b, c, d] = row;
+        if slots.len() == 4 && (a * b != c || c * d != F::ZERO) {
+            return Err(ragu_core::Error::InvalidWitness(
+                "invalid packed stage gate assignment".into(),
+            ));
+        }
+        rows.push(row);
     }
+    Ok(rows)
+}
 
-    let mut dr = RxDriver::<F, R>::with_capacity(skip_gates + num_gates);
-    let mut allocator = Standard::default();
-
-    // SYSTEM gate: alpha at a[0], 0 at d[0].
-    allocator.alloc(&mut dr, || Ok(Coeff::Arbitrary(blind.alpha)))?;
-    allocator.alloc(&mut dr, || Ok(Coeff::Zero))?;
-
-    // Skip gates 1..skip_gates: two zero allocs each.
-    for _ in 0..(2 * (skip_gates - 1)) {
-        allocator.alloc(&mut dr, || Ok(Coeff::Zero))?;
+fn stage_rx_rows<F: Field, R: Rank>(
+    blind: Blind<F>,
+    skip_gates: usize,
+    rows: &[[F; 4]],
+) -> Result<sparse::Polynomial<F, R>> {
+    check_stage_bounds::<R>(skip_gates, rows.len())?;
+    let mut dr = RxDriver::<F, R>::with_capacity(skip_gates + rows.len());
+    dr.gate(|| Ok((Coeff::Arbitrary(blind.alpha), Coeff::Zero, Coeff::Zero)))?;
+    for _ in 1..skip_gates {
+        dr.gate(|| Ok((Coeff::Zero, Coeff::Zero, Coeff::Zero)))?;
     }
-
-    // Data values, padded with zeros to fill all stage slots.
-    for value in values {
-        allocator.alloc(&mut dr, || Ok(Coeff::Arbitrary(*value)))?;
-    }
-    for _ in values.len()..capacity {
-        allocator.alloc(&mut dr, || Ok(Coeff::Zero))?;
+    for &[a, b, c, d] in rows {
+        let (_, _, _, extra) = dr.gate(|| {
+            Ok((
+                Coeff::Arbitrary(a),
+                Coeff::Arbitrary(b),
+                Coeff::Arbitrary(c),
+            ))
+        })?;
+        dr.assign_extra(extra, || Ok(Coeff::Arbitrary(d)))?;
     }
 
     Ok(dr.build(blind.gate))

@@ -13,7 +13,7 @@ use ragu_circuits::{
     Blind, CircuitExt,
     polynomials::{Rank, sparse},
     registry::CircuitIndex,
-    staging::{Stage, StageExt, StageReader, stage_wire_indices, wires_of},
+    staging::{Stage, StageExt, StageReader, physical_stage_wire_indices, wires_of},
 };
 use ragu_core::{
     Cycle, FixedGenerators, Result,
@@ -127,9 +127,9 @@ mod challenge_binding {
         proof.nested_challenges_commitment.0 = nested_commit(app, &proof.nested_challenges_rx);
         proof.nested_challenges_partial = partials.binding;
         let wires =
-            stage_wire_indices::<_, R, native::stages::eval::Stage<C, R, HEADER_SIZE>>(|stage| {
-                wires_of(&stage.partials)
-            })?;
+            physical_stage_wire_indices::<_, R, native::stages::eval::Stage<C, R, HEADER_SIZE>>(
+                |stage| wires_of(&stage.partials),
+            )?;
         let values: Vec<_> = partials
             .partials
             .iter()
@@ -137,7 +137,7 @@ mod challenge_binding {
             .collect();
         support::set_wires(&mut proof.native_eval_rx, &wires, &values);
         proof.native_eval_commitment.0 = native_commit(app, &proof.native_eval_rx);
-        let copy = stage_wire_indices::<
+        let copy = physical_stage_wire_indices::<
             _,
             R,
             nested::stages::eval::Stage<EqAffine, R, crate::profile::Standard>,
@@ -352,13 +352,13 @@ mod challenge_binding {
 fn stage_points<S: Stage<Fp, R> + Default>(
     poly: &sparse::Polynomial<Fp, R>,
 ) -> Result<Vec<EpAffine>> {
-    let wires = stage_wire_indices::<_, R, S>(|stage| wires_of(&stage))?;
+    let wires = physical_stage_wire_indices::<_, R, S>(|stage| wires_of(&stage))?;
     assert!(wires.len().is_multiple_of(2));
     let reader = StageReader::new(poly);
     Ok(wires
         .chunks_exact(2)
         .map(|pair| {
-            EpAffine::from_xy(reader.read(pair[0]), reader.read(pair[1]))
+            EpAffine::from_xy(reader.read_physical(pair[0]), reader.read_physical(pair[1]))
                 .expect("the fixture's staged point must be on curve")
         })
         .collect())
@@ -442,11 +442,15 @@ fn native_instance(proof: &Proof<C, R>) -> native::unified::Instance<C> {
 /// polynomial itself rather than from the cached `P_n` commitment, which no
 /// mutation here writes.
 fn walked_endpoint(proof: &Proof<C, R>) -> Result<Vec<Fp>> {
-    let wires = stage_wire_indices::<_, R, points::WalkStage<EpAffine, crate::profile::Standard>>(
-        |stage| wires_of(stage.p()),
-    )?;
+    let wires =
+        physical_stage_wire_indices::<_, R, points::WalkStage<EpAffine, crate::profile::Standard>>(
+            |stage| wires_of(stage.p()),
+        )?;
     let reader = StageReader::new(&proof.native_points_walk_rx);
-    Ok(wires.iter().map(|&wire| reader.read(wire)).collect())
+    Ok(wires
+        .iter()
+        .map(|&wire| reader.read_physical(wire))
+        .collect())
 }
 
 fn install_walk(
@@ -475,7 +479,7 @@ fn install_walk(
     >>::rx(blind(&proof.native_points_f_rx), &inputs.f)?;
     proof.native_points_f_commitment.0 = native_commit(app, &proof.native_points_f_rx);
 
-    let binding_copy = stage_wire_indices::<
+    let binding_copy = physical_stage_wire_indices::<
         _,
         R,
         nested::stages::preamble::Stage<EqAffine, R, crate::profile::Standard>,
@@ -486,7 +490,7 @@ fn install_walk(
         &support::coordinates(proof.native_points_binding_commitment.0),
     );
     proof.bridge_preamble_commitment = nested_commit(app, &proof.bridge_preamble_rx);
-    let f_copy = stage_wire_indices::<
+    let f_copy = physical_stage_wire_indices::<
         _,
         R,
         nested::stages::f::Stage<EqAffine, R, crate::profile::Standard>,
@@ -822,10 +826,11 @@ mod claim_values {
                 selector,
             );
             proof.nested_a_commitment.0 = nested_commit(app, &proof.nested_a_poly);
-            let wires =
-                stage_wire_indices::<_, R, points::AbStage<EpAffine, crate::profile::Standard>>(
-                    |stage| wires_of(&stage.a),
-                )?;
+            let wires = physical_stage_wire_indices::<
+                _,
+                R,
+                points::AbStage<EpAffine, crate::profile::Standard>,
+            >(|stage| wires_of(&stage.a))?;
             support::set_wires(
                 &mut proof.native_points_ab_rx,
                 &wires,
@@ -965,16 +970,17 @@ mod claim_values {
         let mut rng = inputs.prover_rng();
         let sibling = support::sibling(app, &honest, &mut rng)?;
         assert!(app.verify_differential(&sibling, inputs.verifier_rng())?);
-        let sign =
-            stage_wire_indices::<_, R, challenges::Stage<EqAffine, R, crate::profile::Standard>>(
-                |stage| wires_of(&stage.base_case.lift),
-            )?[0];
+        let sign = physical_stage_wire_indices::<
+            _,
+            R,
+            challenges::Stage<EqAffine, R, crate::profile::Standard>,
+        >(|stage| wires_of(&stage.base_case.lift))?[0];
         assert_eq!(
-            StageReader::new(&honest.proof().nested_challenges_rx).read(sign),
+            StageReader::new(&honest.proof().nested_challenges_rx).read_physical(sign),
             -Fq::ONE
         );
         assert_eq!(
-            StageReader::new(&bootstrap.proof().nested_challenges_rx).read(sign),
+            StageReader::new(&bootstrap.proof().nested_challenges_rx).read_physical(sign),
             Fq::ONE
         );
         check_descendants(

@@ -13,7 +13,7 @@
 //! The circuits' honest witnesses exist only mid-fuse, so
 //! [`capture_internal_circuits`] runs real fuses and hands each
 //! circuit, its [`CircuitSpec`] and its witness to a visitor that records the
-//! constraint graph ([`ragu_testing::patcher::capture_with_stage_values`]). It
+//! constraint graph ([`ragu_testing::patcher::capture_with_stage_rows`]). It
 //! does so at four [`Point`]s of a tree, because the cheap ones are degenerate
 //! in their own ways — the bootstrap base case consumes synthesized dummies
 //! and leaves `collapse`'s `c` free, while two children of equal depth
@@ -112,7 +112,7 @@ use ragu_circuits::Circuit;
 // with `<Pasta as Cycle>::CircuitField`.
 use ragu_core::pasta::Pasta;
 use ragu_core::{Cycle, Result};
-use ragu_pcd::fuzzing::patcher::{CircuitSpec, InternalCircuitVisitor};
+use ragu_pcd::fuzzing::patcher::{CircuitSpec, InternalCircuitVisitor, StageRows};
 use ragu_testing::patcher::{Prepared, playback};
 use ragu_testing_fuzz::{
     internal_patcher::{Mutation, Point, capture_checked, check_binding, probe_mutations},
@@ -151,7 +151,7 @@ fn collect<'w, F: Field, Cir: Circuit<F>>(
     point: Point,
     spec: &CircuitSpec,
     circuit: &Cir,
-    stage_values: &[F],
+    stage_values: &StageRows<F>,
     make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
 ) -> Result<Captured<F>> {
     let name = format!("{}@{}", spec.name, point.name());
@@ -257,7 +257,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for Collector<C::CircuitField, C::Scala
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[C::CircuitField],
+        stage_values: &StageRows<C::CircuitField>,
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         let captured = collect(self.point, spec, circuit, stage_values, make_witness)?;
@@ -269,7 +269,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for Collector<C::CircuitField, C::Scala
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        stage_values: &[C::ScalarField],
+        stage_values: &StageRows<C::ScalarField>,
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         let captured = collect(self.point, spec, circuit, stage_values, make_witness)?;
@@ -329,7 +329,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for Replay<'_, C::CircuitField, C::Scal
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        _stage_values: &[C::CircuitField],
+        _stage_values: &StageRows<C::CircuitField>,
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         if let (Some(values), true) = (self.native, spec.name == self.spec) {
@@ -342,7 +342,7 @@ impl<C: Cycle> InternalCircuitVisitor<C> for Replay<'_, C::CircuitField, C::Scal
         &mut self,
         spec: &CircuitSpec,
         circuit: &Cir,
-        _stage_values: &[C::ScalarField],
+        _stage_values: &StageRows<C::ScalarField>,
         make_witness: impl Fn() -> Result<Cir::Witness<'w>>,
     ) -> Result<()> {
         if let (Some(values), true) = (self.nested, spec.name == self.spec) {

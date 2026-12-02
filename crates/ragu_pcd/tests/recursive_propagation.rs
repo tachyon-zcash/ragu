@@ -19,7 +19,7 @@ pub(crate) mod support {
     use ragu_backend::{Backend, ReferenceBackend};
     use ragu_circuits::{
         polynomials::{Rank, WalletRank, sparse},
-        staging::{StageReader, stage_wire_indices, wire_degree, wires_of},
+        staging::{StageReader, physical_stage_wire_indices, stage_wire_degree, wires_of},
     };
     use ragu_core::{
         Cycle, Result,
@@ -478,47 +478,49 @@ pub(crate) mod support {
         child: &Proof<C, R>,
         side: Side,
     ) -> Result<()> {
-        let native =
-            stage_wire_indices::<_, R, preamble::Stage<EqAffine, R, crate::profile::Standard>>(
+        let native = physical_stage_wire_indices::<
+            _,
+            R,
+            preamble::Stage<EqAffine, R, crate::profile::Standard>,
+        >(|stage| {
+            let child = match side {
+                Side::Left => &stage.left,
+                Side::Right => &stage.right,
+            };
+            wires_of(&child.stashed_p)
+        })?;
+        let reader = StageReader::new(&parent[nested::RxIndex::BridgePreamble]);
+        assert_eq!(
+            native
+                .iter()
+                .map(|&wire| reader.read_physical(wire))
+                .collect::<Vec<_>>(),
+            coordinates(child.native_p_commitment()),
+            "{side:?}: copied native endpoint"
+        );
+        let nested =
+            physical_stage_wire_indices::<_, R, BindingStage<EpAffine, crate::profile::Standard>>(
                 |stage| {
                     let child = match side {
                         Side::Left => &stage.left,
                         Side::Right => &stage.right,
                     };
-                    wires_of(&child.stashed_p)
+                    let mut wires = Vec::new();
+                    for point in [
+                        &child.p,
+                        &child.a,
+                        &child.b,
+                        &child.registry_xy,
+                        &child.challenges,
+                    ]
+                    .into_iter()
+                    .chain(child.bridges.iter())
+                    {
+                        wires.extend(wires_of(point)?);
+                    }
+                    Ok(wires)
                 },
             )?;
-        let reader = StageReader::new(&parent[nested::RxIndex::BridgePreamble]);
-        assert_eq!(
-            native
-                .iter()
-                .map(|&wire| reader.read(wire))
-                .collect::<Vec<_>>(),
-            coordinates(child.native_p_commitment()),
-            "{side:?}: copied native endpoint"
-        );
-        let nested = stage_wire_indices::<_, R, BindingStage<EpAffine, crate::profile::Standard>>(
-            |stage| {
-                let child = match side {
-                    Side::Left => &stage.left,
-                    Side::Right => &stage.right,
-                };
-                let mut wires = Vec::new();
-                for point in [
-                    &child.p,
-                    &child.a,
-                    &child.b,
-                    &child.registry_xy,
-                    &child.challenges,
-                ]
-                .into_iter()
-                .chain(child.bridges.iter())
-                {
-                    wires.extend(wires_of(point)?);
-                }
-                Ok(wires)
-            },
-        )?;
         let reader = StageReader::new(&parent.native_points_binding_rx);
         let expected: Vec<_> = [
             child.nested_p_commitment(),
@@ -538,12 +540,12 @@ pub(crate) mod support {
         assert_eq!(
             nested
                 .iter()
-                .map(|&wire| reader.read(wire))
+                .map(|&wire| reader.read_physical(wire))
                 .collect::<Vec<_>>(),
             expected,
             "{side:?}: copied nested commitments"
         );
-        let circuit_id = stage_wire_indices::<
+        let circuit_id = physical_stage_wire_indices::<
             _,
             R,
             crate::internal::native::stages::preamble::Stage<C, R, HEADER_SIZE>,
@@ -556,11 +558,11 @@ pub(crate) mod support {
         })?;
         assert_eq!(circuit_id.len(), 1);
         assert_eq!(
-            StageReader::new(&parent.native_preamble_rx).read(circuit_id[0]),
+            StageReader::new(&parent.native_preamble_rx).read_physical(circuit_id[0]),
             child.circuit_id().omega_j(),
             "{side:?}: copied circuit id"
         );
-        let native_claims = stage_wire_indices::<
+        let native_claims = physical_stage_wire_indices::<
             _,
             R,
             crate::internal::native::stages::preamble::Stage<C, R, HEADER_SIZE>,
@@ -582,24 +584,26 @@ pub(crate) mod support {
         assert_eq!(
             native_claims
                 .iter()
-                .map(|&wire| reader.read(wire))
+                .map(|&wire| reader.read_physical(wire))
                 .collect::<Vec<_>>(),
             expected,
             "{side:?}: copied native claim and challenge binding"
         );
-        let nested_claim =
-            stage_wire_indices::<_, R, preamble::Stage<EqAffine, R, crate::profile::Standard>>(
-                |stage| {
-                    let child = match side {
-                        Side::Left => &stage.left,
-                        Side::Right => &stage.right,
-                    };
-                    wires_of(&child.nested.c)
-                },
-            )?;
+        let nested_claim = physical_stage_wire_indices::<
+            _,
+            R,
+            preamble::Stage<EqAffine, R, crate::profile::Standard>,
+        >(|stage| {
+            let child = match side {
+                Side::Left => &stage.left,
+                Side::Right => &stage.right,
+            };
+            wires_of(&child.nested.c)
+        })?;
         assert_eq!(nested_claim.len(), 1);
         assert_eq!(
-            StageReader::new(&parent[nested::RxIndex::BridgePreamble]).read(nested_claim[0]),
+            StageReader::new(&parent[nested::RxIndex::BridgePreamble])
+                .read_physical(nested_claim[0]),
             child.nested_c(),
             "{side:?}: copied nested claim"
         );
@@ -650,7 +654,7 @@ pub(crate) mod support {
         assert_eq!(wires.len(), values.len());
         edit(poly, |coefficients| {
             for (&wire, &value) in wires.iter().zip(values) {
-                coefficients[wire_degree::<R>(wire)] = value;
+                coefficients[stage_wire_degree::<R>(wire)] = value;
             }
         });
     }
@@ -733,17 +737,21 @@ pub(crate) mod support {
             type EvalStage = native_eval::Stage<C, R, HEADER_SIZE>;
             type PreambleStage = native_preamble::Stage<C, R, HEADER_SIZE>;
             let wires = match self {
-                Self::EvalLeftP => stage_wire_indices::<Fp, R, EvalStage>(|out| {
+                Self::EvalLeftP => physical_stage_wire_indices::<Fp, R, EvalStage>(|out| {
                     wires_of(&out.evaluations.left.p_poly)
                 })?,
-                Self::EvalRightP => stage_wire_indices::<Fp, R, EvalStage>(|out| {
+                Self::EvalRightP => physical_stage_wire_indices::<Fp, R, EvalStage>(|out| {
                     wires_of(&out.evaluations.right.p_poly)
                 })?,
                 Self::PreambleLeftV => {
-                    stage_wire_indices::<Fp, R, PreambleStage>(|out| wires_of(&out.left.unified.v))?
+                    physical_stage_wire_indices::<Fp, R, PreambleStage>(|out| {
+                        wires_of(&out.left.unified.v)
+                    })?
                 }
                 Self::PreambleLeftU => {
-                    stage_wire_indices::<Fp, R, PreambleStage>(|out| wires_of(&out.left.unified.u))?
+                    physical_stage_wire_indices::<Fp, R, PreambleStage>(|out| {
+                        wires_of(&out.left.unified.u)
+                    })?
                 }
             };
             assert_eq!(wires.len(), 1, "an element is one wire");
@@ -768,7 +776,7 @@ pub(crate) mod support {
                     (&mut proof.native_preamble_rx, Cache::NativePreamble)
                 }
             };
-            let old = StageReader::<Fp, R>::new(poly).read(wire);
+            let old = StageReader::<Fp, R>::new(poly).read_physical(wire);
             set_wires(poly, &[wire], &[old + delta]);
             if repair {
                 recommit(app, proof, cache);
@@ -794,10 +802,11 @@ pub(crate) mod support {
     /// is the transcript: `y` was squeezed over the old bridge commitment.
     pub(crate) fn repair_bridge_s_prime_slot(app: &App, proof: &mut Proof<C, R>) -> Result<()> {
         let [x, y] = coordinates(proof.native_rx_commitment(native::RxIndex::Preamble));
-        let wires =
-            stage_wire_indices::<Fq, R, s_prime::Stage<EqAffine, R, crate::profile::Standard>>(
-                |out| wires_of(&out.native_preamble),
-            )?;
+        let wires = physical_stage_wire_indices::<
+            Fq,
+            R,
+            s_prime::Stage<EqAffine, R, crate::profile::Standard>,
+        >(|out| wires_of(&out.native_preamble))?;
         set_wires(Arc::make_mut(&mut proof.bridge_s_prime_rx), &wires, &[x, y]);
         recommit(app, proof, Cache::BridgeSPrime);
         Ok(())
@@ -810,10 +819,11 @@ pub(crate) mod support {
     /// bridge commitment.
     pub(crate) fn repair_bridge_eval_slot(app: &App, proof: &mut Proof<C, R>) -> Result<()> {
         let [x, y] = coordinates(proof.native_rx_commitment(native::RxIndex::Eval));
-        let wires =
-            stage_wire_indices::<Fq, R, nested_eval::Stage<EqAffine, R, crate::profile::Standard>>(
-                |out| wires_of(&out.native_eval),
-            )?;
+        let wires = physical_stage_wire_indices::<
+            Fq,
+            R,
+            nested_eval::Stage<EqAffine, R, crate::profile::Standard>,
+        >(|out| wires_of(&out.native_eval))?;
         set_wires(Arc::make_mut(&mut proof.bridge_eval_rx), &wires, &[x, y]);
         recommit(app, proof, Cache::BridgeEval);
         Ok(())
@@ -990,7 +1000,7 @@ mod endpoints {
 
     use proptest::prelude::*;
     use ragu_backend::{Backend, ReferenceBackend};
-    use ragu_circuits::staging::{StageReader, stage_wire_indices, wires_of};
+    use ragu_circuits::staging::{StageReader, physical_stage_wire_indices, wires_of};
     use ragu_core::{
         Cycle, Result,
         pasta::{EpAffine, EqAffine, Fp, Fq},
@@ -1015,14 +1025,15 @@ mod endpoints {
         assert!(app.verify_differential(&honest, inputs.verifier_rng())?);
         assert!(app.verify_differential(&sibling, inputs.verifier_rng())?);
 
-        let native_endpoint =
-            stage_wire_indices::<_, R, nested::PointsStage<EqAffine, crate::profile::Standard>>(
-                |stage| wires_of(stage.interstitials.last().unwrap()),
-            )?;
+        let native_endpoint = physical_stage_wire_indices::<
+            _,
+            R,
+            nested::PointsStage<EqAffine, crate::profile::Standard>,
+        >(|stage| wires_of(stage.interstitials.last().unwrap()))?;
         let nested_endpoint =
-            stage_wire_indices::<_, R, WalkStage<EpAffine, crate::profile::Standard>>(|stage| {
-                wires_of(stage.p())
-            })?;
+            physical_stage_wire_indices::<_, R, WalkStage<EpAffine, crate::profile::Standard>>(
+                |stage| wires_of(stage.p()),
+            )?;
 
         for (native, nested) in [(false, false), (true, false), (false, true), (true, true)] {
             let (mut changed, data) = honest.clone().into_parts();
@@ -1057,7 +1068,7 @@ mod endpoints {
                 assert_eq!(
                     native_endpoint
                         .iter()
-                        .map(|&wire| reader.read(wire))
+                        .map(|&wire| reader.read_physical(wire))
                         .collect::<alloc::vec::Vec<_>>(),
                     coordinates(point)
                 );
@@ -1090,7 +1101,7 @@ mod endpoints {
                 assert_eq!(
                     nested_endpoint
                         .iter()
-                        .map(|&wire| reader.read(wire))
+                        .map(|&wire| reader.read_physical(wire))
                         .collect::<alloc::vec::Vec<_>>(),
                     coordinates(point)
                 );
@@ -1148,7 +1159,7 @@ mod timing {
     use ragu_circuits::{
         polynomials::Rank,
         registry::CircuitIndex,
-        staging::{StageExt, StageReader, stage_wire_indices, wires_of},
+        staging::{StageExt, StageReader, physical_stage_wire_indices, wires_of},
     };
     use ragu_core::{
         Cycle, Result,
@@ -1244,13 +1255,17 @@ mod timing {
             let (mut changed, data) = honest.clone().into_parts();
             match case {
                 "ab_after_x" => {
-                    let wires =
-                        stage_wire_indices::<_, R, AbStage<EpAffine, crate::profile::Standard>>(
-                            |stage| wires_of(&stage.registry_wy),
-                        )?;
+                    let wires = physical_stage_wire_indices::<
+                        _,
+                        R,
+                        AbStage<EpAffine, crate::profile::Standard>,
+                    >(|stage| wires_of(&stage.registry_wy))?;
                     let reader = StageReader::new(&changed.native_points_ab_rx);
-                    let old = EpAffine::from_xy(reader.read(wires[0]), reader.read(wires[1]))
-                        .expect("the stored registry point is on the curve");
+                    let old = EpAffine::from_xy(
+                        reader.read_physical(wires[0]),
+                        reader.read_physical(wires[1]),
+                    )
+                    .expect("the stored registry point is on the curve");
                     let replacement = (old * point_scale).to_affine();
                     assert_ne!(replacement, old);
                     let point = coordinates(replacement);
@@ -1337,10 +1352,11 @@ mod timing {
                     changed.nested_registry_xy_commitment.0 = point;
                     assert_ne!(point, honest.proof().nested_registry_xy_commitment());
 
-                    let wires =
-                        stage_wire_indices::<_, R, FStage<EpAffine, crate::profile::Standard>>(
-                            |stage| wires_of(&stage.registry_xy),
-                        )?;
+                    let wires = physical_stage_wire_indices::<
+                        _,
+                        R,
+                        FStage<EpAffine, crate::profile::Standard>,
+                    >(|stage| wires_of(&stage.registry_xy))?;
                     support::set_wires(
                         &mut changed.native_points_f_rx,
                         &wires,
@@ -1351,7 +1367,7 @@ mod timing {
                         C::host_generators(app.params),
                     );
                     changed.native_points_f_commitment.0 = new_f;
-                    let copy = stage_wire_indices::<
+                    let copy = physical_stage_wire_indices::<
                         _,
                         R,
                         f::Stage<EqAffine, R, crate::profile::Standard>,
@@ -1607,7 +1623,7 @@ mod commitments {
         inputs: &support::Inputs,
         replacement_scalar: Fq,
     ) -> Result<()> {
-        use ragu_circuits::staging::{StageReader, stage_wire_indices, wires_of};
+        use ragu_circuits::staging::{StageReader, physical_stage_wire_indices, wires_of};
         use udon::curve::{Affine, Projective};
 
         use crate::internal::native::{
@@ -1628,11 +1644,11 @@ mod commitments {
         // The root stage, wire by wire, against the children's caches.
         let binding = StageReader::<ragu_core::pasta::Fp, R>::new(&parent[RxIndex::PointsBinding]);
         let wires =
-            stage_wire_indices::<_, R, BindingStage<Nested, crate::profile::Standard>>(|stage| {
-                wires_of(&stage)
-            })?;
+            physical_stage_wire_indices::<_, R, BindingStage<Nested, crate::profile::Standard>>(
+                |stage| wires_of(&stage),
+            )?;
         let held: alloc::vec::Vec<ragu_core::pasta::Fp> =
-            wires.iter().map(|&i| binding.read(i)).collect();
+            wires.iter().map(|&i| binding.read_physical(i)).collect();
         let expected: alloc::vec::Vec<ragu_core::pasta::Fp> = [left, right]
             .into_iter()
             .flat_map(|child| {
@@ -1662,12 +1678,11 @@ mod commitments {
 
         // The walk's last interstitial, against this step's cache.
         let walk = StageReader::<ragu_core::pasta::Fp, R>::new(&parent[RxIndex::PointsWalk]);
-        let wires =
-            stage_wire_indices::<_, R, WalkStage<Nested, crate::profile::Standard>>(|stage| {
-                wires_of(stage.p())
-            })?;
+        let wires = physical_stage_wire_indices::<_, R, WalkStage<Nested, crate::profile::Standard>>(
+            |stage| wires_of(stage.p()),
+        )?;
         let last: alloc::vec::Vec<ragu_core::pasta::Fp> =
-            wires.iter().map(|&i| walk.read(i)).collect();
+            wires.iter().map(|&i| walk.read_physical(i)).collect();
         assert_eq!(
             last,
             coordinates(parent.nested_p_commitment()).to_vec(),

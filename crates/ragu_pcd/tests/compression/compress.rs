@@ -8,7 +8,7 @@ use alloc::vec;
 use ragu_circuits::{
     polynomials::{WalletRank, sparse},
     registry::CircuitIndex,
-    staging::{StageReader, stage_wire_indices, wires_of},
+    staging::{StageReader, physical_stage_wire_indices, wires_of},
 };
 use ragu_core::{
     Error, Result,
@@ -180,11 +180,11 @@ fn rejects_what_the_decider_rejects() {
         // binding and through the export claim over the stale copy of the
         // eval commitment that the bridge still holds.
         ("stage wire with a refreshed commitment", |app, p| {
-            let wire = stage_wire_indices::<Fp, TestR, NativeEval>(|out| {
+            let wire = physical_stage_wire_indices::<Fp, TestR, NativeEval>(|out| {
                 wires_of(&out.evaluations.registry_wy)
             })
             .expect("the eval stage lays out")[0];
-            let held = StageReader::<Fp, TestR>::new(&p.native_eval_rx).read(wire);
+            let held = StageReader::<Fp, TestR>::new(&p.native_eval_rx).read_physical(wire);
             support::set_wires(&mut p.native_eval_rx, &[wire], &[held + Fp::ONE]);
             support::recommit(app, p, Cache::NativeEval);
         }),

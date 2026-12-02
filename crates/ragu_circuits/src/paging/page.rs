@@ -26,30 +26,40 @@ use super::{
 use crate::{
     Blind, Circuit, CircuitExt, MaskObject, WithAux, floor_planner, into_wiring_object,
     polynomials::{Rank, sparse},
-    staging::{MultiStage, MultiStageCircuit, StageBuilder, StageExt},
+    staging::{MultiStage, MultiStageCircuit, Stage, StageBuilder, StageExt},
     trace::Trace,
 };
+
+fn stage_slots<F: Field, R: Rank, S: Stage<F, R>>() -> Result<Vec<&'static [usize]>> {
+    let mut slots = Vec::new();
+    for (layout, capacity) in S::chain_layouts() {
+        slots.extend(layout.row_slots(capacity)?);
+    }
+    Ok(slots)
+}
 
 impl<F: Field> Program<F> {
     /// Allocates the page's own gates on `dr`, with `values`, makes its
     /// combinations and enforces its constraints. `reserved` are the wires
-    /// of the stages' and the carry stage's gates, two a gate, which the
-    /// page's stage builder reserved. Gives the wires of the public
-    /// output, which only the last page has.
+    /// of the stages' and the carry stage's gates, which the page's stage
+    /// builder reserved, and `stage_slots` the slots those rows use for
+    /// outputs. Gives the wires of the public output, which only the last
+    /// page has.
     fn replay<'dr, D: Driver<'dr, F = F>>(
         &self,
         dr: &mut D,
-        reserved: &[D::Wire],
+        reserved: &[[D::Wire; 4]],
+        stage_slots: &[&[usize]],
         values: &DriverValue<D, &[[F; 4]]>,
     ) -> Result<Vec<D::Wire>> {
         // The page's own gates start past the reserved ones.
-        let first = reserved.len() / 2 + 1;
-        // A program names the page's wires alone: `ONE`, the $a$ and $d$
-        // wires of a reserved gate, which hold a stage's values, the wires
-        // of the page's own gates, and the combinations made before the one
-        // that names them. A program that names another wire is not one a
-        // plan of a circuit over stages compiles, and nothing of the plan
-        // is trusted: it is refused before the page allocates.
+        let first = reserved.len() + 1;
+        // A program names the page's wires alone: `ONE`, the stage slots,
+        // the wires of the page's own gates, and the combinations made
+        // before the one that names them. A program that
+        // names another wire is not one a plan of a circuit over stages
+        // compiles, and nothing of the plan is trusted: it is refused before
+        // the page allocates.
         let end = first + self.own;
         let known = |wire: u32, made: usize| {
             if wire & DERIVED != 0 {
@@ -57,7 +67,9 @@ impl<F: Field> Program<F> {
             }
             match (wire / 4) as usize {
                 0 => wire == ONE,
-                gate if gate < first => matches!(wire % 4, 0 | 3),
+                gate if gate < first => stage_slots
+                    .get(gate - 1)
+                    .is_some_and(|slots| slots.contains(&((wire % 4) as usize))),
                 gate => gate < end,
             }
         };
@@ -92,19 +104,17 @@ impl<F: Field> Program<F> {
             lc: L,
             terms: &[(u32, Coeff<F>)],
             one: &W,
-            (reserved, gates): (&[W], &[[W; 4]]),
+            (reserved, gates): (&[[W; 4]], &[[W; 4]]),
             sums: &[W],
         ) -> L {
-            let first = reserved.len() / 2 + 1;
+            let first = reserved.len() + 1;
             terms.iter().fold(lc, |lc, &(wire, coeff)| {
                 let wire = if wire & DERIVED != 0 {
                     &sums[(wire ^ DERIVED) as usize]
                 } else {
                     match (wire / 4) as usize {
                         0 => one,
-                        gate if gate < first => {
-                            &reserved[2 * (gate - 1) + usize::from(wire % 4 == 3)]
-                        }
+                        gate if gate < first => &reserved[gate - 1][(wire % 4) as usize],
                         gate => &gates[gate - first][(wire % 4) as usize],
                     }
                 };
@@ -568,7 +578,8 @@ impl<F: Field, R: Rank, S: Pageable<F, R>> MultiStageCircuit<F, R> for PagedCirc
     {
         let (reserved, builder) = builder.reserve_chain()?;
         let dr = builder.finish();
-        self.plan.programs[self.index].replay(dr, &reserved, &witness)?;
+        let stage_slots = stage_slots::<F, R, Self::Last>()?;
+        self.plan.programs[self.index].replay(dr, &reserved, &stage_slots, &witness)?;
         // The page's whole output: a zero, which keeps the page from
         // satisfying an instance of any circuit that has an output.
         Ok(WithAux::new(
@@ -631,9 +642,11 @@ impl<F: Field, R: Rank, S: Pageable<F, R>> MultiStageCircuit<F, R> for LastPaged
         });
         let (reserved, builder) = builder.reserve_chain()?;
         let dr = builder.finish();
+        let stage_slots = stage_slots::<F, R, Self::Last>()?;
         let wires = plan.programs[last].replay(
             dr,
             &reserved,
+            &stage_slots,
             &values.as_ref().map(|values| &values[..]),
         )?;
         let output = output.map(&mut Resolver::<F, D::MaybeKind, D> {

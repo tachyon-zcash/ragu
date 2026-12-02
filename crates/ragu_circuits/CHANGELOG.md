@@ -24,6 +24,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added iteration over the stored coefficients of sparse polynomials.
 - Added `Stage::gate_ranges`, the gates of a stage and of every stage before
   it, for a registry to check a circuit's declared stages against.
+- Added `Stage::layout`. A `StageLayout` describes full rows on A, on A and
+  D, or on all four wires, with a repeating pattern for the rest of
+  `Stage::values()`. The default repeats A/D pairs. Reservation, paging, and
+  polynomial extraction use that layout. `StageExt::rx` refuses a packed
+  row that breaks either gate equation, and `StageExt::stage_rows` gives a
+  stage's gates before blinding.
+- Added `staging::physical_stage_wire_indices`, `stage_wire_degree` and
+  `StageReader::read_physical`, which name and read a stage's values by
+  physical wire, four to a gate in `(a, b, c, d)` order, and
+  `two_wire_degree`, which places a value of a single group of paired
+  rows by its allocation ordinal.
 - Added `RegistryBuilder::with_tag` under `test-utils`, a test seam that
   installs a tag in place of the derived one.
 - Added `Registry::hashed_wxy_over_domain` under `test-utils`, a test seam
