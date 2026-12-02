@@ -93,18 +93,7 @@ impl<F: Field> Recording<F> {
     /// gate wires. Unlike the pager's recording, this walk follows the
     /// complete relation that a registered circuit enforces.
     pub(super) fn all_of<C: Circuit<F>>(circuit: &C) -> Result<(usize, Vec<Vec<(u32, F)>>)> {
-        let mut dr = Prober {
-            recording: Recording {
-                num_gates: 0,
-                derived: Vec::new(),
-                raw: Vec::new(),
-                raw_outputs: Vec::new(),
-                routines: Vec::new(),
-                constraints: Vec::new(),
-                outputs: Vec::new(),
-            },
-            depth: 0,
-        };
+        let mut dr = Prober::new();
         raw::orchestrate(&mut dr, &CircuitAdapterRef(circuit), Empty)?;
         let recording = dr.recording.expanded();
         Ok((
@@ -144,18 +133,7 @@ impl<F: Field> Recording<F> {
 
     /// Walks `circuit` for what it emits, as emitted.
     pub(super) fn raw_of<C: Circuit<F>>(circuit: &C) -> Result<Self> {
-        let mut dr = Prober {
-            recording: Recording {
-                num_gates: 0,
-                derived: Vec::new(),
-                raw: Vec::new(),
-                raw_outputs: Vec::new(),
-                routines: Vec::new(),
-                constraints: Vec::new(),
-                outputs: Vec::new(),
-            },
-            depth: 0,
-        };
+        let mut dr = Prober::new();
         walk(&mut dr, &CircuitAdapterRef(circuit))?;
         Ok(dr.recording)
     }
@@ -227,6 +205,23 @@ struct Prober<F> {
     recording: Recording<F>,
     /// The routines the walk is within.
     depth: usize,
+}
+
+impl<F: Field> Prober<F> {
+    fn new() -> Self {
+        Self {
+            recording: Recording {
+                num_gates: 0,
+                derived: Vec::new(),
+                raw: Vec::new(),
+                raw_outputs: Vec::new(),
+                routines: Vec::new(),
+                constraints: Vec::new(),
+                outputs: Vec::new(),
+            },
+            depth: 0,
+        }
+    }
 }
 
 impl<F: Field> DriverTypes for Prober<F> {
@@ -307,11 +302,15 @@ impl<F: Field> WireMap<F> for Recorder<'_, F> {
     }
 }
 
-/// Walks `circuit` on the planning driver.
-fn walk<'dr, F: Field, RC: RawCircuit<F> + 'dr>(dr: &mut Prober<F>, circuit: &RC) -> Result<()> {
-    // The SYSTEM gate, which a page's driver has already allocated.
+fn allocate_system<F: Field>(dr: &mut Prober<F>) -> Result<()> {
     let (_, _, _, extra) = dr.gate(|| Ok((Coeff::Zero, Coeff::Zero, Coeff::Zero)))?;
     dr.assign_extra(extra, || Ok(Coeff::Zero))?;
+    Ok(())
+}
+
+/// Walks `circuit` on the planning driver.
+fn walk<'dr, F: Field, RC: RawCircuit<F> + 'dr>(dr: &mut Prober<F>, circuit: &RC) -> Result<()> {
+    allocate_system(dr)?;
 
     let output = circuit.witness(dr, Empty)?.into_output();
     output.map(&mut Recorder(dr))?;
