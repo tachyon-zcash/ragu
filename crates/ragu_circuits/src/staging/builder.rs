@@ -263,7 +263,7 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
     /// uses more wires than declared, or an initialization error for a
     /// malformed packed stage layout.
     pub fn configure_stage<Next: Stage<D::F, R, Parent = Current> + 'dr>(
-        self,
+        mut self,
         stage: Next,
     ) -> Result<(
         StageGuard<'dr, D, R, Next>,
@@ -288,20 +288,7 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
             ));
         }
 
-        // Collect stage wires
-        let mut wires = Vec::with_capacity(num_wires);
-        for _ in 0..packed {
-            wires.extend(reserve_gate(self.driver)?);
-        }
-        let allocator = &mut Standard::new();
-        // Reserve the whole linear tail, taking only the gadget's wires.
-        let tail_end = packed_values + 2 * (num_gates - packed);
-        for i in packed_values..tail_end {
-            let wire = allocator.alloc(self.driver, || Ok(Coeff::Zero))?;
-            if i < num_wires {
-                wires.push(wire);
-            }
-        }
+        let wires = self.stage_wires(num_wires, packed, packed_values, num_gates)?;
 
         Ok((
             StageGuard {
@@ -315,6 +302,30 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
                 _marker: PhantomData,
             },
         ))
+    }
+
+    /// The wires of the next stage's `num_gates` gates, freshly allocated.
+    fn stage_wires(
+        &mut self,
+        num_wires: usize,
+        packed: usize,
+        packed_values: usize,
+        num_gates: usize,
+    ) -> Result<Vec<D::Wire>> {
+        let mut wires = Vec::with_capacity(num_wires);
+        for _ in 0..packed {
+            wires.extend(reserve_gate(self.driver)?);
+        }
+        let allocator = &mut Standard::new();
+        // Reserve the whole linear tail, taking only the gadget's wires.
+        let tail_end = packed_values + 2 * (num_gates - packed);
+        for i in packed_values..tail_end {
+            let wire = allocator.alloc(self.driver, || Ok(Coeff::Zero))?;
+            if i < num_wires {
+                wires.push(wire);
+            }
+        }
+        Ok(wires)
     }
 
     /// Adds the next stage to the builder using [`Self::configure_stage`],
