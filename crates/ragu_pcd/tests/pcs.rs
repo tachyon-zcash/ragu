@@ -3,8 +3,8 @@
 //! Proofs are built by `Application::fuse`. The tests compare the production batch
 //! iterators and proof outputs with explicit expected query lists and batching
 //! arithmetic, so a shared ordering bug cannot change both sides of an assertion.
-//! The proof-producing properties run in the scheduled heavy-tests workflow;
-//! the denominator gadget property stays in the PR gate.
+//! The proof-producing properties run in the full test tier; the
+//! denominator gadget property stays in the ci tier.
 
 use alloc::{format, string::String, vec, vec::Vec};
 
@@ -739,29 +739,6 @@ mod folding {
     }
 }
 
-proptest! {
-    #![proptest_config(support::config())]
-
-    #[test]
-    #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-    fn nested_batch_opens_what_it_claims(inputs in support::inputs()) {
-        support::with_app(|app| {
-            // The parent's fuse is the last one each helper runs, so the
-            // randomizers this thread last drew are the parent's.
-            let (parent, left, right) = support::fused(app, &inputs)?;
-            let randomizer = observed::last::<C, R>().nested;
-            check_batch(app, &parent, &left, &right, &randomizer, &inputs)?;
-            folding::check(app, parent.proof(), left.proof(), right.proof(), &randomizer)?;
-            let (parent, left, right) = support::unit_fused(app, &inputs)?;
-            let randomizer = observed::last::<C, R>().nested;
-            check_batch(app, &parent, &left, &right, &randomizer, &inputs)?;
-            folding::check(app, parent.proof(), left.proof(), right.proof(), &randomizer)?;
-            check_dummy(app);
-            Ok::<_, ragu_core::Error>(())
-        }).unwrap();
-    }
-}
-
 mod denominators {
     //! Exercise the PCD quotient denominator constraints on both Pasta fields.
     //!
@@ -953,16 +930,20 @@ mod child_openings {
         Ok(())
     }
 
-    proptest! {
-        #![proptest_config(support::config())]
+    #[cfg(ragu_tier_full)]
+    mod full {
+        use super::*;
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn edited_child_openings_reject(
-            inputs in support::inputs(),
-            delta in strategies::nonzero_prime_field_element::<Fp>(),
-        ) {
-            support::with_app(|app| check(app, &inputs, delta)).unwrap();
+        proptest! {
+            #![proptest_config(support::config())]
+
+            #[test]
+            fn edited_child_openings_reject(
+                inputs in support::inputs(),
+                delta in strategies::nonzero_prime_field_element::<Fp>(),
+            ) {
+                support::with_app(|app| check(app, &inputs, delta)).unwrap();
+            }
         }
     }
 }
@@ -1062,18 +1043,49 @@ mod challenge_stage {
         Ok(())
     }
 
+    #[cfg(ragu_tier_full)]
+    mod full {
+        use super::*;
+
+        proptest! {
+            #![proptest_config(support::config())]
+
+            #[test]
+            fn edited_challenge_stage_rejects_in_descendants(
+                inputs in support::inputs(),
+                delta in strategies::nonzero_prime_field_element::<Fq>(),
+                y in strategies::nonzero_prime_field_element::<Fq>(),
+                z in strategies::nonzero_prime_field_element::<Fq>(),
+            ) {
+                support::with_app(|app| check(app, &inputs, delta, y, z)).unwrap();
+            }
+        }
+    }
+}
+
+#[cfg(ragu_tier_full)]
+mod full {
+    use super::*;
+
     proptest! {
         #![proptest_config(support::config())]
 
         #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn edited_challenge_stage_rejects_in_descendants(
-            inputs in support::inputs(),
-            delta in strategies::nonzero_prime_field_element::<Fq>(),
-            y in strategies::nonzero_prime_field_element::<Fq>(),
-            z in strategies::nonzero_prime_field_element::<Fq>(),
-        ) {
-            support::with_app(|app| check(app, &inputs, delta, y, z)).unwrap();
+        fn nested_batch_opens_what_it_claims(inputs in support::inputs()) {
+            support::with_app(|app| {
+                // The parent's fuse is the last one each helper runs, so the
+                // randomizers this thread last drew are the parent's.
+                let (parent, left, right) = support::fused(app, &inputs)?;
+                let randomizer = observed::last::<C, R>().nested;
+                check_batch(app, &parent, &left, &right, &randomizer, &inputs)?;
+                folding::check(app, parent.proof(), left.proof(), right.proof(), &randomizer)?;
+                let (parent, left, right) = support::unit_fused(app, &inputs)?;
+                let randomizer = observed::last::<C, R>().nested;
+                check_batch(app, &parent, &left, &right, &randomizer, &inputs)?;
+                folding::check(app, parent.proof(), left.proof(), right.proof(), &randomizer)?;
+                check_dummy(app);
+                Ok::<_, ragu_core::Error>(())
+            }).unwrap();
         }
     }
 }

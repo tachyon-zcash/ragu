@@ -842,113 +842,6 @@ pub(crate) fn assert_only_steps_satisfy_application_instances<
     );
 }
 
-/// Only step slots satisfy an application instance, in the standard profile
-/// and in profiles with extension circuits; see
-/// [`assert_only_steps_satisfy_application_instances`].
-#[cfg(ragu_tier_ci)]
-#[test]
-fn test_non_step_slots_reject_application_instances() {
-    use crate::profile::{
-        Profiled,
-        testing::{Crossing, CrossingBack, CrossingContext, Proving},
-    };
-
-    let params = crate::pasta::baked();
-    assert_only_steps_satisfy_application_instances(
-        &ApplicationBuilder::<Pasta, R, HEADER_SIZE>::new()
-            .finalize(params)
-            .unwrap(),
-    );
-
-    // Profiles with extension circuits, at the rank where they fit.
-    type Wide = ragu_circuits::polynomials::R<14>;
-    let params = crate::pasta::baked_aggregator();
-    assert_only_steps_satisfy_application_instances(
-        &ApplicationBuilder::<Profiled<Pasta, Proving>, Wide, 4>::new()
-            .finalize(params)
-            .unwrap(),
-    );
-    let context = || CrossingContext {
-        params,
-        native: [true; 4],
-        nested: [true; 4],
-    };
-    assert_only_steps_satisfy_application_instances(
-        &ApplicationBuilder::<Profiled<Pasta, Crossing>, Wide, 4>::new()
-            .finalize_with(params, context())
-            .unwrap(),
-    );
-    assert_only_steps_satisfy_application_instances(
-        &ApplicationBuilder::<Profiled<Pasta, CrossingBack>, Wide, 4>::new()
-            .finalize_with(params, context())
-            .unwrap(),
-    );
-}
-
-/// Both tags are derived from the registered circuits: the same application
-/// derives the same tags, and one more application step changes the native
-/// registry's tag.
-#[cfg(ragu_tier_ci)]
-#[test]
-fn tags_are_derived_from_the_registries() -> Result<()> {
-    let application = |steps| {
-        ApplicationBuilder::<Pasta, R, 4>::new()
-            .register_dummy_circuits(steps)?
-            .finalize(crate::pasta::baked())
-    };
-    let (first, again, larger) = (application(1)?, application(1)?, application(2)?);
-    assert_eq!(first.native_registry.tag(), again.native_registry.tag());
-    assert_eq!(first.nested_registry.tag(), again.nested_registry.tag());
-    assert_ne!(first.native_registry.tag(), larger.native_registry.tag());
-    Ok(())
-}
-
-/// Pins the native registry's derived tag, and with it the native circuits.
-#[cfg(ragu_tier_ci)]
-#[test]
-fn test_native_registry_tag() {
-    let pasta = crate::pasta::baked();
-
-    let app = ApplicationBuilder::<Pasta, R, HEADER_SIZE>::new()
-        .register_dummy_circuits(NUM_APP_STEPS)
-        .unwrap()
-        .finalize(pasta)
-        .unwrap();
-
-    let expected = Fp::new(udon::fp_hex!(
-        "0x324eb6ff7ac04aff6467952b5402951958913c3f87bf40eacb455c62cd7cb769"
-    ));
-
-    assert_eq!(
-        app.native_registry.tag(),
-        expected,
-        "Native registry tag changed unexpectedly!"
-    );
-}
-
-/// Pins the nested registry's derived tag, and with it the nested circuits.
-#[cfg(ragu_tier_ci)]
-#[test]
-fn test_nested_registry_tag() {
-    let pasta = crate::pasta::baked();
-
-    let app = ApplicationBuilder::<Pasta, R, HEADER_SIZE>::new()
-        .register_dummy_circuits(NUM_APP_STEPS)
-        .unwrap()
-        .finalize(pasta)
-        .unwrap();
-
-    let expected = Fq::new(udon::fq_hex!(
-        "0x2f00bcb773d16ed4fb552dd6f91702b30bf94fb0197a68f6e1e727128a2ce3c8"
-    ));
-
-    assert_eq!(
-        app.nested_registry.tag(),
-        expected,
-        "Nested registry tag changed unexpectedly!"
-    );
-}
-
 /// Asserts that what a registry's tag hashed is what the registry evaluates.
 ///
 /// The tag hashes the monomial driver's walk of each circuit, and the
@@ -987,77 +880,6 @@ fn assert_hashed_monomials_are_evaluated<F: Field, Rk: Rank>(
             "{name} registry, sy, circuit {i}"
         );
     }
-}
-
-/// The registries' tags hash the polynomials the registries evaluate: for
-/// every circuit the application registers, native and nested, the monomial
-/// driver's walk agrees with the walks of all three wiring drivers. A circuit
-/// that emitted different constraints on different walks would fail here.
-#[cfg(ragu_tier_ci)]
-#[test]
-fn registry_tags_hash_the_evaluated_polynomials() {
-    let pasta = crate::pasta::baked();
-
-    let app = ApplicationBuilder::<Pasta, R, HEADER_SIZE>::new()
-        .register_dummy_circuits(NUM_APP_STEPS)
-        .unwrap()
-        .finalize(pasta)
-        .unwrap();
-
-    assert_hashed_monomials_are_evaluated(&app.native_registry, "native");
-    assert_hashed_monomials_are_evaluated(&app.nested_registry, "nested");
-}
-
-/// Helper test to print current registry tags in copy-pasteable format.
-/// Run with: `cargo test -p ragu_pcd --release print_registry_tags -- --nocapture`
-#[cfg(ragu_tier_ci)]
-#[test]
-fn print_registry_tags() {
-    use alloc::{format, string::String, vec::Vec};
-    use std::println;
-
-    let pasta = crate::pasta::baked();
-
-    let app = ApplicationBuilder::<Pasta, R, HEADER_SIZE>::new()
-        .register_dummy_circuits(NUM_APP_STEPS)
-        .unwrap()
-        .finalize(pasta)
-        .unwrap();
-
-    let native_tag = app.native_registry.tag();
-    let nested_tag = app.nested_registry.tag();
-
-    // Convert to big-endian hex for repr256! format
-    let native_bytes: Vec<u8> = native_tag
-        .to_bytes()
-        .as_ref()
-        .iter()
-        .rev()
-        .cloned()
-        .collect();
-    let nested_bytes: Vec<u8> = nested_tag
-        .to_bytes()
-        .as_ref()
-        .iter()
-        .rev()
-        .cloned()
-        .collect();
-
-    println!("\n// Copy-paste the following into the registry tag tests:");
-    println!(
-        "    let expected = Fp::new(fp_hex!(\"0x{}\"));",
-        native_bytes
-            .iter()
-            .map(|b| format!("{:02x}", b))
-            .collect::<String>()
-    );
-    println!(
-        "    let expected = Fq::new(fq_hex!(\"0x{}\"));",
-        nested_bytes
-            .iter()
-            .map(|b| format!("{:02x}", b))
-            .collect::<String>()
-    );
 }
 
 #[test]
@@ -1443,129 +1265,6 @@ fn test_extension_claims_follow_the_declaration() {
     }
 }
 
-/// The extension hooks fit within the gate budget. Finalization then
-/// reports that this registration-only fixture has no extension prover.
-#[cfg(ragu_tier_ci)]
-#[test]
-fn test_extension_hooks_register_without_a_prover() {
-    use alloc::string::ToString;
-
-    use ragu_circuits::registry::RegistryBuilder;
-
-    use crate::profile::{
-        CircuitSlot, MaskSlot, NO_NATIVE_EXTENSION_PROVER, Profile, Profiled, testing::Hooked,
-    };
-
-    type H = Hooked;
-    type C = Profiled<Pasta, H>;
-    let params = crate::pasta::baked();
-
-    let registry = RegistryBuilder::<Fp, R>::new();
-    let registry =
-        H::register_native_circuit::<Pasta, R, HEADER_SIZE>(0, CircuitSlot::new(registry), params)
-            .unwrap()
-            .into_registry();
-    assert_eq!(registry.num_internal_circuits(), 1);
-    let registry =
-        H::register_native_mask::<Pasta, R, HEADER_SIZE>(0, MaskSlot::new(registry), params)
-            .unwrap()
-            .into_registry();
-    let registry =
-        H::register_native_mask::<Pasta, R, HEADER_SIZE>(1, MaskSlot::new(registry), params)
-            .unwrap()
-            .into_registry();
-    assert_eq!(registry.num_internal_circuits(), 3);
-
-    let registry = RegistryBuilder::<Fq, R>::new();
-    let registry = H::register_nested_circuit::<Pasta, R>(0, CircuitSlot::new(registry), params)
-        .unwrap()
-        .into_registry();
-    let registry = H::register_nested_mask::<Pasta, R>(0, MaskSlot::new(registry), params)
-        .unwrap()
-        .into_registry();
-    let registry = H::register_nested_mask::<Pasta, R>(1, MaskSlot::new(registry), params)
-        .unwrap()
-        .into_registry();
-    assert_eq!(registry.num_internal_circuits(), 3);
-
-    // The 143-bit challenge binders fill the last binder up to
-    // the bound at the census header, and the fixture's extension stage
-    // costs it thirteen more; a smaller header makes room to reach the
-    // missing-prover check this test is about.
-    const FITTING_HEADER_SIZE: usize = HEADER_SIZE - 8;
-    let result = ApplicationBuilder::<C, R, FITTING_HEADER_SIZE>::new().finalize(params);
-    assert!(
-        matches!(result, Err(Error::Initialization(source))
-            if source.to_string() == NO_NATIVE_EXTENSION_PROVER),
-        "registration should fit before the fixture's missing prover is reported"
-    );
-}
-
-/// Enough native extension circuits overflow the gate budget, since the
-/// fuse's own circuits grow with every polynomial a proof carries: 160
-/// do, and 128 still fit. Both at a small header, where the challenge
-/// binders leave room.
-#[cfg(ragu_tier_ci)]
-#[test]
-fn test_extension_overflowing_the_fuse_is_rejected() {
-    use alloc::string::ToString;
-
-    use crate::profile::{NO_NATIVE_EXTENSION_PROVER, Profiled, testing::Hooked};
-
-    let params = crate::pasta::baked();
-    let fitting = ApplicationBuilder::<Profiled<Pasta, Hooked<128>>, R, 4>::new().finalize(params);
-    assert!(
-        matches!(fitting, Err(Error::Initialization(source))
-            if source.to_string() == NO_NATIVE_EXTENSION_PROVER),
-        "128 extension circuits should fit"
-    );
-    let result = ApplicationBuilder::<Profiled<Pasta, Hooked<160>>, R, 4>::new().finalize(params);
-    assert!(
-        matches!(result, Err(Error::GateBoundExceeded { .. })),
-        "the fuse should exceed its gate budget before any prover runs"
-    );
-}
-
-/// Finalization accepts the header bound and rejects the next size. A
-/// statement extension lengthens the walks and adds the step binding to
-/// the children's $k(y)$, and lowers that bound. The census runs at a
-/// smaller header (see [`HEADER_SIZE`]), so its counts stay comparable
-/// across changes to the fuse.
-#[cfg(ragu_tier_ci)]
-#[test]
-fn test_header_capacity_at_finalize() {
-    use crate::profile::{Profiled, testing::Decompressing};
-
-    let params = crate::pasta::baked();
-    let standard = ApplicationBuilder::<Pasta, R, 647>::new().finalize(params);
-    assert!(
-        standard.is_ok(),
-        "647 fields must fit: {:?}",
-        standard.err()
-    );
-    let oversized = ApplicationBuilder::<Pasta, R, 648>::new().finalize(params);
-    assert!(matches!(
-        oversized,
-        Err(Error::GateBoundExceeded { limit: 4095 })
-    ));
-
-    type Extended = Profiled<Pasta, Decompressing>;
-    let extended =
-        ApplicationBuilder::<Extended, R, 373>::new().finalize_with(params, Default::default());
-    assert!(
-        extended.is_ok(),
-        "373 fields must fit: {:?}",
-        extended.err()
-    );
-    let oversized =
-        ApplicationBuilder::<Extended, R, 374>::new().finalize_with(params, Default::default());
-    assert!(
-        matches!(oversized, Err(Error::GateBoundExceeded { limit: 4095 })),
-        "374 fields must exceed the gate budget, got {:?}",
-        oversized.err()
-    );
-}
-
 /// The fold's groups are the standard profile's for the standard profile,
 /// pinned, and grow with a profile's claims so that every claim has a slot.
 #[test]
@@ -1791,4 +1490,307 @@ fn test_aggregator_fuse_fits_the_budget() {
         ));
     }
     assert!(over.is_empty(), "over the budget: {over:?}");
+}
+
+#[cfg(ragu_tier_ci)]
+mod ci {
+    use super::*;
+
+    /// Only step slots satisfy an application instance, in the standard profile
+    /// and in profiles with extension circuits; see
+    /// [`assert_only_steps_satisfy_application_instances`].
+    #[test]
+    fn test_non_step_slots_reject_application_instances() {
+        use crate::profile::{
+            Profiled,
+            testing::{Crossing, CrossingBack, CrossingContext, Proving},
+        };
+
+        let params = crate::pasta::baked();
+        assert_only_steps_satisfy_application_instances(
+            &ApplicationBuilder::<Pasta, R, HEADER_SIZE>::new()
+                .finalize(params)
+                .unwrap(),
+        );
+
+        // Profiles with extension circuits, at the rank where they fit.
+        type Wide = ragu_circuits::polynomials::R<14>;
+        let params = crate::pasta::baked_aggregator();
+        assert_only_steps_satisfy_application_instances(
+            &ApplicationBuilder::<Profiled<Pasta, Proving>, Wide, 4>::new()
+                .finalize(params)
+                .unwrap(),
+        );
+        let context = || CrossingContext {
+            params,
+            native: [true; 4],
+            nested: [true; 4],
+        };
+        assert_only_steps_satisfy_application_instances(
+            &ApplicationBuilder::<Profiled<Pasta, Crossing>, Wide, 4>::new()
+                .finalize_with(params, context())
+                .unwrap(),
+        );
+        assert_only_steps_satisfy_application_instances(
+            &ApplicationBuilder::<Profiled<Pasta, CrossingBack>, Wide, 4>::new()
+                .finalize_with(params, context())
+                .unwrap(),
+        );
+    }
+
+    /// Both tags are derived from the registered circuits: the same application
+    /// derives the same tags, and one more application step changes the native
+    /// registry's tag.
+    #[test]
+    fn tags_are_derived_from_the_registries() -> Result<()> {
+        let application = |steps| {
+            ApplicationBuilder::<Pasta, R, 4>::new()
+                .register_dummy_circuits(steps)?
+                .finalize(crate::pasta::baked())
+        };
+        let (first, again, larger) = (application(1)?, application(1)?, application(2)?);
+        assert_eq!(first.native_registry.tag(), again.native_registry.tag());
+        assert_eq!(first.nested_registry.tag(), again.nested_registry.tag());
+        assert_ne!(first.native_registry.tag(), larger.native_registry.tag());
+        Ok(())
+    }
+
+    /// Pins the native registry's derived tag, and with it the native circuits.
+    #[test]
+    fn test_native_registry_tag() {
+        let pasta = crate::pasta::baked();
+
+        let app = ApplicationBuilder::<Pasta, R, HEADER_SIZE>::new()
+            .register_dummy_circuits(NUM_APP_STEPS)
+            .unwrap()
+            .finalize(pasta)
+            .unwrap();
+
+        let expected = Fp::new(udon::fp_hex!(
+            "0x324eb6ff7ac04aff6467952b5402951958913c3f87bf40eacb455c62cd7cb769"
+        ));
+
+        assert_eq!(
+            app.native_registry.tag(),
+            expected,
+            "Native registry tag changed unexpectedly!"
+        );
+    }
+
+    /// Pins the nested registry's derived tag, and with it the nested circuits.
+    #[test]
+    fn test_nested_registry_tag() {
+        let pasta = crate::pasta::baked();
+
+        let app = ApplicationBuilder::<Pasta, R, HEADER_SIZE>::new()
+            .register_dummy_circuits(NUM_APP_STEPS)
+            .unwrap()
+            .finalize(pasta)
+            .unwrap();
+
+        let expected = Fq::new(udon::fq_hex!(
+            "0x2f00bcb773d16ed4fb552dd6f91702b30bf94fb0197a68f6e1e727128a2ce3c8"
+        ));
+
+        assert_eq!(
+            app.nested_registry.tag(),
+            expected,
+            "Nested registry tag changed unexpectedly!"
+        );
+    }
+
+    /// The registries' tags hash the polynomials the registries evaluate: for
+    /// every circuit the application registers, native and nested, the monomial
+    /// driver's walk agrees with the walks of all three wiring drivers. A circuit
+    /// that emitted different constraints on different walks would fail here.
+    #[test]
+    fn registry_tags_hash_the_evaluated_polynomials() {
+        let pasta = crate::pasta::baked();
+
+        let app = ApplicationBuilder::<Pasta, R, HEADER_SIZE>::new()
+            .register_dummy_circuits(NUM_APP_STEPS)
+            .unwrap()
+            .finalize(pasta)
+            .unwrap();
+
+        assert_hashed_monomials_are_evaluated(&app.native_registry, "native");
+        assert_hashed_monomials_are_evaluated(&app.nested_registry, "nested");
+    }
+
+    /// Helper test to print current registry tags in copy-pasteable format.
+    /// Run with: `cargo test -p ragu_pcd --release print_registry_tags -- --nocapture`
+    #[test]
+    fn print_registry_tags() {
+        use alloc::{format, string::String, vec::Vec};
+        use std::println;
+
+        let pasta = crate::pasta::baked();
+
+        let app = ApplicationBuilder::<Pasta, R, HEADER_SIZE>::new()
+            .register_dummy_circuits(NUM_APP_STEPS)
+            .unwrap()
+            .finalize(pasta)
+            .unwrap();
+
+        let native_tag = app.native_registry.tag();
+        let nested_tag = app.nested_registry.tag();
+
+        // Convert to big-endian hex for repr256! format
+        let native_bytes: Vec<u8> = native_tag
+            .to_bytes()
+            .as_ref()
+            .iter()
+            .rev()
+            .cloned()
+            .collect();
+        let nested_bytes: Vec<u8> = nested_tag
+            .to_bytes()
+            .as_ref()
+            .iter()
+            .rev()
+            .cloned()
+            .collect();
+
+        println!("\n// Copy-paste the following into the registry tag tests:");
+        println!(
+            "    let expected = Fp::new(fp_hex!(\"0x{}\"));",
+            native_bytes
+                .iter()
+                .map(|b| format!("{:02x}", b))
+                .collect::<String>()
+        );
+        println!(
+            "    let expected = Fq::new(fq_hex!(\"0x{}\"));",
+            nested_bytes
+                .iter()
+                .map(|b| format!("{:02x}", b))
+                .collect::<String>()
+        );
+    }
+
+    /// The extension hooks fit within the gate budget. Finalization then
+    /// reports that this registration-only fixture has no extension prover.
+    #[test]
+    fn test_extension_hooks_register_without_a_prover() {
+        use alloc::string::ToString;
+
+        use ragu_circuits::registry::RegistryBuilder;
+
+        use crate::profile::{
+            CircuitSlot, MaskSlot, NO_NATIVE_EXTENSION_PROVER, Profile, Profiled, testing::Hooked,
+        };
+
+        type H = Hooked;
+        type C = Profiled<Pasta, H>;
+        let params = crate::pasta::baked();
+
+        let registry = RegistryBuilder::<Fp, R>::new();
+        let registry = H::register_native_circuit::<Pasta, R, HEADER_SIZE>(
+            0,
+            CircuitSlot::new(registry),
+            params,
+        )
+        .unwrap()
+        .into_registry();
+        assert_eq!(registry.num_internal_circuits(), 1);
+        let registry =
+            H::register_native_mask::<Pasta, R, HEADER_SIZE>(0, MaskSlot::new(registry), params)
+                .unwrap()
+                .into_registry();
+        let registry =
+            H::register_native_mask::<Pasta, R, HEADER_SIZE>(1, MaskSlot::new(registry), params)
+                .unwrap()
+                .into_registry();
+        assert_eq!(registry.num_internal_circuits(), 3);
+
+        let registry = RegistryBuilder::<Fq, R>::new();
+        let registry =
+            H::register_nested_circuit::<Pasta, R>(0, CircuitSlot::new(registry), params)
+                .unwrap()
+                .into_registry();
+        let registry = H::register_nested_mask::<Pasta, R>(0, MaskSlot::new(registry), params)
+            .unwrap()
+            .into_registry();
+        let registry = H::register_nested_mask::<Pasta, R>(1, MaskSlot::new(registry), params)
+            .unwrap()
+            .into_registry();
+        assert_eq!(registry.num_internal_circuits(), 3);
+
+        // The 143-bit challenge binders fill the last binder up to
+        // the bound at the census header, and the fixture's extension stage
+        // costs it thirteen more; a smaller header makes room to reach the
+        // missing-prover check this test is about.
+        const FITTING_HEADER_SIZE: usize = HEADER_SIZE - 8;
+        let result = ApplicationBuilder::<C, R, FITTING_HEADER_SIZE>::new().finalize(params);
+        assert!(
+            matches!(result, Err(Error::Initialization(source))
+                if source.to_string() == NO_NATIVE_EXTENSION_PROVER),
+            "registration should fit before the fixture's missing prover is reported"
+        );
+    }
+
+    /// Enough native extension circuits overflow the gate budget, since the
+    /// fuse's own circuits grow with every polynomial a proof carries: 160
+    /// do, and 128 still fit. Both at a small header, where the challenge
+    /// binders leave room.
+    #[test]
+    fn test_extension_overflowing_the_fuse_is_rejected() {
+        use alloc::string::ToString;
+
+        use crate::profile::{NO_NATIVE_EXTENSION_PROVER, Profiled, testing::Hooked};
+
+        let params = crate::pasta::baked();
+        let fitting =
+            ApplicationBuilder::<Profiled<Pasta, Hooked<128>>, R, 4>::new().finalize(params);
+        assert!(
+            matches!(fitting, Err(Error::Initialization(source))
+                if source.to_string() == NO_NATIVE_EXTENSION_PROVER),
+            "128 extension circuits should fit"
+        );
+        let result =
+            ApplicationBuilder::<Profiled<Pasta, Hooked<160>>, R, 4>::new().finalize(params);
+        assert!(
+            matches!(result, Err(Error::GateBoundExceeded { .. })),
+            "the fuse should exceed its gate budget before any prover runs"
+        );
+    }
+
+    /// Finalization accepts the header bound and rejects the next size. A
+    /// statement extension lengthens the walks and adds the step binding to
+    /// the children's $k(y)$, and lowers that bound. The census runs at a
+    /// smaller header (see [`HEADER_SIZE`]), so its counts stay comparable
+    /// across changes to the fuse.
+    #[test]
+    fn test_header_capacity_at_finalize() {
+        use crate::profile::{Profiled, testing::Decompressing};
+
+        let params = crate::pasta::baked();
+        let standard = ApplicationBuilder::<Pasta, R, 647>::new().finalize(params);
+        assert!(
+            standard.is_ok(),
+            "647 fields must fit: {:?}",
+            standard.err()
+        );
+        let oversized = ApplicationBuilder::<Pasta, R, 648>::new().finalize(params);
+        assert!(matches!(
+            oversized,
+            Err(Error::GateBoundExceeded { limit: 4095 })
+        ));
+
+        type Extended = Profiled<Pasta, Decompressing>;
+        let extended =
+            ApplicationBuilder::<Extended, R, 373>::new().finalize_with(params, Default::default());
+        assert!(
+            extended.is_ok(),
+            "373 fields must fit: {:?}",
+            extended.err()
+        );
+        let oversized =
+            ApplicationBuilder::<Extended, R, 374>::new().finalize_with(params, Default::default());
+        assert!(
+            matches!(oversized, Err(Error::GateBoundExceeded { limit: 4095 })),
+            "374 fields must exceed the gate budget, got {:?}",
+            oversized.err()
+        );
+    }
 }

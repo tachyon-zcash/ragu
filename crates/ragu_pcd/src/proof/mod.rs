@@ -8,12 +8,10 @@ mod compressed;
 pub(crate) mod uncompressed;
 // These regression suites edit proof fields directly. Keep their sources
 // grouped by subject in tests/ and their access confined to the test build.
-// Their properties prove tens of wallet-rank proofs each, so they are
-// `#[ignore]`d in the platform matrix. Rust CI explicitly replays the
-// properties with saved recursion failures, and the scheduled heavy-tests
-// run picks up the full suites with `cargo test -- --ignored`.
-// The backend, fixture and debug jobs compile a smaller harness for their filters,
-// and `just test` (the fast tier) leaves out every `ragu_tier_ci` suite.
+// Their properties prove tens of wallet-rank proofs each, so they sit in
+// `full` modules that only the full test tier compiles. Rust CI replays
+// the properties with saved recursion failures. The backend, fixture and
+// debug jobs compile a smaller harness for their filters.
 #[cfg(all(test, ragu_tier_ci))]
 #[path = "../../tests/app_stage.rs"]
 mod app_stage_tests;

@@ -355,17 +355,6 @@ where
     Ok(())
 }
 
-/// The twin declares no extension, so its registries are the standard
-/// profile's and the two profiles derive the same tags: a complete packet of
-/// either verifies under the other, while every splice of the two is
-/// rejected, as is every edit.
-#[cfg(ragu_tier_full)]
-#[test]
-#[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
-fn compressed_standard_checks_twin_packets_and_edits() -> Result<()> {
-    check_profile_packets::<Twin, Standard>(Some(Fp::from(7)), Fp::from(7), true)
-}
-
 #[test]
 fn compressed_twin_checks_standard_packets_and_edits() -> Result<()> {
     check_profile_packets::<Standard, Twin>(Some(Fp::from(7)), Fp::from(7), true)
@@ -489,4 +478,18 @@ fn compressed_native_extension_binding_rejects_packet_edits() -> Result<()> {
 #[test]
 fn compressed_nested_extension_binding_rejects_packet_edits() -> Result<()> {
     check_extension_edits::<CrossingBack>()
+}
+
+#[cfg(ragu_tier_full)]
+mod full {
+    use super::*;
+
+    /// The twin declares no extension, so its registries are the standard
+    /// profile's and the two profiles derive the same tags: a complete packet of
+    /// either verifies under the other, while every splice of the two is
+    /// rejected, as is every edit.
+    #[test]
+    fn compressed_standard_checks_twin_packets_and_edits() -> Result<()> {
+        check_profile_packets::<Twin, Standard>(Some(Fp::from(7)), Fp::from(7), true)
+    }
 }

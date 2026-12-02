@@ -66,9 +66,10 @@
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
-// `just test` compiles out the slow test suites, leaving test helpers only
-// they call unused.
-#![cfg_attr(all(test, not(ragu_tier_ci)), allow(dead_code, unused_imports))]
+// The fast and ci test tiers compile out the suites of the tiers above
+// them, leaving test helpers and imports only those suites use unused. The
+// full tier compiles everything, and clippy lints it there.
+#![cfg_attr(all(test, not(ragu_tier_full)), allow(dead_code, unused_imports))]
 #![deny(rustdoc::broken_intra_doc_links)]
 #![deny(missing_docs)]
 #![doc(html_favicon_url = "https://tachyon.z.cash/assets/ragu/v1/favicon-32x32.png")]

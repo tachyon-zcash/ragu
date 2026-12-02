@@ -321,29 +321,32 @@ mod challenge_binding {
         })
     }
 
-    proptest! {
-        #![proptest_config(support::config())]
+    #[cfg(ragu_tier_full)]
+    mod full {
+        use super::*;
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn repaired_lifts_reject_through_parent_and_grandparent(
-            inputs in support::inputs(),
-            slot in 0usize..challenges::NUM,
-            delta in strategies::nonzero_prime_field_element::<Fq>(),
-            reblind_first in any::<bool>(),
-        ) {
-            support::with_app(|app| check_lifts(app, &inputs, slot, delta, reblind_first)).unwrap();
-        }
+        proptest! {
+            #![proptest_config(support::config())]
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn partial_and_pre_beta_substitutions_reject_through_two_generations(
-            inputs in support::inputs(),
-            bit in 0u32..ENDOSCALAR_BITS as u32,
-            delta in strategies::nonzero_prime_field_element::<Fq>(),
-            reblind_first in any::<bool>(),
-        ) {
-            support::with_app(|app| check_partials(app, &inputs, bit, delta, reblind_first)).unwrap();
+            #[test]
+            fn repaired_lifts_reject_through_parent_and_grandparent(
+                inputs in support::inputs(),
+                slot in 0usize..challenges::NUM,
+                delta in strategies::nonzero_prime_field_element::<Fq>(),
+                reblind_first in any::<bool>(),
+            ) {
+                support::with_app(|app| check_lifts(app, &inputs, slot, delta, reblind_first)).unwrap();
+            }
+
+            #[test]
+            fn partial_and_pre_beta_substitutions_reject_through_two_generations(
+                inputs in support::inputs(),
+                bit in 0u32..ENDOSCALAR_BITS as u32,
+                delta in strategies::nonzero_prime_field_element::<Fq>(),
+                reblind_first in any::<bool>(),
+            ) {
+                support::with_app(|app| check_partials(app, &inputs, bit, delta, reblind_first)).unwrap();
+            }
         }
     }
 }
@@ -744,30 +747,33 @@ mod walk_binding {
         )
     }
 
-    proptest! {
-        #![proptest_config(support::config())]
+    #[cfg(ragu_tier_full)]
+    mod full {
+        use super::*;
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn substituted_walk_inputs_reject_with_the_same_horner_endpoint(
-            inputs in support::inputs(),
-            bridge in 0usize..nested::RxIndex::BRIDGES.len(),
-            right_side in any::<bool>(),
-            delta in strategies::nonzero_prime_field_element::<Fq>(),
-            reblind_first in any::<bool>(),
-        ) {
-            support::with_app(|app| check_input_substitutions(app, &inputs, bridge, right_side, delta, reblind_first)).unwrap();
-        }
+        proptest! {
+            #![proptest_config(support::config())]
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn late_registry_substitution_rejects_with_openings_and_endpoint_preserved(
-            inputs in support::inputs(),
-            offset in any::<usize>(),
-            delta in strategies::nonzero_prime_field_element::<Fq>(),
-            reblind_first in any::<bool>(),
-        ) {
-            support::with_app(|app| check_registry(app, &inputs, offset, delta, reblind_first)).unwrap();
+            #[test]
+            fn substituted_walk_inputs_reject_with_the_same_horner_endpoint(
+                inputs in support::inputs(),
+                bridge in 0usize..nested::RxIndex::BRIDGES.len(),
+                right_side in any::<bool>(),
+                delta in strategies::nonzero_prime_field_element::<Fq>(),
+                reblind_first in any::<bool>(),
+            ) {
+                support::with_app(|app| check_input_substitutions(app, &inputs, bridge, right_side, delta, reblind_first)).unwrap();
+            }
+
+            #[test]
+            fn late_registry_substitution_rejects_with_openings_and_endpoint_preserved(
+                inputs in support::inputs(),
+                offset in any::<usize>(),
+                delta in strategies::nonzero_prime_field_element::<Fq>(),
+                reblind_first in any::<bool>(),
+            ) {
+                support::with_app(|app| check_registry(app, &inputs, offset, delta, reblind_first)).unwrap();
+            }
         }
     }
 }
@@ -1034,19 +1040,23 @@ mod claim_values {
         )
     }
 
-    proptest! {
-        #![proptest_config(support::config())]
+    #[cfg(ragu_tier_full)]
+    mod full {
+        use super::*;
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn independent_c_and_c_n_substitutions_reject_with_both_base_case_signs(
-            inputs in support::inputs(),
-            native_delta in strategies::nonzero_prime_field_element::<Fp>(),
-            nested_delta in strategies::nonzero_prime_field_element::<Fq>(),
-            selector in any::<usize>(),
-            reblind_first in any::<bool>(),
-        ) {
-            support::with_app(|app| check_claims(app, &inputs, native_delta, nested_delta, selector, reblind_first)).unwrap();
+        proptest! {
+            #![proptest_config(support::config())]
+
+            #[test]
+            fn independent_c_and_c_n_substitutions_reject_with_both_base_case_signs(
+                inputs in support::inputs(),
+                native_delta in strategies::nonzero_prime_field_element::<Fp>(),
+                nested_delta in strategies::nonzero_prime_field_element::<Fq>(),
+                selector in any::<usize>(),
+                reblind_first in any::<bool>(),
+            ) {
+                support::with_app(|app| check_claims(app, &inputs, native_delta, nested_delta, selector, reblind_first)).unwrap();
+            }
         }
     }
 }

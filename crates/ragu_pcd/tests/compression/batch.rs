@@ -275,219 +275,6 @@ fn native_verifier(
     (t, openings)
 }
 
-#[cfg(ragu_tier_ci)]
-#[test]
-fn native_batch_opens_through_the_ipa() {
-    let app = create_test_app();
-    let pcd = app.bootstrap_pcd();
-    let mut rng = StdRng::seed_from_u64(1);
-    let (y, z) = (
-        Fp::random(|bytes| rng.fill_bytes(bytes)),
-        Fp::random(|bytes| rng.fill_bytes(bytes)),
-    );
-    let proof = pcd.proof();
-    let targets = NativeKy {
-        c: Some(proof.native_c()),
-        ..ky::native_ky::<Pasta, TestR, (), HEADER_SIZE>(&pcd, y).unwrap()
-    };
-    let generators = Pasta::host_generators(crate::pasta::baked());
-
-    // The reduction, on the prover's and the verifier's transcripts.
-    let mut prover = transcript();
-    let (reduction, witness) = revdot::prover::reduce_native::<Pasta, TestR, ReferenceBackend>(
-        proof,
-        &app.native_registry,
-        &Committer::<_, _, ReferenceBackend>::new::<TestR>(generators, false, None),
-        y,
-        z,
-        &[],
-        &mut prover.host(),
-    )
-    .unwrap();
-    let (mut verifier, openings) = native_verifier(&app, proof, y, z, &targets, &reduction);
-
-    // The batch and the IPA.
-    let polys = witness.polys();
-    let proved = prove::<EqAffine, TestR, _>(
-        &polys,
-        &openings,
-        generators,
-        *Pasta::host_u(crate::pasta::baked()),
-        &mut prover.host(),
-        &mut verifier.host(),
-        &mut rng,
-    );
-
-    // The verifier's claim is the prover's p.
-    assert_eq!(
-        proved.claim.commitment,
-        sparse::Polynomial::<Fp, TestR>::from_coeffs(proved.p.clone()).commit_to_affine(generators)
-    );
-    assert_eq!(
-        proved.claim.value,
-        evaluate_iter(&proved.p, proved.claim.point)
-    );
-
-    // The IPA proves it, on a verifier transcript replayed from the
-    // reduction.
-    let (mut verifier, _) = native_verifier(&app, proof, y, z, &targets, &reduction);
-    assert!(check::<_, TestR, _>(
-        &openings,
-        &proved.batch,
-        &proved.opening,
-        generators,
-        *Pasta::host_u(crate::pasta::baked()),
-        &mut verifier.host()
-    ));
-
-    // A wrong sent value moves v and the challenges; the opening no longer
-    // holds.
-    let mut tampered = proved.batch.clone();
-    tampered.evaluations[3] += Fp::ONE;
-    let (mut verifier, _) = native_verifier(&app, proof, y, z, &targets, &reduction);
-    assert!(!check::<_, TestR, _>(
-        &openings,
-        &tampered,
-        &proved.opening,
-        generators,
-        *Pasta::host_u(crate::pasta::baked()),
-        &mut verifier.host()
-    ));
-
-    // A wrong quotient commitment moves the batched commitment.
-    let mut tampered = proved.batch.clone();
-    tampered.f = openings.commitments[0];
-    let (mut verifier, _) = native_verifier(&app, proof, y, z, &targets, &reduction);
-    assert!(!check::<_, TestR, _>(
-        &openings,
-        &tampered,
-        &proved.opening,
-        generators,
-        *Pasta::host_u(crate::pasta::baked()),
-        &mut verifier.host()
-    ));
-
-    // A wrong target passes the reduction, which never reads the targets,
-    // and changes only the claim on p at zero; the IPA settles it.
-    let wrong = NativeKy {
-        c: targets.c,
-        unified: targets.unified,
-        unified_bridge: targets.unified_bridge + Fp::ONE,
-        compute_v_bridge: targets.compute_v_bridge,
-        bind_endoscalar: targets.bind_endoscalar,
-        online_helper: targets.online_helper,
-        statement: targets.statement,
-        binding: targets.binding,
-    };
-    let (mut verifier, wrong_openings) = native_verifier(&app, proof, y, z, &wrong, &reduction);
-    let (at_zero, honest) = (
-        wrong_openings.claims.last().unwrap(),
-        openings.claims.last().unwrap(),
-    );
-    assert_eq!(at_zero.point, Fp::ZERO);
-    assert_ne!(at_zero.value, honest.value);
-    assert!(!check::<_, TestR, _>(
-        &wrong_openings,
-        &proved.batch,
-        &proved.opening,
-        generators,
-        *Pasta::host_u(crate::pasta::baked()),
-        &mut verifier.host()
-    ));
-}
-
-#[cfg(ragu_tier_ci)]
-#[test]
-fn nested_batch_opens_through_the_ipa() {
-    let app = create_test_app();
-    let pcd = app.bootstrap_pcd();
-    let proof = pcd.proof();
-    let mut rng = StdRng::seed_from_u64(2);
-    let (y, z) = (
-        Fq::random(|bytes| rng.fill_bytes(bytes)),
-        Fq::random(|bytes| rng.fill_bytes(bytes)),
-    );
-    let targets = NestedKy {
-        c: proof.nested_c(),
-        unified: ky::nested_ky(proof, y).unwrap(),
-        compute_v: ky::nested_ky(proof, y).unwrap(),
-        online_helper: None,
-        binding: None,
-    };
-    let generators = Pasta::nested_generators(crate::pasta::baked());
-    let commitment = |component| match component {
-        nested::RxComponent::AbA => proof.nested_a_commitment(),
-        nested::RxComponent::AbB => proof.nested_b_commitment(),
-        nested::RxComponent::Rx(index) => proof.nested_rx_commitment(index),
-    };
-
-    let mut prover = transcript();
-    let (reduction, witness) = revdot::prover::reduce_nested::<Pasta, TestR, ReferenceBackend>(
-        proof,
-        &app.nested_registry,
-        &Committer::<_, _, ReferenceBackend>::new::<TestR>(generators, false, None),
-        y,
-        z,
-        &[],
-        &mut prover.nested(),
-    )
-    .unwrap();
-    let nested_verifier = || {
-        let mut t = transcript();
-        let openings = revdot::verify_nested::<Pasta, TestR, ReferenceBackend>(
-            commitment,
-            &app.nested_registry,
-            y,
-            z,
-            &targets,
-            &[],
-            &reduction,
-            &mut t.nested(),
-        )
-        .unwrap()
-        .expect("the reduction holds");
-        (t, openings)
-    };
-    let (mut verifier, openings) = nested_verifier();
-
-    let polys = witness.polys();
-    let proved = prove::<EpAffine, TestR, _>(
-        &polys,
-        &openings,
-        generators,
-        *Pasta::nested_u(crate::pasta::baked()),
-        &mut prover.nested(),
-        &mut verifier.nested(),
-        &mut rng,
-    );
-    assert_eq!(
-        proved.claim.value,
-        evaluate_iter(&proved.p, proved.claim.point)
-    );
-
-    let (mut verifier, _) = nested_verifier();
-    assert!(check::<_, TestR, _>(
-        &openings,
-        &proved.batch,
-        &proved.opening,
-        generators,
-        *Pasta::nested_u(crate::pasta::baked()),
-        &mut verifier.nested()
-    ));
-
-    let mut tampered = proved.batch.clone();
-    tampered.evaluations[0] += Fq::ONE;
-    let (mut verifier, _) = nested_verifier();
-    assert!(!check::<_, TestR, _>(
-        &openings,
-        &tampered,
-        &proved.opening,
-        generators,
-        *Pasta::nested_u(crate::pasta::baked()),
-        &mut verifier.nested()
-    ));
-}
-
 /// Repeated query points share inverses without changing Horner weights;
 /// every zero denominator must still reject rather than enter the batch.
 #[test]
@@ -552,4 +339,221 @@ fn batched_denominators_match_individual_inversions() {
     }
     check::<EpAffine>();
     check::<EqAffine>();
+}
+
+#[cfg(ragu_tier_ci)]
+mod ci {
+    use super::*;
+
+    #[test]
+    fn native_batch_opens_through_the_ipa() {
+        let app = create_test_app();
+        let pcd = app.bootstrap_pcd();
+        let mut rng = StdRng::seed_from_u64(1);
+        let (y, z) = (
+            Fp::random(|bytes| rng.fill_bytes(bytes)),
+            Fp::random(|bytes| rng.fill_bytes(bytes)),
+        );
+        let proof = pcd.proof();
+        let targets = NativeKy {
+            c: Some(proof.native_c()),
+            ..ky::native_ky::<Pasta, TestR, (), HEADER_SIZE>(&pcd, y).unwrap()
+        };
+        let generators = Pasta::host_generators(crate::pasta::baked());
+
+        // The reduction, on the prover's and the verifier's transcripts.
+        let mut prover = transcript();
+        let (reduction, witness) = revdot::prover::reduce_native::<Pasta, TestR, ReferenceBackend>(
+            proof,
+            &app.native_registry,
+            &Committer::<_, _, ReferenceBackend>::new::<TestR>(generators, false, None),
+            y,
+            z,
+            &[],
+            &mut prover.host(),
+        )
+        .unwrap();
+        let (mut verifier, openings) = native_verifier(&app, proof, y, z, &targets, &reduction);
+
+        // The batch and the IPA.
+        let polys = witness.polys();
+        let proved = prove::<EqAffine, TestR, _>(
+            &polys,
+            &openings,
+            generators,
+            *Pasta::host_u(crate::pasta::baked()),
+            &mut prover.host(),
+            &mut verifier.host(),
+            &mut rng,
+        );
+
+        // The verifier's claim is the prover's p.
+        assert_eq!(
+            proved.claim.commitment,
+            sparse::Polynomial::<Fp, TestR>::from_coeffs(proved.p.clone())
+                .commit_to_affine(generators)
+        );
+        assert_eq!(
+            proved.claim.value,
+            evaluate_iter(&proved.p, proved.claim.point)
+        );
+
+        // The IPA proves it, on a verifier transcript replayed from the
+        // reduction.
+        let (mut verifier, _) = native_verifier(&app, proof, y, z, &targets, &reduction);
+        assert!(check::<_, TestR, _>(
+            &openings,
+            &proved.batch,
+            &proved.opening,
+            generators,
+            *Pasta::host_u(crate::pasta::baked()),
+            &mut verifier.host()
+        ));
+
+        // A wrong sent value moves v and the challenges; the opening no longer
+        // holds.
+        let mut tampered = proved.batch.clone();
+        tampered.evaluations[3] += Fp::ONE;
+        let (mut verifier, _) = native_verifier(&app, proof, y, z, &targets, &reduction);
+        assert!(!check::<_, TestR, _>(
+            &openings,
+            &tampered,
+            &proved.opening,
+            generators,
+            *Pasta::host_u(crate::pasta::baked()),
+            &mut verifier.host()
+        ));
+
+        // A wrong quotient commitment moves the batched commitment.
+        let mut tampered = proved.batch.clone();
+        tampered.f = openings.commitments[0];
+        let (mut verifier, _) = native_verifier(&app, proof, y, z, &targets, &reduction);
+        assert!(!check::<_, TestR, _>(
+            &openings,
+            &tampered,
+            &proved.opening,
+            generators,
+            *Pasta::host_u(crate::pasta::baked()),
+            &mut verifier.host()
+        ));
+
+        // A wrong target passes the reduction, which never reads the targets,
+        // and changes only the claim on p at zero; the IPA settles it.
+        let wrong = NativeKy {
+            c: targets.c,
+            unified: targets.unified,
+            unified_bridge: targets.unified_bridge + Fp::ONE,
+            compute_v_bridge: targets.compute_v_bridge,
+            bind_endoscalar: targets.bind_endoscalar,
+            online_helper: targets.online_helper,
+            statement: targets.statement,
+            binding: targets.binding,
+        };
+        let (mut verifier, wrong_openings) = native_verifier(&app, proof, y, z, &wrong, &reduction);
+        let (at_zero, honest) = (
+            wrong_openings.claims.last().unwrap(),
+            openings.claims.last().unwrap(),
+        );
+        assert_eq!(at_zero.point, Fp::ZERO);
+        assert_ne!(at_zero.value, honest.value);
+        assert!(!check::<_, TestR, _>(
+            &wrong_openings,
+            &proved.batch,
+            &proved.opening,
+            generators,
+            *Pasta::host_u(crate::pasta::baked()),
+            &mut verifier.host()
+        ));
+    }
+
+    #[test]
+    fn nested_batch_opens_through_the_ipa() {
+        let app = create_test_app();
+        let pcd = app.bootstrap_pcd();
+        let proof = pcd.proof();
+        let mut rng = StdRng::seed_from_u64(2);
+        let (y, z) = (
+            Fq::random(|bytes| rng.fill_bytes(bytes)),
+            Fq::random(|bytes| rng.fill_bytes(bytes)),
+        );
+        let targets = NestedKy {
+            c: proof.nested_c(),
+            unified: ky::nested_ky(proof, y).unwrap(),
+            compute_v: ky::nested_ky(proof, y).unwrap(),
+            online_helper: None,
+            binding: None,
+        };
+        let generators = Pasta::nested_generators(crate::pasta::baked());
+        let commitment = |component| match component {
+            nested::RxComponent::AbA => proof.nested_a_commitment(),
+            nested::RxComponent::AbB => proof.nested_b_commitment(),
+            nested::RxComponent::Rx(index) => proof.nested_rx_commitment(index),
+        };
+
+        let mut prover = transcript();
+        let (reduction, witness) = revdot::prover::reduce_nested::<Pasta, TestR, ReferenceBackend>(
+            proof,
+            &app.nested_registry,
+            &Committer::<_, _, ReferenceBackend>::new::<TestR>(generators, false, None),
+            y,
+            z,
+            &[],
+            &mut prover.nested(),
+        )
+        .unwrap();
+        let nested_verifier = || {
+            let mut t = transcript();
+            let openings = revdot::verify_nested::<Pasta, TestR, ReferenceBackend>(
+                commitment,
+                &app.nested_registry,
+                y,
+                z,
+                &targets,
+                &[],
+                &reduction,
+                &mut t.nested(),
+            )
+            .unwrap()
+            .expect("the reduction holds");
+            (t, openings)
+        };
+        let (mut verifier, openings) = nested_verifier();
+
+        let polys = witness.polys();
+        let proved = prove::<EpAffine, TestR, _>(
+            &polys,
+            &openings,
+            generators,
+            *Pasta::nested_u(crate::pasta::baked()),
+            &mut prover.nested(),
+            &mut verifier.nested(),
+            &mut rng,
+        );
+        assert_eq!(
+            proved.claim.value,
+            evaluate_iter(&proved.p, proved.claim.point)
+        );
+
+        let (mut verifier, _) = nested_verifier();
+        assert!(check::<_, TestR, _>(
+            &openings,
+            &proved.batch,
+            &proved.opening,
+            generators,
+            *Pasta::nested_u(crate::pasta::baked()),
+            &mut verifier.nested()
+        ));
+
+        let mut tampered = proved.batch.clone();
+        tampered.evaluations[0] += Fq::ONE;
+        let (mut verifier, _) = nested_verifier();
+        assert!(!check::<_, TestR, _>(
+            &openings,
+            &tampered,
+            &proved.opening,
+            generators,
+            *Pasta::nested_u(crate::pasta::baked()),
+            &mut verifier.nested()
+        ));
+    }
 }

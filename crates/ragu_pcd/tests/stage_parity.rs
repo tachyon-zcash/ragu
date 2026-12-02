@@ -649,20 +649,6 @@ fn check_reservations<C: ProfiledCycle, const HEADER_SIZE: usize>(params: &C::Pa
     assert!(steps > 0, "the nested walk has steps");
 }
 
-/// Every claim of every pageable circuit, paged or whole, sums stages its
-/// circuit reserves, each once and none sharing gates, and leaves out only
-/// stages whose wires the circuit reads none of.
-#[cfg(ragu_tier_ci)]
-#[test]
-fn claims_sum_the_stages_their_circuits_reserve() {
-    let params = crate::pasta::baked();
-    check_reservations::<Pasta, 4>(params);
-    check_reservations::<Profiled<Pasta, Wider>, 4>(params);
-    check_reservations::<Profiled<Pasta, Twin>, 4>(params);
-    check_reservations::<Profiled<Pasta, Aggregator<4>>, 4>(params);
-    check_reservations::<Profiled<Pasta, AllPaged>, 4>(params);
-}
-
 /// Checks that each page of each of `placements` has its own polynomial `own`
 /// under exactly one claim of its circuit's pages' mask and under no other
 /// circuit's, and that each carry stage's polynomial is under its stage's
@@ -926,4 +912,22 @@ fn every_circuit_claim_is_held_to_its_target() {
     check::<Aggregator<1>>();
     check::<Aggregator<4>>();
     check::<Aggregator<195>>();
+}
+
+#[cfg(ragu_tier_ci)]
+mod ci {
+    use super::*;
+
+    /// Every claim of every pageable circuit, paged or whole, sums stages its
+    /// circuit reserves, each once and none sharing gates, and leaves out only
+    /// stages whose wires the circuit reads none of.
+    #[test]
+    fn claims_sum_the_stages_their_circuits_reserve() {
+        let params = crate::pasta::baked();
+        check_reservations::<Pasta, 4>(params);
+        check_reservations::<Profiled<Pasta, Wider>, 4>(params);
+        check_reservations::<Profiled<Pasta, Twin>, 4>(params);
+        check_reservations::<Profiled<Pasta, Aggregator<4>>, 4>(params);
+        check_reservations::<Profiled<Pasta, AllPaged>, 4>(params);
+    }
 }

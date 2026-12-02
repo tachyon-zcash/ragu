@@ -1,4 +1,6 @@
 #![cfg(ragu_tier_ci)]
+// The census helpers serve the full tier's tests; see `ragu_pcd`'s lib.rs.
+#![cfg_attr(not(ragu_tier_full), allow(dead_code, unused_macros))]
 
 //! Profiles that page the fuse's internal circuits prove and verify. A
 //! paged circuit is cut into several circuits at the wallet rank, with
@@ -100,8 +102,8 @@ fn every_circuit_in_pages_proves_and_verifies() -> Result<()> {
 }
 
 /// Prints how the profile's internal circuits size up and how the profile
-/// cuts them, or `$cuts` does for the circuits it names. Run it with
-/// `cargo test -p ragu_pcd --all-features --test paging census -- --ignored --nocapture`.
+/// cuts them, or `$cuts` does for the circuits it names. Print it with
+/// `just test_full census --nocapture`.
 macro_rules! census {
     ($label:expr, $profile:ty, $rank:ty, $header:expr, $cuts:expr) => {{
         use ragu_pcd::profile::paging::{native_census, nested_census};
@@ -203,34 +205,6 @@ macro_rules! census {
     }};
 }
 
-/// How each fuse circuit of the aggregator profile, and each side of the
-/// decompression, cuts into polynomials at the aggregator rank.
-#[test]
-#[ignore = "prints the aggregator profile's census"]
-fn census_aggregator() -> Result<()> {
-    census!(
-        "aggregator",
-        ragu_pcd::profile::Aggregator<4>,
-        AggregatorRank,
-        4,
-        &[]
-    )
-}
-
-/// Prints the aggregator profile's census at the widest header, whose
-/// stages and circuits are the largest.
-#[test]
-#[ignore = "prints the aggregator profile's census at the widest header"]
-fn census_aggregator_wide() -> Result<()> {
-    census!(
-        "aggregator",
-        ragu_pcd::profile::Aggregator<195>,
-        AggregatorRank,
-        195,
-        &[]
-    )
-}
-
 #[path = "support/paging_census.rs"]
 mod census_support;
 use census_support::{Most, header_pages_fit};
@@ -300,59 +274,6 @@ macro_rules! fewest {
 /// A census's findings on each circuit: its name, declared pages and the
 /// fewest the solver found with the current profile's shape.
 type Found = Vec<(&'static str, usize, usize)>;
-
-/// Asserts the declared cuts fit at sampled headers, and that each is the
-/// fewest pages its circuit cuts into at one of them, printing the fewest
-/// the solver finds at each. A count above that leaves pages with no gates
-/// of their own, each still a polynomial of every proof, which nothing
-/// else catches: the counts are set by hand and every other test only
-/// holds a circuit to fit them. Changing a count changes the profile's
-/// proof shape, which can change which smaller cuts fit, so the counts are
-/// lowered until this passes. The heavy-tests workflow runs it with the
-/// other ignored tests.
-#[test]
-#[ignore = "cuts every paged circuit of the aggregator into fewer pages at sampled headers"]
-fn fewest_aggregator() -> Result<()> {
-    use ragu_pcd::profile::Aggregator;
-
-    // The decompression's native circuit takes its most pages at 189.
-    let sizes: Vec<(usize, Found)> = vec![
-        fewest!(Aggregator<1>, 1),
-        fewest!(Aggregator<4>, 4),
-        fewest!(Aggregator<33>, 33),
-        fewest!(Aggregator<100>, 100),
-        fewest!(Aggregator<154>, 154),
-        fewest!(Aggregator<162>, 162),
-        fewest!(Aggregator<189>, 189),
-        fewest!(Aggregator<195>, 195),
-    ];
-    let headers: Vec<usize> = sizes.iter().map(|(header, _)| *header).collect();
-    let mut above = Vec::new();
-    for circuit in 0..sizes[0].1.len() {
-        let (name, stated, _) = sizes[0].1[circuit];
-        // The most pages any header size takes.
-        let mut most = 0;
-        let mut each = Vec::new();
-        for (header, found) in &sizes {
-            let (_, _, fewest) = found[circuit];
-            most = most.max(fewest);
-            each.push(format!("{header}: {fewest}"));
-        }
-        println!(
-            "FEWEST headers {headers:?} {name}: states {stated:?}, takes {most:?} ({})",
-            each.join("; "),
-        );
-        if most != stated {
-            above.push(format!("{name}: states {stated}, takes {most}"));
-        }
-    }
-    assert!(
-        above.is_empty(),
-        "a count the aggregator states is above the fewest pages its circuit cuts into at \
-         headers {headers:?}: lower it, or sample the header size that takes it: {above:#?}"
-    );
-    Ok(())
-}
 
 /// The pages each paged circuit of a profile is cut into at one header
 /// size, by the first eight bytes of the digest of what a registry holds
@@ -456,4 +377,86 @@ fn the_aggregators_cuts_are_pinned() -> Result<()> {
          the table is now:\n{table}"
     );
     Ok(())
+}
+
+#[cfg(ragu_tier_full)]
+mod full {
+    use super::*;
+
+    /// How each fuse circuit of the aggregator profile, and each side of the
+    /// decompression, cuts into polynomials at the aggregator rank.
+    #[test]
+    fn census_aggregator() -> Result<()> {
+        census!(
+            "aggregator",
+            ragu_pcd::profile::Aggregator<4>,
+            AggregatorRank,
+            4,
+            &[]
+        )
+    }
+
+    /// Prints the aggregator profile's census at the widest header, whose
+    /// stages and circuits are the largest.
+    #[test]
+    fn census_aggregator_wide() -> Result<()> {
+        census!(
+            "aggregator",
+            ragu_pcd::profile::Aggregator<195>,
+            AggregatorRank,
+            195,
+            &[]
+        )
+    }
+
+    /// Asserts the declared cuts fit at sampled headers, and that each is the
+    /// fewest pages its circuit cuts into at one of them, printing the fewest
+    /// the solver finds at each. A count above that leaves pages with no gates
+    /// of their own, each still a polynomial of every proof, which nothing
+    /// else catches: the counts are set by hand and every other test only
+    /// holds a circuit to fit them. Changing a count changes the profile's
+    /// proof shape, which can change which smaller cuts fit, so the counts are
+    /// lowered until this passes. The full tier runs it.
+    #[test]
+    fn fewest_aggregator() -> Result<()> {
+        use ragu_pcd::profile::Aggregator;
+
+        // The decompression's native circuit takes its most pages at 189.
+        let sizes: Vec<(usize, Found)> = vec![
+            fewest!(Aggregator<1>, 1),
+            fewest!(Aggregator<4>, 4),
+            fewest!(Aggregator<33>, 33),
+            fewest!(Aggregator<100>, 100),
+            fewest!(Aggregator<154>, 154),
+            fewest!(Aggregator<162>, 162),
+            fewest!(Aggregator<189>, 189),
+            fewest!(Aggregator<195>, 195),
+        ];
+        let headers: Vec<usize> = sizes.iter().map(|(header, _)| *header).collect();
+        let mut above = Vec::new();
+        for circuit in 0..sizes[0].1.len() {
+            let (name, stated, _) = sizes[0].1[circuit];
+            // The most pages any header size takes.
+            let mut most = 0;
+            let mut each = Vec::new();
+            for (header, found) in &sizes {
+                let (_, _, fewest) = found[circuit];
+                most = most.max(fewest);
+                each.push(format!("{header}: {fewest}"));
+            }
+            println!(
+                "FEWEST headers {headers:?} {name}: states {stated:?}, takes {most:?} ({})",
+                each.join("; "),
+            );
+            if most != stated {
+                above.push(format!("{name}: states {stated}, takes {most}"));
+            }
+        }
+        assert!(
+            above.is_empty(),
+            "a count the aggregator states is above the fewest pages its circuit cuts into at \
+             headers {headers:?}: lower it, or sample the header size that takes it: {above:#?}"
+        );
+        Ok(())
+    }
 }

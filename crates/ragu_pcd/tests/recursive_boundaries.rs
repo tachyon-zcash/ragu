@@ -283,26 +283,29 @@ mod registry {
         Ok(())
     }
 
-    proptest! {
-        #![proptest_config(support::config())]
+    #[cfg(ragu_tier_full)]
+    mod full {
+        use super::*;
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn same_sized_registries_reject_foreign_proofs_through_two_generations(
-            inputs in support::inputs(),
-            extra in extra_steps(),
-            reblind in any::<bool>(),
-        ) {
-            check_registries(&inputs, extra, reblind).unwrap();
-        }
+        proptest! {
+            #![proptest_config(support::config())]
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn circuit_slots_reject_application_mask_and_unassigned_substitutions(
-            inputs in support::inputs(),
-            selector in any::<usize>(),
-        ) {
-            check_slots(&inputs, selector).unwrap();
+            #[test]
+            fn same_sized_registries_reject_foreign_proofs_through_two_generations(
+                inputs in support::inputs(),
+                extra in extra_steps(),
+                reblind in any::<bool>(),
+            ) {
+                check_registries(&inputs, extra, reblind).unwrap();
+            }
+
+            #[test]
+            fn circuit_slots_reject_application_mask_and_unassigned_substitutions(
+                inputs in support::inputs(),
+                selector in any::<usize>(),
+            ) {
+                check_slots(&inputs, selector).unwrap();
+            }
         }
     }
 }
@@ -595,41 +598,43 @@ mod stages {
         Ok(())
     }
 
-    proptest! {
-        #![proptest_config(support::config())]
+    #[cfg(ragu_tier_full)]
+    mod full {
+        use super::*;
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn same_lift_bit_substitutions_reject_through_two_generations(
-            inputs in support::inputs(),
-            pair in (0usize..ENDOSCALAR_DIGITS - 1)
-                .prop_flat_map(|first| (Just(first), first + 1..ENDOSCALAR_DIGITS)),
-            native_delta in strategies::nonzero_prime_field_element::<Fp>(),
-            nested_delta in strategies::nonzero_prime_field_element::<Fq>(),
-        ) {
-            support::with_app(|app| check(app, &inputs, Mutation::Bits(pair), native_delta, nested_delta)).unwrap();
-        }
+        proptest! {
+            #![proptest_config(support::config())]
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn corrupted_hoisted_products_reject_through_two_generations(
-            inputs in support::inputs(),
-            selector in any::<usize>(),
-            native_delta in strategies::nonzero_prime_field_element::<Fp>(),
-            nested_delta in strategies::nonzero_prime_field_element::<Fq>(),
-        ) {
-            support::with_app(|app| check(app, &inputs, Mutation::Product(selector), native_delta, nested_delta)).unwrap();
-        }
+            #[test]
+            fn same_lift_bit_substitutions_reject_through_two_generations(
+                inputs in support::inputs(),
+                pair in (0usize..ENDOSCALAR_DIGITS - 1)
+                    .prop_flat_map(|first| (Just(first), first + 1..ENDOSCALAR_DIGITS)),
+                native_delta in strategies::nonzero_prime_field_element::<Fp>(),
+                nested_delta in strategies::nonzero_prime_field_element::<Fq>(),
+            ) {
+                support::with_app(|app| check(app, &inputs, Mutation::Bits(pair), native_delta, nested_delta)).unwrap();
+            }
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn off_curve_walk_points_reject_through_two_generations(
-            inputs in support::inputs(),
-            selector in any::<usize>(),
-            native_delta in strategies::nonzero_prime_field_element::<Fp>(),
-            nested_delta in strategies::nonzero_prime_field_element::<Fq>(),
-        ) {
-            support::with_app(|app| check(app, &inputs, Mutation::Point(selector), native_delta, nested_delta)).unwrap();
+            #[test]
+            fn corrupted_hoisted_products_reject_through_two_generations(
+                inputs in support::inputs(),
+                selector in any::<usize>(),
+                native_delta in strategies::nonzero_prime_field_element::<Fp>(),
+                nested_delta in strategies::nonzero_prime_field_element::<Fq>(),
+            ) {
+                support::with_app(|app| check(app, &inputs, Mutation::Product(selector), native_delta, nested_delta)).unwrap();
+            }
+
+            #[test]
+            fn off_curve_walk_points_reject_through_two_generations(
+                inputs in support::inputs(),
+                selector in any::<usize>(),
+                native_delta in strategies::nonzero_prime_field_element::<Fp>(),
+                nested_delta in strategies::nonzero_prime_field_element::<Fq>(),
+            ) {
+                support::with_app(|app| check(app, &inputs, Mutation::Point(selector), native_delta, nested_delta)).unwrap();
+            }
         }
     }
 }

@@ -1,4 +1,4 @@
-#![cfg(ragu_tier_ci)]
+#![cfg(ragu_tier_full)]
 
 //! A wallet proof's round trip through an aggregator.
 //!
@@ -9,11 +9,11 @@
 //! children of its own step and compresses the result, which verifies as
 //! any compressed proof does. Every proof system call is timed, on the
 //! single-threaded reference backend unless `--features multicore`
-//! selects the parallel one. The test is ignored by default, since it
-//! proves at the aggregator rank:
+//! selects the parallel one. It proves at the aggregator rank, so only the
+//! full tier runs it:
 //!
 //! ```text
-//! cargo test --release -p ragu_pcd --test roundtrip -- --ignored --nocapture
+//! just test_full roundtrip --nocapture
 //! ```
 
 use std::time::Instant;
@@ -46,7 +46,6 @@ fn timed<T>(label: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
 }
 
 #[test]
-#[ignore = "proves at the aggregator rank; run with --release -- --ignored --nocapture"]
 fn roundtrip() -> Result<()> {
     // The aggregator rank's tables serve the wallet too: their prefix is
     // the Standard tables.

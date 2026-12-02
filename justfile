@@ -18,12 +18,23 @@ _nightly := "nightly-2026-05-23"
 #   ci    `just test_ci`     PR CI; plain `cargo test` runs this tier
 #   full  `just test_full`   scheduled CI; long proving regressions
 #
-# A test in `ragu_pcd` that the fast tier leaves out carries
-# `#[cfg(ragu_tier_ci)]`; one that only the full tier runs carries
-# `#[cfg(ragu_tier_full)]`.
-#
 # Before every commit run `just test`; before pushing, `just pre_push`. ARGS
 # go to libtest, so `just test_ci proof::` runs fewer tests.
+#
+# A test in `ragu_pcd` declares its tier on its module, never on itself:
+#
+#   #[test] fn quick() {}               // every tier: no marker
+#
+#   #[cfg(ragu_tier_ci)]
+#   mod ci { use super::*; ... }        // ci and full
+#
+#   #[cfg(ragu_tier_full)]
+#   mod full { use super::*; ... }      // full only
+#
+# A file whose tests are all slow puts `#![cfg(ragu_tier_ci)]` (or
+# `#![cfg(ragu_tier_full)]`) at its top, or on the `mod` that includes it.
+# `#[ignore = "how to run it"]` is only for tools run by hand, such as
+# timings. `qa_lint` checks these rules; `test_split` flags a slow fast test.
 
 # clippy over every target of every tier, as CI lints them (rust.yml: clippy)
 [group('dev')]
@@ -194,7 +205,7 @@ clippy: backend_clippy check
 docs:
   RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all --locked --all-features --document-private-items
 
-# source checks with no compilation step (lint.yml)
+# source checks with no compilation step, test tier declarations among them (lint.yml)
 [group('lint')]
 qa_lint:
   #!/usr/bin/env bash
@@ -204,6 +215,7 @@ qa_lint:
     exit 1
   fi
   PYTHONDONTWRITEBYTECODE=1 python3 qa/params/check_poseidon_params.py
+  python3 scripts/check_test_tiers.py
 
 # fuzz target census, circuit source lint against its baseline, harness compiles (rust.yml: fuzz-check; fuzz-cron.yml: source-lint)
 [group('lint')]
@@ -239,15 +251,15 @@ ci_local: lint test_ci ci_test_default ci_corruption ci_debug proptests_fast ci_
 ci_test_default:
   cargo test --release --all --locked
 
-# ignored corruption and online-oracle suites, recursive regression seeds (rust.yml: test-corruption)
+# opt-in corruption and online-oracle suites, recursive regression seeds (rust.yml: test-corruption)
 [group('ci')]
 ci_corruption:
-  cargo test --release -p ragu_pcd --locked --all-features --test corruption -- --include-ignored
-  cargo test --release -p ragu_pcd --locked --all-features --test online_fp_oracles -- --include-ignored
-  PROPTEST_CASES=1 cargo test --release -p ragu_pcd --locked --all-features --lib -- --ignored --test-threads=1 \
-    proof::recursive_boundary_tests::stages::same_lift_bit_substitutions_reject_through_two_generations \
-    proof::recursive_boundary_tests::stages::corrupted_hoisted_products_reject_through_two_generations \
-    proof::recursive_binding_tests::challenge_binding::partial_and_pre_beta_substitutions_reject_through_two_generations
+  cargo test --release -p ragu_pcd --locked --all-features --test corruption
+  cargo test --release -p ragu_pcd --locked --all-features --test online_fp_oracles
+  PROPTEST_CASES=1 RAGU_TEST_TIER=full cargo test --release -p ragu_pcd --locked --all-features --lib -- --test-threads=1 \
+    proof::recursive_boundary_tests::stages::full::same_lift_bit_substitutions_reject_through_two_generations \
+    proof::recursive_boundary_tests::stages::full::corrupted_hoisted_products_reject_through_two_generations \
+    proof::recursive_binding_tests::challenge_binding::full::partial_and_pre_beta_substitutions_reject_through_two_generations
 
 # PCD debug-assertion regressions, optimized (rust.yml: test-debug-assertions)
 [group('ci')]

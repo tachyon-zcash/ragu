@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Check that `just test` stays short.
 
-Tests outside the fast tier declare `ragu_tier_ci` in source. This
-script runs the command `just test` runs, with libtest's per-test timing,
+Tests outside the fast tier sit in modules declared `ragu_tier_ci`.
+This script runs the command `just test` runs, with libtest's per-test timing,
 and fails if a test takes `--slow` seconds or more (default 5). Integration
 targets declared with `test = false` remain opt-in CI suites.
 
@@ -114,7 +114,8 @@ def main():
         if seconds >= args.slow:
             problems.append(
                 f"`{name}` ({binary}) took {seconds:.1f} s in `just test`; "
-                "mark its test or module with `#[cfg(ragu_tier_ci)]`"
+                "move it into its file's `#[cfg(ragu_tier_ci)] mod ci` "
+                "(see the test tiers at the top of the justfile)"
             )
 
     prefix = "::error::" if os.environ.get("GITHUB_ACTIONS") == "true" else "error: "
