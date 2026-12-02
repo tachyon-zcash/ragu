@@ -19,6 +19,8 @@
 //! - [`Polynomial::from_coeffs`]: compress a dense coefficient vector, stripping
 //!   leading and trailing zeros; short interior zero gaps are kept inline
 //!   within blocks.
+//! - [`Polynomial::try_from_coeffs`]: the same, returning an error where
+//!   [`Polynomial::from_coeffs`] panics on a vector longer than the rank holds.
 //! - [`View`]: a builder that maps four gate-indexed wire buffers to degree
 //!   positions, producing a polynomial via [`View::build`]. Zero elements within
 //!   a wire buffer are **preserved** in the resulting blocks — push only
@@ -49,6 +51,7 @@ mod tests;
 use alloc::vec::Vec;
 use core::{borrow::Borrow, marker::PhantomData};
 
+use ragu_core::{Error, Result};
 use rand::CryptoRng;
 use udon::{
     curve::Affine,
@@ -195,18 +198,37 @@ impl<F: Field, R: Rank> Polynomial<F, R> {
     /// interior zero gaps are kept inline within blocks; longer gaps cause a
     /// block split. Leading and trailing zeros are always stripped.
     ///
-    /// Panics if `coeffs.len()` exceeds `R::num_coeffs()`.
+    /// Panics if `coeffs.len()` exceeds `R::num_coeffs()`. Use
+    /// [`try_from_coeffs`](Self::try_from_coeffs) for a length that is not
+    /// known to fit.
     pub fn from_coeffs(coeffs: Vec<F>) -> Self {
-        assert!(
-            coeffs.len() <= R::num_coeffs(),
-            "coefficient vector length {} exceeds capacity {}",
-            coeffs.len(),
-            R::num_coeffs()
-        );
+        let len = coeffs.len();
+        Self::try_from_coeffs(coeffs).unwrap_or_else(|_| {
+            panic!(
+                "coefficient vector length {len} exceeds capacity {}",
+                R::num_coeffs()
+            )
+        })
+    }
+
+    /// Compresses a dense coefficient vector into sparse block form, as
+    /// [`from_coeffs`](Self::from_coeffs) does.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::DegreeBoundExceeded`] if `coeffs.len()` exceeds
+    /// `R::num_coeffs()`. The length is what is checked, so trailing zeros
+    /// count toward it.
+    pub fn try_from_coeffs(coeffs: Vec<F>) -> Result<Self> {
+        if coeffs.len() > R::num_coeffs() {
+            return Err(Error::DegreeBoundExceeded {
+                limit: R::num_coeffs() - 1,
+            });
+        }
 
         let mut blocks = Vec::new();
         extend_runs(&mut blocks, 0, coeffs);
-        Self::from_blocks(blocks)
+        Ok(Self::from_blocks(blocks))
     }
 
     /// Creates a polynomial with random coefficients filling all `4n` slots.

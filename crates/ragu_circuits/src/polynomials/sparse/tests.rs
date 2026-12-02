@@ -1,7 +1,7 @@
 use alloc::{vec, vec::Vec};
 
 use proptest::prelude::*;
-use ragu_core::pasta::Fp;
+use ragu_core::{Error, pasta::Fp};
 use ragu_testing::strategies;
 use rand::Rng;
 use udon::{curve::Affine, fft::reference, field::Field};
@@ -557,6 +557,24 @@ fn zero_polynomial_operations() {
     let mut p = zero.clone();
     p.add_assign(&zero);
     assert_eq!(p.eval(x), Fp::ZERO);
+}
+
+#[test]
+fn try_from_coeffs_rejects_lengths_over_the_rank() {
+    let full = vec![Fp::ONE; R::num_coeffs()];
+    let poly = Polynomial::<Fp, R>::try_from_coeffs(full.clone()).unwrap();
+    assert_eq!(poly.to_dense(), full);
+
+    for over in [
+        vec![Fp::ONE; R::num_coeffs() + 1],
+        vec![Fp::ZERO; R::num_coeffs() + 1],
+    ] {
+        let err = Polynomial::<Fp, R>::try_from_coeffs(over).unwrap_err();
+        let Error::DegreeBoundExceeded { limit } = err else {
+            panic!("expected DegreeBoundExceeded, got {err:?}");
+        };
+        assert_eq!(limit, R::num_coeffs() - 1);
+    }
 }
 
 #[test]
