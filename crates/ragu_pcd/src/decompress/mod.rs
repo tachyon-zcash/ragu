@@ -281,6 +281,6 @@ pub(crate) mod online;
 pub(crate) mod prover;
 pub(crate) mod stages;
 
-#[cfg(all(test, not(ragu_pcd_fast_tests)))]
+#[cfg(all(test, ragu_tier_ci))]
 #[path = "../../tests/decompression.rs"]
 pub(crate) mod tests;

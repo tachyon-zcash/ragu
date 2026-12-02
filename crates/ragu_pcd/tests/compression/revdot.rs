@@ -173,7 +173,7 @@ fn verify_native_round(
     .unwrap()
 }
 
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn native_reduction_verifies() {
     let app = create_test_app();
@@ -195,7 +195,7 @@ fn native_reduction_verifies() {
     );
 }
 
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn native_reduction_rejects_tampering() {
     let app = create_test_app();
@@ -239,7 +239,7 @@ fn layout_groups_the_claims() {
     assert_eq!(layout.outer().last(), Some((2, 1)));
 }
 
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn nested_reduction_verifies() {
     let app = create_test_app();
@@ -304,7 +304,7 @@ fn nested_reduction_verifies() {
 /// decider's claim builder materializes, evaluated at $r$, for every circuit
 /// the claims name on either registry: the internal circuits and the stage
 /// masks, and natively the application circuit as well.
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn point_restriction_matches_the_materialized_one() {
     use ragu_backend::Backend;

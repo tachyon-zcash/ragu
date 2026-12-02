@@ -1,4 +1,4 @@
-#![cfg(not(ragu_pcd_fast_tests))]
+#![cfg(ragu_tier_ci)]
 
 //! The wire format: byte round trips of wallet-rank proofs through the
 //! application's envelope, the compressed transport path and the serde

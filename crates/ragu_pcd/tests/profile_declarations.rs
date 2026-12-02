@@ -824,7 +824,7 @@ fn extensions_lengthen_both_walks() {
 /// one trivial circuit on each side, seeds, fuses, verifies and
 /// compresses at the rank above the wallet's, where the fuse has room
 /// for the two polynomials.
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn an_extension_proves_verifies_and_compresses() -> Result<()> {
     use rand::{SeedableRng, rngs::StdRng};
@@ -907,7 +907,7 @@ where
 
 /// The native side binds: [`Crossing`]'s native binding circuit holds
 /// the native bits to the nested digits stage.
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn a_native_binding_holds_the_sides_to_each_other() -> Result<()> {
     a_binding_holds_the_sides_to_each_other_under::<Crossing>()
@@ -915,7 +915,7 @@ fn a_native_binding_holds_the_sides_to_each_other() -> Result<()> {
 
 /// The nested side binds: [`CrossingBack`]'s nested binding circuit
 /// holds the nested bits to the native digits stage.
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn a_nested_binding_holds_the_sides_to_each_other() -> Result<()> {
     a_binding_holds_the_sides_to_each_other_under::<CrossingBack>()
@@ -1010,7 +1010,7 @@ where
 
 /// [`Crossing`]'s three polynomials, its binding circuit's and the
 /// nested circuit's and stage's.
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn extension_polynomials_are_bound_with_a_native_binding() -> Result<()> {
     extension_polynomials_are_bound_under::<Crossing>()
@@ -1018,7 +1018,7 @@ fn extension_polynomials_are_bound_with_a_native_binding() -> Result<()> {
 
 /// [`CrossingBack`]'s three polynomials, the native circuit's and
 /// stage's and its binding circuit's.
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn extension_polynomials_are_bound_with_a_nested_binding() -> Result<()> {
     extension_polynomials_are_bound_under::<CrossingBack>()

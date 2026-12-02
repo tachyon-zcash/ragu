@@ -101,7 +101,7 @@ jobs:
           components: clippy
       - name: Run clippy
         env:
-          RAGU_PCD_NIGHTLY_TESTS: "1"
+          RAGU_TEST_TIER: "full"
         # Cargo's --tests selection omits targets declared with test = false.
         run: |
           cargo clippy --workspace --lib --tests --benches --locked --all-features -- -D warnings

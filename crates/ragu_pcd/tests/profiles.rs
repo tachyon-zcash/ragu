@@ -1,4 +1,4 @@
-#![cfg(not(ragu_pcd_fast_tests))]
+#![cfg(ragu_tier_ci)]
 
 //! Two profiles in one binary: a standard-profile application over `Pasta`
 //! at the wallet rank and an aggregator-profile application over the

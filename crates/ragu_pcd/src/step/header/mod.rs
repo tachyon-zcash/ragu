@@ -11,7 +11,7 @@ use ragu_core::{
 use ragu_primitives::{allocator::Allocator, io::Write};
 use udon::field::Field;
 
-#[cfg(all(test, not(ragu_pcd_targeted_tests), not(ragu_pcd_fast_tests)))]
+#[cfg(all(test, not(ragu_pcd_targeted_tests), ragu_tier_ci))]
 #[path = "../../../tests/header_injectivity.rs"]
 mod injectivity_tests;
 mod online;

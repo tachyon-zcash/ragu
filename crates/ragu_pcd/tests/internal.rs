@@ -23,7 +23,7 @@ use ragu_core::{
 };
 use udon::field::Field;
 
-#[cfg(all(feature = "unstable-fuzzing", not(ragu_pcd_fast_tests)))]
+#[cfg(all(feature = "unstable-fuzzing", ragu_tier_ci))]
 #[path = "hoisted_products.rs"]
 mod hoisted_products;
 
@@ -845,7 +845,7 @@ pub(crate) fn assert_only_steps_satisfy_application_instances<
 /// Only step slots satisfy an application instance, in the standard profile
 /// and in profiles with extension circuits; see
 /// [`assert_only_steps_satisfy_application_instances`].
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn test_non_step_slots_reject_application_instances() {
     use crate::profile::{
@@ -888,7 +888,7 @@ fn test_non_step_slots_reject_application_instances() {
 /// Both tags are derived from the registered circuits: the same application
 /// derives the same tags, and one more application step changes the native
 /// registry's tag.
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn tags_are_derived_from_the_registries() -> Result<()> {
     let application = |steps| {
@@ -904,7 +904,7 @@ fn tags_are_derived_from_the_registries() -> Result<()> {
 }
 
 /// Pins the native registry's derived tag, and with it the native circuits.
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn test_native_registry_tag() {
     let pasta = crate::pasta::baked();
@@ -927,7 +927,7 @@ fn test_native_registry_tag() {
 }
 
 /// Pins the nested registry's derived tag, and with it the nested circuits.
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn test_nested_registry_tag() {
     let pasta = crate::pasta::baked();
@@ -993,7 +993,7 @@ fn assert_hashed_monomials_are_evaluated<F: Field, Rk: Rank>(
 /// every circuit the application registers, native and nested, the monomial
 /// driver's walk agrees with the walks of all three wiring drivers. A circuit
 /// that emitted different constraints on different walks would fail here.
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn registry_tags_hash_the_evaluated_polynomials() {
     let pasta = crate::pasta::baked();
@@ -1010,7 +1010,7 @@ fn registry_tags_hash_the_evaluated_polynomials() {
 
 /// Helper test to print current registry tags in copy-pasteable format.
 /// Run with: `cargo test -p ragu_pcd --release print_registry_tags -- --nocapture`
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn print_registry_tags() {
     use alloc::{format, string::String, vec::Vec};
@@ -1445,7 +1445,7 @@ fn test_extension_claims_follow_the_declaration() {
 
 /// The extension hooks fit within the gate budget. Finalization then
 /// reports that this registration-only fixture has no extension prover.
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn test_extension_hooks_register_without_a_prover() {
     use alloc::string::ToString;
@@ -1505,7 +1505,7 @@ fn test_extension_hooks_register_without_a_prover() {
 /// fuse's own circuits grow with every polynomial a proof carries: 160
 /// do, and 128 still fit. Both at a small header, where the challenge
 /// binders leave room.
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn test_extension_overflowing_the_fuse_is_rejected() {
     use alloc::string::ToString;
@@ -1531,7 +1531,7 @@ fn test_extension_overflowing_the_fuse_is_rejected() {
 /// the children's $k(y)$, and lowers that bound. The census runs at a
 /// smaller header (see [`HEADER_SIZE`]), so its counts stay comparable
 /// across changes to the fuse.
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn test_header_capacity_at_finalize() {
     use crate::profile::{Profiled, testing::Decompressing};

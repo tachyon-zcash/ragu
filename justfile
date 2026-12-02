@@ -12,58 +12,55 @@ build_release *ARGS:
 
 _nightly := "nightly-2026-05-23"
 
-# ---------------------------------------------------------------------------
-# Inner loop: `check` after each edit, `t` or `t_in` for the tests an edit
-# touches, `test` before each commit and `pre_push` before pushing. PR CI and
-# the scheduled workflows run everything else, and the `ci` group mirrors
-# their jobs; run those recipes when asked to.
+# Tests run in three tiers; each includes the one before it.
 #
-# Every test recipe builds with the `fast-test` profile and `--workspace
-# --all-features`. `test` compiles slow tests out of the PCD unit-test and
-# integration targets. It uses `target/fast-suite` so switching between it
-# and the full build used by `t` and `t_in` does not rebuild `ragu_pcd` and
-# its dependents. Selecting packages with `-p` or building with `--release`
-# compiles another copy, and changing a `RAGU_PCD_*` variable recompiles one.
-# ---------------------------------------------------------------------------
+#   fast  `just test`        before every commit; seconds when warm
+#   ci    `just test_ci`     PR CI; plain `cargo test` runs this tier
+#   full  `just test_full`   scheduled CI; long proving regressions
+#
+# A test in `ragu_pcd` that the fast tier leaves out carries
+# `#[cfg(ragu_tier_ci)]`; one that only the full tier runs carries
+# `#[cfg(ragu_tier_full)]`.
+#
+# Before every commit run `just test`; before pushing, `just pre_push`. ARGS
+# go to libtest, so `just test_ci proof::` runs fewer tests.
 
-# clippy over every target in CI's configuration (rust.yml: clippy); the compile check after each edit, seconds when warm
+# clippy over every target of every tier, as CI lints them (rust.yml: clippy)
 [group('dev')]
 check *ARGS:
-  RAGU_PCD_NIGHTLY_TESTS=1 cargo clippy --workspace --lib --tests --benches --locked --all-features {{ARGS}} -- -D warnings
-  RAGU_PCD_NIGHTLY_TESTS=1 cargo clippy --workspace --locked --all-features --test corruption --test online_fp_oracles {{ARGS}} -- -D warnings
+  RAGU_TEST_TIER=full cargo clippy --workspace --lib --tests --benches --locked --all-features {{ARGS}} -- -D warnings
+  RAGU_TEST_TIER=full cargo clippy --workspace --locked --all-features --test corruption --test online_fp_oracles {{ARGS}} -- -D warnings
 
-# fast suite: unit tests, integration tests and doctests; slow tests declare
-# `not(ragu_pcd_fast_tests)` in source; ARGS go to libtest
+# fast tier: unit, integration and doc tests, slow suites left out, 32 cases per proptest; ARGS go to libtest
 [group('dev')]
-test *ARGS:
-  RAGU_PCD_FAST_TESTS=1 cargo test --profile fast-test --target-dir target/fast-suite --workspace --all-features --locked --lib --bins --tests -- {{ARGS}}
-  RAGU_PCD_FAST_TESTS=1 cargo test --profile fast-test --target-dir target/fast-suite --workspace --all-features --locked --doc -- {{ARGS}}
+test *ARGS: (_test "fast" ARGS)
 
-# tests matching FILTER, from the full build that keeps the suites `test`
-# skips, e.g. `just t decompress::tests::aggregator`
+# ci tier: what PR CI tests; ARGS go to libtest
 [group('dev')]
-t FILTER *ARGS:
-  cargo test --profile fast-test --workspace --all-features --locked --lib --bins --tests -- {{FILTER}} {{ARGS}}
+test_ci *ARGS: (_test "ci" ARGS)
 
-# tests matching FILTER in a specific integration target, e.g.
-# `just t_in paging the_aggregators_cuts_are_pinned`
+# full tier: the ci tier and the scheduled regressions; ARGS go to libtest
 [group('dev')]
-t_in TARGET FILTER="" *ARGS:
-  cargo test --profile fast-test --workspace --all-features --locked --test {{TARGET}} -- {{FILTER}} {{ARGS}}
+test_full *ARGS: (_test "full" ARGS)
 
-# runs `test` with per-test timing and fails on any test that takes five
-# seconds or more (test-split.yml); `--slow SECONDS` moves the limit
+# `test` builds in the default target directory; `test_ci` and `test_full`
+# build in `target/test-ci` and `target/test-full`. A tier change rebuilds
+# `ragu_pcd` and what depends on it, about ten minutes for the ci tier, so
+# each tier keeps its own build. The fast tier runs 32 cases of each proptest
+# that takes its case count from `PROPTEST_CASES` (proptest's default is 256);
+# set `PROPTEST_CASES` to run more.
+_test TIER *ARGS:
+  {{ if TIER == "fast" { "PROPTEST_CASES=${PROPTEST_CASES:-32}" } else { "" } }} RAGU_TEST_TIER={{TIER}} cargo test --profile fast-test {{ if TIER == "fast" { "" } else { '--target-dir "${CARGO_TARGET_DIR:-target}/test-' + TIER + '"' } }} --workspace --all-features --locked --lib --bins --tests -- {{ARGS}}
+  {{ if TIER == "fast" { "PROPTEST_CASES=${PROPTEST_CASES:-32}" } else { "" } }} RAGU_TEST_TIER={{TIER}} cargo test --profile fast-test {{ if TIER == "fast" { "" } else { '--target-dir "${CARGO_TARGET_DIR:-target}/test-' + TIER + '"' } }} --workspace --all-features --locked --doc -- {{ARGS}}
+
+# fails on any fast-tier test that takes 5 s or more (test-split.yml); `--slow SECONDS` moves the limit
 [group('dev')]
 test_split *ARGS:
   python3 scripts/check_test_split.py {{ARGS}}
 
-# before pushing: rustfmt, clippy and the fast suite; `lint` adds the remaining static checks CI runs
+# before pushing: rustfmt, clippy and the fast tier
 [group('dev')]
 pre_push: fmt_check check test
-
-# Tests omitted by `just test` declare `not(ragu_pcd_fast_tests)` at their
-# function or module. Integration targets whose tests all prove declare it
-# at the crate root. `just t`, `just t_in` and CI build without this cfg.
 
 # static checks CI enforces: rustfmt, every clippy configuration, rustdoc, QA source checks, book
 [group('dev')]
@@ -231,15 +228,13 @@ _book_build: _book_setup
 
 # every CI check runnable on this machine, serially; only the Windows/macOS matrix legs are left out. Expect well over an hour.
 [group('ci')]
-ci_local: lint ci_test_all ci_test_default ci_corruption ci_debug proptests_fast ci_bitrot ci_fuzz_harness backend_lane ci_fixtures ci_fv ci_supply_chain
+ci_local: lint test_ci ci_test_default ci_corruption ci_debug proptests_fast ci_bitrot ci_fuzz_harness backend_lane ci_fixtures ci_fv ci_supply_chain
   @echo "All CI checks passed!"
 
-# full test suite, all features (rust.yml: all-feature)
-[group('ci')]
-ci_test_all:
-  cargo test --release --all --locked --all-features
+# The all-feature job (rust.yml: all-feature) runs the tests `just test_ci`
+# runs.
 
-# full test suite, default features (rust.yml: default-feature)
+# the ci tier with default features (rust.yml: default-feature)
 [group('ci')]
 ci_test_default:
   cargo test --release --all --locked
@@ -332,8 +327,8 @@ _supply_chain_setup: _install_binstall
 [group('backend')]
 backend_clippy:
   cargo clippy -p ragu_acceleration --lib --tests --no-default-features -- -D warnings
-  RAGU_PCD_NIGHTLY_TESTS=1 cargo clippy -p ragu_pcd --lib --tests --benches --no-default-features -- -D warnings
-  RAGU_PCD_NIGHTLY_TESTS=1 cargo clippy -p ragu_pcd --no-default-features --test online_fp_oracles -- -D warnings
+  RAGU_TEST_TIER=full cargo clippy -p ragu_pcd --lib --tests --benches --no-default-features -- -D warnings
+  RAGU_TEST_TIER=full cargo clippy -p ragu_pcd --no-default-features --test online_fp_oracles -- -D warnings
   CLIPPY_CONF_DIR=qa/backend cargo clippy -p ragu_pcd --lib --no-deps --all-features -- -D clippy::disallowed_methods
 
 # backend lane: the PCD end-to-end equivalence, serially

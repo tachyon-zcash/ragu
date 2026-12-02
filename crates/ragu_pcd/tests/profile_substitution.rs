@@ -521,7 +521,7 @@ where
         let (parent, ()) = receiver.fuse(&mut rng, Sum, (), local.clone(), local.clone())?;
         assert_eq!(*parent.data(), local_value + local_value);
         check_both_verifiers(&receiver, &parent, true, &mut rng)?;
-        #[cfg(ragu_pcd_nightly_tests)]
+        #[cfg(ragu_tier_full)]
         if CHECK_GRANDPARENTS {
             let (grandparent, ()) = receiver.fuse(&mut rng, Sum, (), parent, local.clone())?;
             check_both_verifiers(&receiver, &grandparent, true, &mut rng)?;
@@ -536,7 +536,7 @@ where
             let (parent, ()) = receiver.fuse(&mut rng, Sum, (), left, right)?;
             assert_eq!(*parent.data(), foreign_value + local_value);
             check_both_verifiers(&receiver, &parent, false, &mut rng)?;
-            #[cfg(ragu_pcd_nightly_tests)]
+            #[cfg(ragu_tier_full)]
             if CHECK_GRANDPARENTS {
                 let (left, right) = if foreign_on_left {
                     (parent, local.clone())
@@ -559,7 +559,7 @@ fn twin_accepts_standard_payloads_only_with_the_same_registries() -> Result<()> 
     check_standard_payloads_in_twin::<false>()
 }
 
-#[cfg(ragu_pcd_nightly_tests)]
+#[cfg(ragu_tier_full)]
 #[test]
 #[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
 fn twin_checks_standard_registry_tags_through_two_generations() -> Result<()> {
@@ -577,7 +577,7 @@ fn check_standard_payloads_in_twin<const CHECK_GRANDPARENTS: bool>() -> Result<(
 
 /// The converse of
 /// [`twin_accepts_standard_payloads_only_with_the_same_registries`].
-#[cfg(ragu_pcd_nightly_tests)]
+#[cfg(ragu_tier_full)]
 #[test]
 #[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
 fn standard_accepts_twin_payloads_only_with_the_same_registries() -> Result<()> {
@@ -594,7 +594,7 @@ fn weaker_profile_cannot_bypass_standard_constraints() -> Result<()> {
     check_weaker_payloads_in_standard::<false>()
 }
 
-#[cfg(ragu_pcd_nightly_tests)]
+#[cfg(ragu_tier_full)]
 #[test]
 #[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
 fn standard_rejects_a_weaker_profile_through_two_generations() -> Result<()> {
@@ -618,7 +618,7 @@ fn standard_cannot_substitute_for_a_weaker_profile() -> Result<()> {
     check_standard_payloads_in_weaker_profile::<false>()
 }
 
-#[cfg(ragu_pcd_nightly_tests)]
+#[cfg(ragu_tier_full)]
 #[test]
 #[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
 fn weaker_profile_rejects_standard_through_two_generations() -> Result<()> {

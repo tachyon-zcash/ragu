@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Check that `just test` stays short.
 
-Slow tests declare `not(ragu_pcd_fast_tests)` in their source. This script
-runs the command `just test` runs, with libtest's per-test timing, and fails
-if a test takes `--slow` seconds or more (default 5). Integration targets
-declared with `test = false` remain opt-in CI suites.
+Tests outside the fast tier declare `ragu_tier_ci` in source. This
+script runs the command `just test` runs, with libtest's per-test timing,
+and fails if a test takes `--slow` seconds or more (default 5). Integration
+targets declared with `test = false` remain opt-in CI suites.
 
 Only the Python standard library is required.
 """
@@ -23,11 +23,12 @@ ROOT = Path(__file__).resolve().parent.parent
 # stable test binary accepts when `RUSTC_BOOTSTRAP` is set. Setting it for
 # Cargo would rerun the build scripts that read it, such as proc-macro2's,
 # and rebuild everything above them, so a runner sets it for the test
-# binaries alone.
-TIMING_ARGS = ["-Zunstable-options", "--report-time", "--format", "json"]
+# binaries alone. Tests run one at a time, so a test's time is its own and
+# not its neighbours' contention for the machine.
+TIMING_ARGS = ["-Zunstable-options", "--report-time", "--format", "json", "--test-threads=1"]
 
 # Cargo's line before each test binary, such as
-# `Running unittests src/lib.rs (target/fast-suite/fast-test/deps/ragu_pcd-0123abcd)`.
+# `Running unittests src/lib.rs (target/fast-test/deps/ragu_pcd-0123abcd)`.
 RUNNING = re.compile(r"^\s*Running (?:unittests )?(\S+) \((\S+)\)\s*$")
 
 
@@ -60,10 +61,11 @@ def time_fast_suite():
     host = re.search(r"^host: (\S+)$", run("rustc", "-vV").stdout, re.MULTILINE).group(1)
     variable = "CARGO_TARGET_" + re.sub(r"\W", "_", host).upper() + "_RUNNER"
     print(f"$ {command}", file=sys.stderr, flush=True)
+    # Uncolored, so that `RUNNING` matches Cargo's lines on CI too.
     process = subprocess.Popen(
         ["sh", "-c", command],
         cwd=ROOT,
-        env={**os.environ, variable: runner()},
+        env={**os.environ, variable: runner(), "CARGO_TERM_COLOR": "never"},
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
@@ -112,7 +114,7 @@ def main():
         if seconds >= args.slow:
             problems.append(
                 f"`{name}` ({binary}) took {seconds:.1f} s in `just test`; "
-                "mark its test or module with `#[cfg(not(ragu_pcd_fast_tests))]`"
+                "mark its test or module with `#[cfg(ragu_tier_ci)]`"
             )
 
     prefix = "::error::" if os.environ.get("GITHUB_ACTIONS") == "true" else "error: "

@@ -652,7 +652,7 @@ fn check_reservations<C: ProfiledCycle, const HEADER_SIZE: usize>(params: &C::Pa
 /// Every claim of every pageable circuit, paged or whole, sums stages its
 /// circuit reserves, each once and none sharing gates, and leaves out only
 /// stages whose wires the circuit reads none of.
-#[cfg(not(ragu_pcd_fast_tests))]
+#[cfg(ragu_tier_ci)]
 #[test]
 fn claims_sum_the_stages_their_circuits_reserve() {
     let params = crate::pasta::baked();

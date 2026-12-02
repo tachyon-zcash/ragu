@@ -106,7 +106,7 @@ jobs:
       - name: Run PCD backend clippy
         if: matrix.os == 'ubuntu-latest'
         env:
-          RAGU_PCD_NIGHTLY_TESTS: "1"
+          RAGU_TEST_TIER: "full"
         run: |
           cargo clippy -p ragu_pcd --lib --tests --benches --no-default-features -- -D warnings
           cargo clippy -p ragu_pcd --no-default-features --test online_fp_oracles -- -D warnings

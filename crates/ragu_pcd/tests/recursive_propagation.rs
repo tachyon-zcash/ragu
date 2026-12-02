@@ -223,7 +223,7 @@ pub(crate) mod support {
         })
     }
 
-    #[cfg(not(ragu_pcd_fast_tests))]
+    #[cfg(ragu_tier_ci)]
     #[test]
     #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
     fn reused_application_preserves_proofs_and_rng_consumption() {
@@ -969,7 +969,7 @@ mod accumulator {
     proptest! {
         #![proptest_config(support::config())]
 
-        #[cfg(not(ragu_pcd_fast_tests))]
+        #[cfg(ragu_tier_ci)]
         #[test]
         #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
         fn rescaled_accumulators_reject_through_parent_and_grandparent(
@@ -1123,7 +1123,7 @@ mod endpoints {
     proptest! {
         #![proptest_config(support::config())]
 
-        #[cfg(not(ragu_pcd_fast_tests))]
+        #[cfg(ragu_tier_ci)]
         #[test]
         #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
         fn coordinated_endpoints_reject_through_parent_and_grandparent(
@@ -1405,7 +1405,7 @@ mod timing {
     proptest! {
         #![proptest_config(support::config())]
 
-        #[cfg(not(ragu_pcd_fast_tests))]
+        #[cfg(ragu_tier_ci)]
         #[test]
         #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
         fn later_witnesses_cannot_replace_transcript_bound_points(
@@ -1716,7 +1716,7 @@ mod commitments {
     proptest! {
         #![proptest_config(support::config())]
 
-        #[cfg(not(ragu_pcd_fast_tests))]
+        #[cfg(ragu_tier_ci)]
         #[test]
         #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
         fn nested_commitments_bind_challenges_and_walks(

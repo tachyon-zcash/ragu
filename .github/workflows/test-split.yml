@@ -1,16 +1,11 @@
 name: Test split
 
-# Slow tests declare `not(ragu_pcd_fast_tests)` in source. Every week, and on
-# pull requests that change the fast suite, check that no test it runs takes
-# five seconds or more (`just test_split`).
+# Tests outside the fast tier carry `ragu_tier_ci`. Every week, check that
+# no test the fast tier runs takes 20 s or more (`just test_split`). The
+# runner is slower than a development machine, where the limit is 5 s, and
+# its timings vary too much to gate pull requests on: the same test took
+# 15.5 s on one run and 8.3 s on another.
 on:
-  pull_request:
-    paths:
-      - 'justfile'
-      - 'scripts/check_test_split.py'
-      - '.github/workflows/test-split.yml'
-      - 'crates/ragu_pcd/src/**'
-      - 'crates/ragu_pcd/tests/**'
   schedule:
     - cron: '41 5 * * 1'
   workflow_dispatch:
@@ -19,7 +14,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: Test split-${{ github.event.pull_request.number || github.ref }}
+  group: Test split-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -37,4 +32,4 @@ jobs:
           cache-suffix: test-split
           cargo-tools: just@1.43.1
       - name: Check the test split
-        run: just test_split
+        run: just test_split --slow 20

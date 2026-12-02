@@ -1,4 +1,4 @@
-#![cfg(not(ragu_pcd_fast_tests))]
+#![cfg(ragu_tier_ci)]
 
 //! A wallet proof's round trip through an aggregator.
 //!

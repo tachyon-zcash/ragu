@@ -1,5 +1,5 @@
 //! Reproducible shape, circuit and wire costs. Print them with
-//! `just t source_oracle_cost_census --nocapture`.
+//! `just test_ci source_oracle_cost_census --nocapture`.
 
 use ragu_circuits::{
     polynomials::{R, Rank},

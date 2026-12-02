@@ -878,7 +878,7 @@ fn check_noncanonical_unit_children<const CHECK_GRANDPARENTS: bool>() {
                     .unwrap(),
                 "{origin}/{mutation}: parent must reject",
             );
-            #[cfg(ragu_pcd_nightly_tests)]
+            #[cfg(ragu_tier_full)]
             if CHECK_GRANDPARENTS {
                 let (grandparent, ()) = app
                     .fuse(&mut rng, UnitStep, (), parent.clone(), parent)
@@ -898,7 +898,7 @@ fn noncanonical_unit_children_reject_through_parent() {
     check_noncanonical_unit_children::<false>();
 }
 
-#[cfg(ragu_pcd_nightly_tests)]
+#[cfg(ragu_tier_full)]
 #[test]
 #[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
 fn noncanonical_unit_children_reject_through_two_generations() {

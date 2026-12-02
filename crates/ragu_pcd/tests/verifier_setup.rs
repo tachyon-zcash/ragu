@@ -326,7 +326,7 @@ fn standard_verifier_uses_its_registered_application_circuits() -> Result<()> {
     check_application_circuits::<Standard>()
 }
 
-#[cfg(ragu_pcd_nightly_tests)]
+#[cfg(ragu_tier_full)]
 #[test]
 #[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
 fn twin_verifier_uses_its_registered_application_circuits() -> Result<()> {
