@@ -79,6 +79,8 @@ pub struct StageBuilder<
 > {
     driver: &'a mut D,
     on_finish: fn(&mut D),
+    #[cfg(feature = "test-utils")]
+    reserved: Option<&'a [[D::Wire; 4]]>,
     _marker: PhantomData<(&'dr (), R, Current, Target)>,
 }
 
@@ -90,7 +92,18 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Target: Stage<D::F, R>>
         StageBuilder {
             driver,
             on_finish,
+            #[cfg(feature = "test-utils")]
+            reserved: None,
             _marker: PhantomData,
+        }
+    }
+
+    /// Binds the chain to gate rows already allocated by the composer.
+    #[cfg(feature = "test-utils")]
+    pub(crate) fn over_reserved(driver: &'a mut D, reserved: &'a [[D::Wire; 4]]) -> Self {
+        Self {
+            reserved: Some(reserved),
+            ..Self::new(driver, |_| {})
         }
     }
 
@@ -128,6 +141,8 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Target: Stage<D::F, R>>
             StageBuilder {
                 driver: self.driver,
                 on_finish: self.on_finish,
+                #[cfg(feature = "test-utils")]
+                reserved: self.reserved,
                 _marker: PhantomData,
             },
         ))
@@ -299,12 +314,15 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
             StageBuilder {
                 driver: self.driver,
                 on_finish: self.on_finish,
+                #[cfg(feature = "test-utils")]
+                reserved: self.reserved,
                 _marker: PhantomData,
             },
         ))
     }
 
-    /// The wires of the next stage's `num_gates` gates, freshly allocated.
+    /// The wires of the next stage's `num_gates` gates: freshly allocated,
+    /// or the next reserved rows when the chain is bound to a composer's.
     fn stage_wires(
         &mut self,
         num_wires: usize,
@@ -313,6 +331,25 @@ impl<'a, 'dr, D: Driver<'dr>, R: Rank, Current: Stage<D::F, R>, Target: Stage<D:
         num_gates: usize,
     ) -> Result<Vec<D::Wire>> {
         let mut wires = Vec::with_capacity(num_wires);
+        #[cfg(feature = "test-utils")]
+        if let Some(reserved) = self.reserved {
+            // A chain's stages are configured in order, so each takes the
+            // rows after its parent's, as it does when allocating them.
+            let (gates, rest) = reserved.split_at_checked(num_gates).ok_or_else(|| {
+                ragu_core::Error::InvalidWitness("stage exceeds its reserved wires".into())
+            })?;
+            self.reserved = Some(rest);
+            let (packed, linear) = gates.split_at(packed);
+            wires.extend(packed.iter().flatten().cloned());
+            wires.extend(
+                linear
+                    .iter()
+                    .flat_map(|[a, _, _, d]| [a.clone(), d.clone()]),
+            );
+            wires.truncate(num_wires);
+            return Ok(wires);
+        }
+
         for _ in 0..packed {
             wires.extend(reserve_gate(self.driver)?);
         }
