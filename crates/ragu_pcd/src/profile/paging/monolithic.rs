@@ -21,8 +21,10 @@ use super::{native, nested};
 use crate::profile::{Profile, Profiled};
 
 mod placement;
+mod reference;
 mod replay;
 pub use placement::{Page, Plan};
+pub use reference::check_reference;
 pub use replay::PageCircuit;
 
 const ERROR: &[&str] = &["binding", "preamble", "outer_error", "inner_error"];

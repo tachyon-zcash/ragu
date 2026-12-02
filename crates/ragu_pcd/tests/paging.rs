@@ -94,6 +94,69 @@ fn every_circuit_in_pages_proves_and_verifies() -> Result<()> {
     proves_and_verifies!(PagedEverything)
 }
 
+/// The wallet Fuse on selective-stage pages (see
+/// [`monolithic`](ragu_pcd::profile::paging::monolithic)). The pages take a
+/// proof's assignment, give the source circuits' public outputs and pass
+/// the reference check's probes, and the nested stages that other code
+/// finds by position stay where the circuits have them.
+#[test]
+fn wallet_fuse_replays_on_selective_stage_pages() -> Result<()> {
+    use ragu_pcd::profile::paging::monolithic::{self, Plan, Section};
+    use udon::field::Field;
+
+    // The wallet's header size.
+    const WALLET_HEADER_SIZE: usize = 19;
+
+    /// The plan with the fewest pages the search finds, starting from the
+    /// fewest that could hold the sections' gates.
+    fn pack<F: Field>(sections: &[Section<F>]) -> Result<Plan<F>> {
+        let gates: usize = sections
+            .iter()
+            .flat_map(|section| &section.relation.components)
+            .map(|component| component.gates.len())
+            .sum();
+        let fewest = gates.div_ceil(WalletRank::blind_gate() - 1);
+        let most = sections.len() + 3;
+        (fewest..most)
+            .map(|pages| Plan::build(sections, pages))
+            .find(Result::is_ok)
+            .unwrap_or_else(|| Plan::build(sections, most))
+    }
+
+    let pasta = ragu_pcd::pasta::baked();
+    let source = monolithic::fuse::<Standard, WALLET_HEADER_SIZE>(pasta, 3)?;
+    let native = pack(&source.native)?;
+    let nested = pack(&source.nested)?;
+
+    // The native circuits recompute the `challenges` commitment at its
+    // gates, and an application the `bridge_hash` commitment at its own.
+    for name in ["bridge_hash", "challenges"] {
+        let source_gates = source
+            .nested
+            .iter()
+            .flat_map(|section| &section.stages)
+            .find_map(|(stage, gates)| (*stage == name).then_some(gates))
+            .expect("a stage of the nested circuits");
+        assert_eq!(
+            nested.stages().get(name),
+            Some(source_gates),
+            "{name} moved"
+        );
+    }
+
+    let poseidon_params = Pasta::circuit_poseidon(pasta);
+    let app = ApplicationBuilder::<Pasta, WalletRank, WALLET_HEADER_SIZE>::new()
+        .register(WitnessLeaf { poseidon_params })?
+        .register(Hash2 { poseidon_params })?
+        .register(Merge2 { poseidon_params })?
+        .finalize(pasta)?;
+    let mut rng = StdRng::seed_from_u64(0x1053);
+    let (leaf, _) = app.seed(&mut rng, WitnessLeaf { poseidon_params }, Fp::from(42))?;
+    let (node, _) = app.fuse(&mut rng, Hash2 { poseidon_params }, (), leaf.clone(), leaf)?;
+    assert!(app.verify_uncompressed(&node, &mut rng)?);
+    monolithic::check_reference(&app, &source, &native, &nested, node.proof(), &mut rng)
+}
+
 /// Prints how the profile's internal circuits size up and how the profile
 /// cuts them, or `$cuts` does for the circuits it names. Run it with
 /// `cargo test -p ragu_pcd --all-features --test paging census -- --ignored --nocapture`.
