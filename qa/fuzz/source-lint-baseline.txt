@@ -62,7 +62,7 @@ RAGU005|crates/ragu_pcd/src/decompress/common.rs|1818|A claim's kind is fixed by
 RAGU005|crates/ragu_pcd/src/decompress/gadgets.rs|328|A claim's kind is fixed by the protocol's claim list, never by the witness.
 RAGU005|crates/ragu_pcd/src/decompress/common.rs|1844|Which of a wire binding's values the registry gives is fixed by the side's code; the instance supplies the others.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|391|The profile's extension is a constant of the profile: without a statement circuit nothing is computed and the value is absent, with one the same gates run for every proof.
-RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|277|Whether a profile's extension binds, and so has points, is a constant of the profile: without one nothing is computed and the value is absent, with one the same gates run for every proof.
+RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|278|Whether a profile's extension binds, and so has points, is a constant of the profile: without one nothing is computed and the value is absent, with one the same gates run for every proof.
 RAGU005|crates/ragu_pcd/src/step/oracles.rs|244|A second opening of the same slot is a structural API misuse by the step: which slots a step opens is fixed by its circuit, not by witness values.
 RAGU005|crates/ragu_pcd/src/step/oracles.rs|286|Which output slots the step left unopened is structural: the step opens the same slots every synthesis, so the same slots are held to one.
 RAGU005|crates/ragu_pcd/src/step/oracles.rs|302|Which slots the step left unopened is structural: the step opens the same slots every synthesis, so the same slots are opened at zeta.
@@ -70,16 +70,16 @@ RAGU005|crates/ragu_pcd/src/profile/online/circuit.rs|440|Wire counts are checke
 RAGU005|crates/ragu_pcd/src/profile/online/circuit.rs|452|The opening descriptor is fixed by the profile at setup; it selects a constant, challenge wire or staged point without inspecting witness values.
 RAGU005|crates/ragu_pcd/src/profile/online/circuit.rs|496|The exponent is a profile layout length fixed at setup; a zero exponent returns the value unchanged without inspecting witness values.
 RAGU005|crates/ragu_pcd/src/profile/online/circuit.rs|502|Square-and-multiply branches on the bits of the setup-fixed exponent, a profile layout length, never on witness values.
-RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|521|The profile fixes at setup whether either online batch exists; a profile with neither reuses the unified target without adding gates, and any other always synthesizes the same targets.
+RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|522|The profile fixes at setup whether either online batch exists; a profile with neither reuses the unified target without adding gates, and any other always synthesizes the same targets.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|360|The profile fixes at setup whether the nested online batch exists; a layout without one reuses its unified target, and any other always exports every declared point.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|286|The profile fixes whether any online batch export exists at setup; a profile without one reuses its unified target, and a profile with one always synthesizes the same compute-v target.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|322|The profile fixes whether the native private helper exists at setup; inactive profiles have no helper target, and active profiles always synthesize the same challenge, sum and commitment target.
-RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|541|The profile fixes whether the nested helper exists: native-only layouts still export stage points from compute-v and then omit only the absent helper target.
-RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|535|The nested mesh is fixed by the profile at setup; every active proof exports the same four inherited coordinate wires, without a witness-controlled activation flag.
+RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|542|The profile fixes whether the nested helper exists: native-only layouts still export stage points from compute-v and then omit only the absent helper target.
+RAGU005|crates/ragu_pcd/src/internal/shared/ky.rs|536|The nested mesh is fixed by the profile at setup; every active proof exports the same four inherited coordinate wires, without a witness-controlled activation flag.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|302|The native mesh is fixed by the profile at setup; its target always includes both inherited coordinate pairs from the common helper metadata.
 RAGU005|crates/ragu_pcd/src/internal/native/stages/preamble.rs|307|The nested mesh is fixed by the profile at setup; its carry target always includes both inherited walk commitments and cannot be disabled by a witness.
 RAGU005|crates/ragu_pcd/src/step/internal/decompress.rs|135|The profile fixes whether decompression opens the application output slots when the step circuit is registered.
 RAGU005|crates/ragu_pcd/src/internal/nested/circuits/batch_eval.rs|188|The profile determines whether its nested online openings contribute to the fold.
 RAGU005|crates/ragu_pcd/src/internal/native/circuits/bind_challenges.rs|89|The fixed challenge-stage positions select which instance slot to read.
 RAGU005|crates/ragu_pcd/src/internal/nested/circuits/batch_eval.rs|208|The profile determines whether its nested online polynomials contribute to the fold.
-RAGU004|crates/ragu_pcd/src/internal/native/circuits/transcript.rs|286|Reading the bridge-hash commitment allocates and exports its public instance slot. The transcript deliberately absorbs only the other bridge commitments.
+RAGU004|crates/ragu_pcd/src/internal/native/circuits/transcript.rs|287|Reading the bridge-hash commitment allocates and exports its public instance slot. The transcript deliberately absorbs only the other bridge commitments.
