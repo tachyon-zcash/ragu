@@ -175,13 +175,11 @@ impl<R: Rank> StageMask<R> {
     ///
     /// The result has `4 × num_gates` non-zero entries, two fewer for a
     /// final mask (vs `4(n - 1) - 2` for the full mask projection).
-    fn notch_project<F: Field>(&self, p: F) -> sparse::Polynomial<F, R> {
-        if self.num_gates == 0 || p == F::ZERO {
+    fn project_span<F: Field>(p: F, g: usize, m: usize) -> sparse::Polynomial<F, R> {
+        if m == 0 || p == F::ZERO {
             return sparse::Polynomial::default();
         }
         let n = R::n();
-        let g = self.skip_gates;
-        let m = self.num_gates;
         let mut view = sparse::View::<F, R, _>::wiring();
         view.d.resize(g + m, F::ZERO);
         view.a.resize(g + m, F::ZERO);
@@ -206,7 +204,7 @@ impl<R: Rank> StageMask<R> {
         }
 
         // The global mask already leaves these two wires out.
-        if self.holds_blind_gate() {
+        if g + m == R::n() {
             view.a[R::blind_gate()] = F::ZERO;
             view.d[R::blind_gate()] = F::ZERO;
         }
@@ -214,9 +212,8 @@ impl<R: Rank> StageMask<R> {
         view.build()
     }
 
-    /// Whether this mask's gates reach the blind gate, as a final mask's do.
-    fn holds_blind_gate(&self) -> bool {
-        self.num_gates > 0 && self.skip_gates + self.num_gates == R::n()
+    fn notch_project<F: Field>(&self, p: F) -> sparse::Polynomial<F, R> {
+        Self::project_span(p, self.skip_gates, self.num_gates)
     }
 }
 
@@ -242,16 +239,18 @@ impl<F: Field, R: Rank> WiringObject<F, R> for StageMask<R> {
         let xy = x * y;
         let xy_2n = xy.pow_u64(2 * R::n() as u64);
 
-        let gsum = geometric_sum(xy, self.num_gates);
-        let skip = xy.pow_u64(self.skip_gates as u64);
-        let tail = xy.pow_u64((2 * R::n() - self.skip_gates - self.num_gates) as u64);
-
-        let notch = (F::ONE + xy_2n) * (skip + tail) * gsum;
-        if self.holds_blind_gate() {
-            blind_wires::<F, R>(xy) - notch
-        } else {
-            -notch
-        }
+        let span = |g, m| {
+            let gsum = geometric_sum(xy, m);
+            let skip = xy.pow_u64(g as u64);
+            let tail = xy.pow_u64((2 * R::n() - g - m) as u64);
+            let notch = (F::ONE + xy_2n) * (skip + tail) * gsum;
+            if m > 0 && g + m == R::n() {
+                blind_wires::<F, R>(xy) - notch
+            } else {
+                -notch
+            }
+        };
+        span(self.skip_gates, self.num_gates)
     }
 
     fn sx(
