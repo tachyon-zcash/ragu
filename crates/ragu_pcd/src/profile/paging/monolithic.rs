@@ -20,6 +20,9 @@ use udon::field::Field;
 use super::{native, nested};
 use crate::profile::{Profile, Profiled};
 
+mod placement;
+pub use placement::{Page, Plan};
+
 const ERROR: &[&str] = &["binding", "preamble", "outer_error", "inner_error"];
 const EVAL: &[&str] = &["binding", "preamble", "query", "eval"];
 const NATIVE_WALK: &[&str] = &[
