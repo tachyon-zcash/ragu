@@ -1406,6 +1406,10 @@ pub fn nested_walk_census<C: super::ProfiledCycle, R: Rank>() -> Result<Vec<Sizi
         .collect()
 }
 
+/// Experimental whole-Fuse paging with selective stage loads.
+#[cfg(feature = "test-utils")]
+pub mod monolithic;
+
 #[cfg(all(test, feature = "unstable-fuzzing"))]
 #[path = "../../tests/profile_paging.rs"]
 mod tests;
