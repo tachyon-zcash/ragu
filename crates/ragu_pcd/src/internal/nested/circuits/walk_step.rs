@@ -11,9 +11,10 @@
 //! point, checks the incomplete additions' denominators are nonzero,
 //! and equates the result to the interstitial for this batch.
 //!
-//! The circuit has an empty public instance. The [nested fold](super::fold)
-//! checks the shared point and endoscalar contracts and binds those values
-//! to the bridge stages and challenge.
+//! The circuit has an empty public instance. The nested
+//! [`revdot_fold`](super::revdot_fold) checks the shared point and
+//! endoscalar contracts and binds those values to the bridge stages and
+//! challenge.
 
 use super::super::{Endoscalings, NumPoints, stages::bridge_hash};
 use crate::internal::endoscalar;

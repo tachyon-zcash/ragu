@@ -36,8 +36,8 @@ stage polynomials.
 
 | Side | Circuit Polynomials | Stage Polynomials |
 |---|---|---|
-| native, 22 | `Transcript`, `Fold`, `BatchEval`, `BindChallenges(0)`, `FinalWalkStep`, `WalkStep(0..=5)` | `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsPreamble`, `PointsRegistryWx`, `PointsAb`, `PointsF`, `PointsWalk` |
-| nested, 21 | `WalkStep(0..=7)`, `Fold` | `EndoscalarStage`, `PointsStage`, `BridgePreamble`, `BridgeHash`, `BridgeSPrime`, `BridgeInnerError`, `BridgeOuterError`, `BridgeAB`, `BridgeQuery`, `BridgeF`, `BridgeEval`, `ChallengeStage` |
+| native, 22 | `Transcript`, `RevdotFold`, `BatchEval`, `BindChallenges(0)`, `FinalWalkStep`, `WalkStep(0..=5)` | `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsPreamble`, `PointsRegistryWx`, `PointsAb`, `PointsF`, `PointsWalk` |
+| nested, 21 | `WalkStep(0..=7)`, `RevdotFold` | `EndoscalarStage`, `PointsStage`, `BridgePreamble`, `BridgeHash`, `BridgeSPrime`, `BridgeInnerError`, `BridgeOuterError`, `BridgeAB`, `BridgeQuery`, `BridgeF`, `BridgeEval`, `ChallengeStage` |
 
 Each polynomial is stored with its commitment, $R[\cdot] \in \E_q$ for a native
 one and $R_q[\cdot] \in \E_p$ for a nested one. A fuse draws the
@@ -116,7 +116,7 @@ commitment it names.
 | `mu` | 12 | $\mu$ | `transcript` |
 | `bridge_outer_error_commitment` | 13, 14 | $R_q[\texttt{BridgeOuterError}]$ | `transcript` |
 | `mu_prime` | 15 | $\mu'$ | `transcript` |
-| `c` | 16 | $c$ | `fold` |
+| `c` | 16 | $c$ | `revdot_fold` |
 | `bridge_ab_commitment` | 17, 18 | $R_q[\texttt{BridgeAB}]$ | `transcript` |
 | `x` | 19 | $x$ | `transcript` |
 | `bridge_query_commitment` | 20, 21 | $R_q[\texttt{BridgeQuery}]$ | `transcript` |
@@ -134,9 +134,9 @@ commitment it names.
 
 In particular, `transcript` exposes `bridge_hash_commitment` without absorbing
 it. Before $y$, `BridgeSPrime` fixes the native preamble's copy of its
-coordinates. Native `fold` equates that copy with the unified point. A
-parent's native `fold`, or the terminal verifier for a root, binds that point to
-the `BridgeHash` stage commitment.
+coordinates. Native `revdot_fold` equates that copy with the unified point. A
+parent's native `revdot_fold`, or the terminal verifier for a root, binds that
+point to the `BridgeHash` stage commitment.
 
 The instance polynomial of a circuit whose public output is this instance alone
 is
@@ -172,15 +172,15 @@ same superscript, as in $w^{(i)}$, $c^{(i)}$ and $v^{(i)}$.
 
 ## Nested Unified Instance {#nested-unified}
 
-The nested `Fold` circuit uses the nested
+The nested `RevdotFold` circuit uses the nested
 unified instance, of five scalars and $16$ points of $\E_q$.
 
 | Slot | Value | Constrained By |
 |---|---|---|
-| `c` | $c_q$ | `Fold` |
-| `v` | $v_q$ | `Fold` |
-| `x`, `y`, `u` | $x_q$, $y_q$, $u_q$ | `Fold` |
-| `exported` | $E_0, \dots, E_{15}$ | `Fold` |
+| `c` | $c_q$ | `RevdotFold` |
+| `v` | $v_q$ | `RevdotFold` |
+| `x`, `y`, `u` | $x_q$, $y_q$, $u_q$ | `RevdotFold` |
+| `exported` | $E_0, \dots, E_{15}$ | `RevdotFold` |
 
 The exported points are the native commitments that a parent's nested walk
 consumes. The bridge stages of this fuse hold each of them except $P$, which is

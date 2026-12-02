@@ -76,7 +76,7 @@
 //!
 //! When Bootstrap consumes two dummy children, their claims are not
 //! satisfied, and the prover witnesses whatever $c_n$ its folded accumulator
-//! has, exactly as the native `fold` allows. The layer-one
+//! has, exactly as the native `revdot_fold` allows. The layer-one
 //! equalities remain enforced; only the final $c_n$ comparison is waived.
 //! The verdict is the sign the challenge stage carries. No nested circuit
 //! constrains that wire:

@@ -57,16 +57,16 @@
 //!
 //! In the direction column, the bold hop is the side the stage lives on.
 //!
-//! | stages          | holds                     | purpose               | how it's bound        |
-//! |-----------------|---------------------------|-----------------------|-----------------------|
-//! | bridge          | $E_q$ points + scalars    | transcript absorption | transcript absorbs it |
-//! | points (native) | $E_p$ points + endoscalar | native walk, bindings | a bridge carries it   |
-//! | points (nested) | $E_q$ points              | nested walk           | [`fold`] ties it  |
+//! | stages          | holds                     | purpose               | how it's bound          |
+//! |-----------------|---------------------------|-----------------------|-------------------------|
+//! | bridge          | $E_q$ points + scalars    | transcript absorption | transcript absorbs it   |
+//! | points (native) | $E_p$ points + endoscalar | native walk, bindings | a bridge carries it     |
+//! | points (nested) | $E_q$ points              | nested walk           | [`revdot_fold`] ties it |
 //!
 //! Commitment fields are named for their curve: `native_*` on the host
 //! curve ($E_q$), `nested_*` and `bridge_*` on the nested curve ($E_p$).
 //!
-//! [`fold`]: nested::circuits::fold
+//! [`revdot_fold`]: nested::circuits::revdot_fold
 //! [`Oracles::bridge_hash`]: crate::step::Oracles::bridge_hash
 
 /// Compile-time helpers for building the index lists' constant arrays.

@@ -161,9 +161,10 @@ curves, see the [detailed Fuse PIOP](../iop.md).
     interstitial, which `walk_step` (final) checks.
 40. Assemble the [native unified instance](proof.md#native-unified) with
     $c = \revdot{A}{B}$ and $v = p(u)$. Compute the traces of `transcript`,
-    `fold`, `batch_eval`, `bind_challenges`, and `walk_step` (final).
+    `revdot_fold`, `batch_eval`, `bind_challenges`, and `walk_step` (final).
 41. Assemble the [nested unified instance](proof.md#nested-unified) with
-    $c_q = \revdot{A_q}{B_q}$ and $v_q = p_q(u_q)$. Compute the trace of `Fold`.
+    $c_q = \revdot{A_q}{B_q}$ and $v_q = p_q(u_q)$. Compute the trace of
+    `RevdotFold`.
 42. Compute every commitment not yet computed and output $\pi$. The proof keeps
     the accumulator, the frontier and the auxiliary data of the
     [proof page](proof.md). It does not keep $r[\texttt{Application}]$,
@@ -212,6 +213,6 @@ and the table names them by path inside it.
 | opening lists and batch | [Batched Opening](batch.md) | `internal::native::circuits::batch_eval`, `internal::nested::pcs`, `fuse::_08_f` |
 | walks | [Walks](walks.md) | `internal::endoscalar`, `internal::native::circuits::walk_step`, `fuse::_10_p` |
 | stages of a fuse | [Stage Contents](stage_contents.md) | `internal::native::stages`, `internal::nested::stages` |
-| transcript and challenge binding | [Transcript](cycle.md#transcript), [Challenge Stage Commitment](stage_contents.md#challenge-stage) | `internal::transcript`, and `transcript`, `bind_challenges` and `fold` in `internal::native::circuits` |
+| transcript and challenge binding | [Transcript](cycle.md#transcript), [Challenge Stage Commitment](stage_contents.md#challenge-stage) | `internal::transcript`, and `transcript`, `bind_challenges` and `revdot_fold` in `internal::native::circuits` |
 | procedure | [Procedure](#procedure) | `fuse`, one file per phase from `_01_application` to `_11_circuits` |
 | decider | [Decider](decider.md) | `verify`, as `Application::verify_uncompressed` |

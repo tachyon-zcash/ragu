@@ -26,7 +26,7 @@ the circuit unsatisfiable.
 | Circuit | Index | Last Stage | Loaded Enforced | Loaded Unenforced |
 |---|---|---|---|---|
 | `transcript` | 0 | `outer_error` | | `preamble`, `outer_error` |
-| `fold` | 1 | `inner_error` | `outer_error`, `inner_error` | `points::BindingStage`, `preamble` |
+| `revdot_fold` | 1 | `inner_error` | `outer_error`, `inner_error` | `points::BindingStage`, `preamble` |
 | `batch_eval` | 2 | `eval` | `preamble` | `query`, `eval` |
 | `bind_challenges[k]` | $3 + k$ | `eval` | | `preamble`, `query`, `eval` |
 | `walk_step` (final) | 4 | `points::WalkStage` | | all six points stages |
@@ -83,7 +83,7 @@ commitment $R_q[\cdot]$ of the bridge stage of the same name, and the
 10. Absorb `bridge_f_commitment` and squeeze $u$.
 11. Absorb `bridge_eval_commitment` and squeeze $\text{pre\_beta}$.
 
-### `fold` {#native-collapse}
+### `revdot_fold` {#native-collapse}
 
 The circuit computes the target of the step circuit's claim, confines the
 [base case](base_case.md) and checks both layers of the
@@ -128,7 +128,7 @@ it.
 
 #### Child commitments {#bind-beta}
 
-Native `fold` ties each child's points in `points::BindingStage` to that
+Native `revdot_fold` ties each child's points in `points::BindingStage` to that
 child's unified instance and completes the child's challenge stage commitment.
 For each child $i$, with $\mathcal{B}^{(i)}$ the child's block of
 `points::BindingStage`:
@@ -168,8 +168,8 @@ the folded polynomials and computes $v$. Public output:
 Item 5 makes the circuit unsatisfiable when $u$ equals an opening point.
 
 The six online openings $(\xi_s, \eta_s)$ are wires of the `preamble` stage,
-the same wires that `fold` reads for $k_{\text{app}}(y)$. The step circuit
-is thereby held to the openings that this batch proves.
+the same wires that `revdot_fold` reads for $k_{\text{app}}(y)$. The step
+circuit is thereby held to the openings that this batch proves.
 
 ### `bind_challenges[k]` {#bind-challenges}
 
@@ -212,11 +212,11 @@ These circuits use the bits bound by the final walk step.
 | Circuit | Index | Last Stage | Loaded |
 |---|---|---|---|
 | `WalkStep(s)` | $s$ | `PointsStage` | `EndoscalarStage`, `PointsStage` |
-| `Fold` | 8 | `ChallengeStage` | all twelve stages |
+| `RevdotFold` | 8 | `ChallengeStage` | all twelve stages |
 
-Every nested stage is loaded unenforced. `Fold` re-emits the two contracts
+Every nested stage is loaded unenforced. `RevdotFold` re-emits the two contracts
 that the nested walk depends on, in its items 1 and 2, and binds the walk's
-inputs to the bridge stages in its item 3. `Fold` also computes the nested
+inputs to the bridge stages in its item 3. `RevdotFold` also computes the nested
 fold's $v$.
 
 ### `WalkStep(s)` {#nested-endoscaling-step}
@@ -230,7 +230,7 @@ empty, so $k(Y) = 1$.
    $t = 5$.
 3. The result equals $I_s$.
 
-### `Fold` {#nested-collapse}
+### `RevdotFold` {#nested-collapse}
 
 The circuit checks both layers of the nested fold, ties the exported points
 of the nested unified instance to the stages that hold them, and ties the inputs
@@ -255,7 +255,7 @@ from the `BridgePreamble` stage at the $y_q$ of the challenge stage.
 
    $$\sum_{j < 9} \ell^{(9)}_j(\mu_q) \, \text{tgt}_{q,g,j} + V^{(9)}(\mu_q) \sum_{k < 8} \text{quo}_{q,g,k} \, \mu_q^k,$$
 
-   with the targets laid out as in the native [`fold`](#native-collapse):
+   with the targets laid out as in the native [`revdot_fold`](#native-collapse):
    for $g < 11$, $\text{tgt}_{q,g,j}$ is $\text{tgt}_{q,8g+j}$ when $j < 8$ and
    the wire $c_{q,\star}$ of the `BridgeInnerError` stage when $j = 8$, and
    every target of the last group is zero.
@@ -291,5 +291,5 @@ The same circuit checks the nested batched opening and provides the slot
    $85$ nested openings and the $59$ evaluations of the `BridgeEval` stage.
 
 Item 4 binds the endoscalar that the nested walk used to $\text{pre\_beta}$: a
-parent's native `fold` binds the challenge stage's $\beta_q$, and a lift
+parent's native `revdot_fold` binds the challenge stage's $\beta_q$, and a lift
 [determines its endoscalar](cycle.md#endoscalars).

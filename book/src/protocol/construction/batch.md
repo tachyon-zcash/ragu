@@ -29,7 +29,7 @@ the value $v$ below.
 The prover commits $f$ before $u$ is drawn and the evaluations
 $\epsilon_j = \psi_j(u)$ before $\beta$ is fixed. The side's circuit, the native
 [`batch_eval`](internal_circuits.md#native-compute-v) or the nested
-[`Fold`](internal_circuits.md#nested-compute-v), computes the value
+[`RevdotFold`](internal_circuits.md#nested-compute-v), computes the value
 
 $$v = \beta^{J} \sum_{h=0}^{Q-1} \alpha^{Q-1-h} \, \frac{\epsilon_{j(h)} - \vartheta_h}{u - \rho_h} + \sum_{j=0}^{J-1} \beta^{J-1-j} \, \epsilon_j.$$
 

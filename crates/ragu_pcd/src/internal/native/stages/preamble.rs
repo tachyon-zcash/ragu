@@ -14,7 +14,7 @@
 //! circuit fixes at $\zeta = w$ (see [`online`]). It also holds the
 //! bridge-hash commitment used in the application instance. The `s_prime`
 //! bridge carries this stage's commitment, fixing that point before $y$
-//! is squeezed. `fold` holds the point to the unified instance.
+//! is squeezed. `revdot_fold` holds the point to the unified instance.
 //!
 //! The step's own values need nothing earlier: the application claim that
 //! holds them is folded at $y$.
@@ -221,7 +221,7 @@ pub struct OwnInputs<'dr, D: Driver<'dr>, const HEADER_SIZE: usize> {
     #[ragu(gadget)]
     pub circuit_id: Element<'dr, D>,
     /// The step's online openings, in slot order: the point each slot's
-    /// polynomial is opened at and the claimed evaluation. `fold` folds
+    /// polynomial is opened at and the claimed evaluation. `revdot_fold` folds
     /// the application claim over them and `batch_eval` folds them into the
     /// batch, which is what holds the application's queries to the proved
     /// openings.
@@ -588,7 +588,7 @@ pub struct Output<
     pub right: ProofInputs<'dr, D, C, HEADER_SIZE>,
     #[ragu(gadget)]
     pub own: OwnInputs<'dr, D, HEADER_SIZE>,
-    /// The bridge-hash commitment's coordinates. `fold` equates these
+    /// The bridge-hash commitment's coordinates. `revdot_fold` equates these
     /// to the unified point, which supplies the curve-membership check.
     #[ragu(gadget)]
     pub bridge_hash_commitment: FixedVec<Element<'dr, D>, ConstLen<2>>,

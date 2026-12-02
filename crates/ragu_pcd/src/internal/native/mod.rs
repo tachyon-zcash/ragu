@@ -12,7 +12,7 @@
 //!
 //! [`circuits::walk_step::Final`] emits the bit and curve contracts the steps
 //! share, and pins the walk's endpoint and this step's persistent points to
-//! the unified instance. [`circuits::fold`] holds the children's walked
+//! the unified instance. [`circuits::revdot_fold`] holds the children's walked
 //! points against the children's unified instances.
 
 use alloc::vec::Vec;
@@ -149,8 +149,8 @@ fn try_fixed_vec<T, L: Len, E>(
 }
 
 /// The native rx polynomials that are not standalone walk steps: the
-/// `transcript`, `fold` and `batch_eval` circuits', the binder's, the final
-/// walk step's and the eleven stages'.
+/// `transcript`, `revdot_fold` and `batch_eval` circuits', the binder's, the
+/// final walk step's and the eleven stages'.
 ///
 /// The application's rx and its stage's are not among them: a step folds
 /// its own application claim and opens both polynomials itself, so a proof
@@ -168,7 +168,7 @@ pub type NumBinders = ConstLen<NUM_BINDERS>;
 /// application stage's mask and final mask.
 pub const NUM_FIXED_INTERNAL: usize = NUM_FIXED_RX + 6;
 
-/// Length type for the native `fold` circuit's polynomials: one.
+/// Length type for the native `revdot_fold` circuit's polynomials: one.
 pub type NumCollapse = ConstLen<1>;
 
 /// The minimum groups for the native quotient fold: fourteen groups with
@@ -242,7 +242,7 @@ pub mod stages {
 pub mod circuits {
     pub mod batch_eval;
     pub mod bind_challenges;
-    pub mod fold;
+    pub mod revdot_fold;
     pub mod transcript;
     pub mod walk_step;
 }
@@ -256,7 +256,7 @@ pub mod unified;
 pub enum InternalCircuitIndex {
     // Native circuits
     TranscriptCircuit,
-    FoldCircuit,
+    RevdotFoldCircuit,
     BatchEvalCircuit,
     /// Nested challenge binding circuit at the given index (see
     /// [`bind_challenges`](circuits::bind_challenges)).
@@ -329,7 +329,7 @@ impl InternalCircuitIndex {
         let mut slots = [None; Self::NUM];
         let mut c = 0;
         push(&mut slots, &mut c, Self::TranscriptCircuit);
-        push(&mut slots, &mut c, Self::FoldCircuit);
+        push(&mut slots, &mut c, Self::RevdotFoldCircuit);
         push(&mut slots, &mut c, Self::BatchEvalCircuit);
         {
             let mut k = 0;
@@ -417,7 +417,7 @@ impl InternalCircuitIndex {
         let mask = endoscaling + steps + extension.circuits;
         let pos = match self {
             TranscriptCircuit => 0,
-            FoldCircuit => 1,
+            RevdotFoldCircuit => 1,
             BatchEvalCircuit => 2,
             BindChallengesCircuit(i) => 3 + super::checked_index(i, NUM_BINDERS),
             FinalWalkStepCircuit => endoscaling - 1,
@@ -454,7 +454,7 @@ impl InternalCircuitIndex {
         use InternalCircuitIndex::*;
         match self {
             TranscriptCircuit
-            | FoldCircuit
+            | RevdotFoldCircuit
             | BatchEvalCircuit
             | BindChallengesCircuit(_)
             | FinalWalkStepCircuit
@@ -542,7 +542,7 @@ impl<T, P: Profile> InternalCircuitValues<T, P> {
         use InternalCircuitIndex::*;
         match id {
             TranscriptCircuit => &self.hashes_circuit,
-            FoldCircuit => &self.collapse_circuit[0],
+            RevdotFoldCircuit => &self.collapse_circuit[0],
             BatchEvalCircuit => &self.compute_v_circuit,
             BindChallengesCircuit(k) => &self.bind_challenges_circuits[k as usize],
             FinalWalkStepCircuit => &self.bind_endoscalar_circuit,
@@ -588,7 +588,7 @@ impl<T, P: Profile> InternalCircuitValues<T, P> {
         use InternalCircuitIndex::*;
         Ok(InternalCircuitValues {
             hashes_circuit: f(TranscriptCircuit)?,
-            collapse_circuit: try_fixed_vec(|_| f(FoldCircuit))?,
+            collapse_circuit: try_fixed_vec(|_| f(RevdotFoldCircuit))?,
             compute_v_circuit: f(BatchEvalCircuit)?,
             bind_challenges_circuits: try_fixed_vec(|k| f(BindChallengesCircuit(k as u32)))?,
             bind_endoscalar_circuit: f(FinalWalkStepCircuit)?,
@@ -621,7 +621,7 @@ impl<T, P: Profile> InternalCircuitValues<T, P> {
 pub enum RxIndex {
     // Circuits
     Transcript,
-    Fold,
+    RevdotFold,
     BatchEval,
     /// A nested challenge binding circuit's rx polynomial.
     BindChallenges(u32),
@@ -676,7 +676,7 @@ impl RxIndex {
         let mut slots = [None; Self::NUM];
         let mut c = 0;
         push(&mut slots, &mut c, Self::Transcript);
-        push(&mut slots, &mut c, Self::Fold);
+        push(&mut slots, &mut c, Self::RevdotFold);
         push(&mut slots, &mut c, Self::BatchEval);
         {
             let mut k = 0;
@@ -755,7 +755,7 @@ impl RxIndex {
         let stages = endoscaling + steps;
         match self {
             Transcript => 0,
-            Fold => 1,
+            RevdotFold => 1,
             BatchEval => 2,
             BindChallenges(i) => 3 + super::checked_index(i, NUM_BINDERS),
             FinalWalkStep => endoscaling - 1,
@@ -841,7 +841,7 @@ impl<T, P: Profile> RxValues<T, P> {
         use RxIndex::*;
         match id {
             Transcript => &self.hashes,
-            Fold => &self.collapse[0],
+            RevdotFold => &self.collapse[0],
             BatchEval => &self.compute_v,
             BindChallenges(k) => &self.bind_challenges[k as usize],
             FinalWalkStep => &self.bind_endoscalar,
@@ -880,7 +880,7 @@ impl<T, P: Profile> RxValues<T, P> {
         use RxIndex::*;
         Ok(RxValues {
             hashes: f(Transcript)?,
-            collapse: try_fixed_vec(|_| f(Fold))?,
+            collapse: try_fixed_vec(|_| f(RevdotFold))?,
             compute_v: f(BatchEval)?,
             bind_challenges: try_fixed_vec(|k| f(BindChallenges(k as u32)))?,
             bind_endoscalar: f(FinalWalkStep)?,
@@ -1101,9 +1101,9 @@ pub fn register_all<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize
                     log2_circuits,
                 ),
             )?,
-            FoldCircuit => pages.circuit(
+            RevdotFoldCircuit => pages.circuit(
                 registry,
-                circuits::fold::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params),
+                circuits::revdot_fold::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params),
             )?,
             BatchEvalCircuit => pages.circuit(
                 registry,

@@ -164,8 +164,8 @@ mod pinned {
             circuits::transcript::Circuit<'_, C, R, HEADER_SIZE, FP>,
             over C::CircuitField, in C::Profile: hashes as Transcript, |_this| Circuit::Hashes;
         impl[C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters]
-            circuits::fold::Circuit<'_, C, R, HEADER_SIZE, FP>,
-            over C::CircuitField, in C::Profile: collapse as Fold, |_this| Circuit::Collapse;
+            circuits::revdot_fold::Circuit<'_, C, R, HEADER_SIZE, FP>,
+            over C::CircuitField, in C::Profile: collapse as RevdotFold, |_this| Circuit::Collapse;
         impl[C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize]
             circuits::batch_eval::Circuit<'_, C, R, HEADER_SIZE>,
             over C::CircuitField, in C::Profile: compute_v as BatchEval, |_this| Circuit::ComputeV;
@@ -182,7 +182,7 @@ mod pinned {
             over C::CircuitField, in C::Profile: endoscaling_step as WalkStep,
             |this| Circuit::EndoscalingStep(index(this.step()));
         impl[C: Affine, R: Rank, P: Profile]
-            nested::circuits::fold::Circuit<C, R, P>,
+            nested::circuits::revdot_fold::Circuit<C, R, P>,
             over C::Base, in P: nested_collapse as NestedFold, |_this| Circuit::NestedCollapse;
         impl[C: Affine, R: Rank, P: Profile]
             nested::circuits::walk_step::Circuit<C, R, P>,
@@ -196,7 +196,7 @@ mod pinned {
 pub enum Circuit {
     /// The native `transcript` circuit.
     Hashes,
-    /// The native `fold` circuit.
+    /// The native `revdot_fold` circuit.
     Collapse,
     /// The native `batch_eval` circuit.
     ComputeV,
@@ -204,7 +204,7 @@ pub enum Circuit {
     BindChallenges(u32),
     /// The final step of the native walk.
     BindEndoscalar,
-    /// The nested `fold` circuit.
+    /// The nested `revdot_fold` circuit.
     NestedCollapse,
     /// A step of the native walk.
     EndoscalingStep(u32),
@@ -257,12 +257,12 @@ impl Circuit {
         use nested::InternalCircuitIndex as Nested;
         match self {
             Self::Hashes => Native::TranscriptCircuit.circuit_index::<P>(),
-            Self::Collapse => Native::FoldCircuit.circuit_index::<P>(),
+            Self::Collapse => Native::RevdotFoldCircuit.circuit_index::<P>(),
             Self::ComputeV => Native::BatchEvalCircuit.circuit_index::<P>(),
             Self::BindChallenges(k) => Native::BindChallengesCircuit(k).circuit_index::<P>(),
             Self::BindEndoscalar => Native::FinalWalkStepCircuit.circuit_index::<P>(),
             Self::EndoscalingStep(step) => Native::WalkStep(step).circuit_index::<P>(),
-            Self::NestedCollapse => Nested::Fold.circuit_index::<P>(),
+            Self::NestedCollapse => Nested::RevdotFold.circuit_index::<P>(),
             Self::NestedEndoscalingStep(step) => Nested::WalkStep(step).circuit_index::<P>(),
         }
     }
@@ -1281,10 +1281,10 @@ pub fn native_census<C: super::ProfiledCycle, R: Rank, const HEADER_SIZE: usize>
         circuits::transcript::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params, log2_circuits),
     )?);
     census.push(sized(
-        "native.fold",
+        "native.revdot_fold",
         pages.collapse,
         counts,
-        circuits::fold::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params),
+        circuits::revdot_fold::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params),
     )?);
     census.push(sized(
         "native.batch_eval",
@@ -1338,10 +1338,14 @@ pub fn nested_census<C: super::ProfiledCycle, R: Rank>(
     let pages = C::Profile::PAGE_COUNTS;
     Ok(vec![
         sized(
-            "nested.fold",
+            "nested.revdot_fold",
             pages.nested_collapse,
             counts,
-            MultiStage::new(nested::circuits::fold::Circuit::<C::HostCurve, R, C::Profile>::new()),
+            MultiStage::new(nested::circuits::revdot_fold::Circuit::<
+                C::HostCurve,
+                R,
+                C::Profile,
+            >::new()),
         )?,
         sized(
             "nested.walk_step",

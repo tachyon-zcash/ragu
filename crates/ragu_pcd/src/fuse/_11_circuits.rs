@@ -84,7 +84,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         type Revdot<C> = native::RevdotParameters<<C as ProfiledCycle>::Profile>;
         let log2_circuits = total_circuit_counts::<C::Profile>(self.num_application_steps).1;
         let collapse_witness =
-            |unified: &native::unified::Instance<C>| native::circuits::fold::Witness {
+            |unified: &native::unified::Instance<C>| native::circuits::revdot_fold::Witness {
                 binding: &native_points.binding,
                 preamble_witness,
                 unified: unified.duplicate(),
@@ -105,7 +105,9 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
             &mut *rng,
         )?;
         let (collapse_rx, unified) = pages.prove(
-            native::circuits::fold::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(self.params),
+            native::circuits::revdot_fold::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(
+                self.params,
+            ),
             &self.native_registry,
             || collapse_witness(&unified),
             &mut *rng,
@@ -221,7 +223,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         Ok(())
     }
 
-    /// Traces the nested `fold` circuit with the saved stage witnesses
+    /// Traces the nested `revdot_fold` circuit with the saved stage witnesses
     /// and stores its Rx polynomial in the proof builder. The endoscaling traces
     /// are produced earlier by [`Self::compute_p`].
     pub(super) fn compute_nested_internal_circuits<RNG: CryptoRng>(
@@ -306,7 +308,11 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
         };
 
         let (collapse_rx, instance) = pages.prove(
-            MultiStage::new(nested::circuits::fold::Circuit::<C::HostCurve, R, C::Profile>::new()),
+            MultiStage::new(nested::circuits::revdot_fold::Circuit::<
+                C::HostCurve,
+                R,
+                C::Profile,
+            >::new()),
             &self.nested_registry,
             witness,
             &mut *rng,

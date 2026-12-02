@@ -1,4 +1,4 @@
-//! Computes the nested batch evaluation $v_n$ inside [`super::fold`].
+//! Computes the nested batch evaluation $v_n$ inside [`super::revdot_fold`].
 //!
 //! Uses the stages that the fold already loaded. The query and eval
 //! bridge stages provide the [nested batch's][`pcs`] evaluations, and
@@ -23,14 +23,14 @@
 //!
 //! ### $v_n$ computation
 //! - Equates the walk endoscalar's lift to $\beta_n$ from the challenge
-//!   stage. The parent binds that stage commitment in native `fold`.
+//!   stage. The parent binds that stage commitment in native `revdot_fold`.
 //! - Horner-folds $f_n(u_n)$ and the eval stage's nested evaluations under
 //!   $\beta_n$, in [`Batch::evaluated`] order, into the unified instance's
 //!   $v_n$ slot. The profile's online batch contributions join the
 //!   quotient and evaluation sums.
 //!
-//! The [`fold`](super::fold) circuit separately equates the instance's
-//! $x$, $y$, and $u$ with the challenge stage's wires.
+//! The [`revdot_fold`](super::revdot_fold) circuit separately equates the
+//! instance's $x$, $y$, and $u$ with the challenge stage's wires.
 //!
 //! [`pcs`]: crate::internal::nested::pcs
 //! [`Batch::queries`]: crate::internal::nested::pcs::Batch::queries
@@ -193,7 +193,7 @@ where
     };
 
     // The endoscalar the endoscaling steps walked P with lifts to the
-    // challenge stage's beta wire, which the parent's native `fold` ties
+    // challenge stage's beta wire, which the parent's native `revdot_fold` ties
     // to pre_beta.
     let beta: ChallengePreBeta<_> = lifts.lift();
     stages.endoscalar.lift(dr)?.enforce_equal(dr, &beta)?;

@@ -170,7 +170,7 @@ one side in the order of `RxIndex::ALL`.
 | Rx Position | Native `RxIndex` | Rx Position | Nested `RxIndex` |
 |---|---|---|---|
 | 0 | `Transcript` | 0 to 7 | `WalkStep(0..=7)` |
-| 1 | `Fold` | 8 | `Fold` |
+| 1 | `RevdotFold` | 8 | `RevdotFold` |
 | 2 | `BatchEval` | 9 | `EndoscalarStage` |
 | 3 | `BindChallenges(0)` | 10 | `PointsStage` |
 | 4 | `FinalWalkStep` | 11 | `BridgePreamble` |
@@ -203,7 +203,7 @@ stage is the entry of its mask.
 | native circuit | `transcript`, `bind_challenges[k]` | `Transcript`, `BindChallenges(k)` | `TranscriptCircuit`, `BindChallengesCircuit(k)` |
 | native stage | `preamble`, `points::BindingStage` | `Preamble`, `PointsBinding` | `PreambleStage`, `PointsBindingStage` |
 
-The nested circuits are written `WalkStep(s)` and `Fold`
+The nested circuits are written `WalkStep(s)` and `RevdotFold`
 on every page, and a nested stage has one name.
 
 ## Native Registry {#native-registry}
@@ -252,7 +252,7 @@ $4n - 30$ steps.
 | Registry Index | Entry | Kind |
 |---|---|---|
 | 0 to 7 | `WalkStep(0..=7)` | circuit |
-| 8 | `Fold` | circuit |
+| 8 | `RevdotFold` | circuit |
 | 9 | `EndoscalarStage` | stage mask |
 | 10 | `PointsStage` | stage mask |
 | 11 | `PointsFinalStaged` | final mask |

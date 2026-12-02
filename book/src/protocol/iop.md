@@ -99,7 +99,7 @@ The [base case](construction/base_case.md) is the exception. A fuse whose two
 input headers are `Dummy` headers waives the last equality of the fold on each
 curve, so it establishes nothing about the claims that it folds. Its other
 checks stay in force, the collapsed values of the first layer among them, and
-`fold` holds such a fuse to the `Bootstrap` step, the unit output header
+`revdot_fold` holds such a fuse to the `Bootstrap` step, the unit output header
 and padding output slots.
 
 The bounds are those of single tests. They assume that commitments are binding
@@ -209,7 +209,7 @@ $R_q[\texttt{BridgeHash}]$ with coordinates $(h_x,h_y)$. Round 1 fixes the
 stage's input $[o_1]$. The stage's free coefficients are still free when $w$
 is drawn, although the honest prover uses zero. The native `Preamble` records
 the resulting point, and `BridgeSPrime` binds that stage before $y$ and $z$.
-`fold` enforces equality between this copy and the point in the unified
+`revdot_fold` enforces equality between this copy and the point in the unified
 instance that the parent binds to `BridgeHash`.
 
 ### Round 3. Commit the group quotients {#iop-round-3}
@@ -387,7 +387,7 @@ instance that the parent binds to `BridgeHash`.
    $\beta_q$. Each occupies an $\v{a}$ wire with its $\v{d}$ wire zero,
    and the stage's free coefficients are zero. The native `bind_challenges`
    circuits compute `nested_challenges_binding` from the eight challenges and
-   the headers. A parent's `fold` adds the $\beta_q$ term and checks the
+   the headers. A parent's `revdot_fold` adds the $\beta_q$ term and checks the
    stage commitment, as the
    [figure](construction/stage_contents.md#challenge-stage) of that chain
    shows. The
@@ -445,8 +445,8 @@ and that the stage holds the same $[o_1]$ as `BridgePreamble`.
    the base case, these targets tie the headers to the children's `transcript`
    traces committed before $w$. For each child, `transcript` checks the
    $k_{\rm uni}$ and $k_{\rm bridge}$ values in `OuterError`, and native
-   `fold` checks $k_{\rm cv}$. The native batch uses the same six openings.
-   The registry point $\omega_{\text{id}}$ selects the step's wiring.
+   `revdot_fold` checks $k_{\rm cv}$. The native batch uses the same six
+   openings. The registry point $\omega_{\text{id}}$ selects the step's wiring.
 3. Check every collapsed value on both curves, including in the base case.
    The targets are laid out over the grid of [round 3](#iop-round-3), with
    $c_\star$ or $c_{q,\star}$ as the target of each randomizer claim and zero
@@ -457,16 +457,16 @@ and that the stage holds the same $[o_1]$ as `BridgePreamble`.
    $$\text{col}_{q,g} = \sum_{j<9}\ell_j^{(9)}(\mu_q)\,\text{tgt}_{q,g,j}
                       + V^{(9)}(\mu_q)\,\text{quo}_{q,g}(\mu_q).$$
 4. Outside the [base case](construction/base_case.md#waived), the native
-   `fold` and nested `Fold` circuits enforce, respectively,
+   `revdot_fold` and nested `RevdotFold` circuits enforce, respectively,
    $$c=\sum_{g<15}\ell_g^{(15)}(\mu')\,\text{col}_g
       +V^{(15)}(\mu')\,\text{quo}'(\mu'),$$
    $$c_q=\sum_{g<12}\ell_g^{(12)}(\mu'_q)\,\text{col}_{q,g}
       +V^{(12)}(\mu'_q)\,\text{quo}'_q(\mu'_q).$$
    The base case applies when both children's output headers end in the
-   `Dummy` suffix $2$. Only these two equalities are waived. Native `fold`
-   then requires the `Bootstrap` registry point, the unit output header, and
-   $(\xi_4,\eta_4)=(\xi_5,\eta_5)=(w,1)$. Nested `Fold` reads the
-   same decision from the sign in `ChallengeStage`.
+   `Dummy` suffix $2$. Only these two equalities are waived. Native
+   `revdot_fold` then requires the `Bootstrap` registry point, the unit output
+   header, and $(\xi_4,\eta_4)=(\xi_5,\eta_5)=(w,1)$. Nested `RevdotFold` reads
+   the same decision from the sign in `ChallengeStage`.
 5. Reconstruct the folded openings. For claim $k$ of the list, evaluate the
    expression for $a_k$ using the component values claimed at $xz$ to obtain
    $\text{ax}_k$. For the other side of the claim use
@@ -492,7 +492,7 @@ and that the stage holds the same $[o_1]$ as `BridgePreamble`.
    $$v=\beta^{69}\sum_{h<101}\alpha^{100-h}
        \frac{\epsilon_{j(h)}-\vartheta_h}{u-\rho_h}
        +\sum_{j<69}\beta^{68-j}\epsilon_j.$$
-   Nested `Fold` enforces
+   Nested `RevdotFold` enforces
    $$v_q=\beta_q^{59}\sum_{h<85}\alpha_q^{84-h}
        \frac{\epsilon_{q,j_q(h)}-\vartheta_{q,h}}{u_q-\rho_{q,h}}
        +\sum_{j<59}\beta_q^{58-j}\epsilon_{q,j}.$$
@@ -504,9 +504,9 @@ and that the stage holds the same $[o_1]$ as `BridgePreamble`.
    This check belongs to the compiled protocol, where a commitment is a curve
    point and each side's circuits do the other side's group arithmetic.
    For $P$, the [nested walk](construction/walks.md#nested-walk) takes its
-   inputs from `PointsStage`. `Fold` matches every input to its earlier
+   inputs from `PointsStage`. `RevdotFold` matches every input to its earlier
    bridge stage, and checks curve membership of the walk points and the
-   endoscalar's bits and bit products. It checks that the endoscalar lifts to $\beta_q$. `Fold` also matches $x_q,y_q,u_q$ to
+   endoscalar's bits and bit products. It checks that the endoscalar lifts to $\beta_q$. `RevdotFold` also matches $x_q,y_q,u_q$ to
    `ChallengeStage` and all 16 exported points of the
    [nested instance](construction/proof.md#nested-unified), including $P$,
    to their stage wires.
@@ -517,7 +517,7 @@ and that the stage holds the same $[o_1]$ as `BridgePreamble`.
    final update and checks the walk bits and bit products derived from
 $\text{pre\_beta}$. It matches $P_q,[A_q],[B_q]$ and
    $[m_q(W,x_q,y_q)]$ to the native instance.
-   native `fold` checks each child's $14$ commitments in `PointsBinding`
+   native `revdot_fold` checks each child's $14$ commitments in `PointsBinding`
    against that child's native instance.
 
 ### Output {#iop-output}

@@ -384,8 +384,9 @@ fn unplaced(segment: usize, gate: usize, wire: usize) -> usize {
     UNPLACED | segment << GATE_BITS | gate << 2 | wire
 }
 
-/// Evaluate constraints emitted by the production fold circuits against
-/// their stored trace coefficients. The tests supply any coefficient edits.
+/// Evaluate constraints emitted by the production `revdot_fold` circuits
+/// against their stored trace coefficients. The tests supply any coefficient
+/// edits.
 ///
 /// A routine call opens a gate segment of its own, and a trace lays its
 /// segments out one after another in the order their routines are entered,
@@ -634,7 +635,7 @@ fn check_proof_guards(
     native_trace.add_assign(&proof.native_inner_error_rx);
     assert_eq!(
         accepts_wrong_c(
-            native::circuits::fold::Circuit::<
+            native::circuits::revdot_fold::Circuit::<
                 C,
                 R,
                 HEADER_SIZE,
@@ -651,7 +652,7 @@ fn check_proof_guards(
 
     assert_eq!(
         accepts_wrong_c(
-            MultiStage::new(nested::circuits::fold::Circuit::<
+            MultiStage::new(nested::circuits::revdot_fold::Circuit::<
                 EqAffine,
                 R,
                 crate::profile::Standard,
@@ -700,7 +701,7 @@ fn nested_collapse_uses_challenge_stage_y_even_in_bootstrap() -> Result<()> {
             ("non-base", ordinary.proof(), -Fq::ONE),
         ] {
             let mut constraints = TraceConstraints::new();
-            let circuit = MultiStage::new(nested::circuits::fold::Circuit::<
+            let circuit = MultiStage::new(nested::circuits::revdot_fold::Circuit::<
                 EqAffine,
                 R,
                 crate::profile::Standard,
@@ -789,7 +790,7 @@ fn nested_collapse_holds_every_walked_point_to_another_stage() -> Result<()> {
         <Challenges as Stage<Fq, R>>::skip_gates() + <Challenges as StageExt<Fq, R>>::num_gates();
 
     let mut constraints = TraceConstraints::new();
-    MultiStage::new(nested::circuits::fold::Circuit::<
+    MultiStage::new(nested::circuits::revdot_fold::Circuit::<
         EqAffine,
         R,
         crate::profile::Standard,
@@ -1050,7 +1051,7 @@ proptest! {
 /// A prover who witnesses `Dummy` input headers its application circuit did
 /// not produce takes the base case, which leaves the step's folded claim, its
 /// own application claim among them, unconstrained. The base-case pin in
-/// `fold` must then reject the proof unless it is what a bootstrap proof
+/// `revdot_fold` must then reject the proof unless it is what a bootstrap proof
 /// is: the bootstrap step's circuit id with the unit output header.
 ///
 /// The parent is the case that matters. At the root, the decider reads the
@@ -1600,7 +1601,7 @@ fn forged_base_case_under_another_circuit_id_is_rejected() {
 /// folded at. A prover that swaps in the same trace under another alpha
 /// after $y$ is squeezed is rejected. The swapped trace satisfies the
 /// step's circuit as the committed one does, which the same edit made
-/// before the trace is committed shows, so only the nested `fold`
+/// before the trace is committed shows, so only the nested `revdot_fold`
 /// circuit's hold of the walked commitment to the bridge's copy can reject it.
 #[test]
 fn application_trace_swapped_after_y_is_rejected() {
@@ -1672,7 +1673,7 @@ fn application_trace_swapped_after_y_is_rejected() {
 /// stage is committed after $w$, but it is fixed before the $y$ the
 /// children's claims are folded at over its wires. A prover that swaps in
 /// the same stage under another alpha after $y$ is squeezed changes no
-/// value a circuit reads, so only the nested `fold` circuit's hold of
+/// value a circuit reads, so only the nested `revdot_fold` circuit's hold of
 /// the exported commitment to the bridge's copy can reject it.
 #[test]
 fn native_preamble_swapped_after_y_is_rejected() {
@@ -1737,7 +1738,7 @@ fn preamble_bridge_hash_must_match_unified_bridge_hash() -> Result<()> {
             .expect("the honest seed assembles a proof");
 
         let mut constraints = TraceConstraints::new();
-        let circuit = native::circuits::fold::Circuit::<
+        let circuit = native::circuits::revdot_fold::Circuit::<
             C,
             R,
             HEADER_SIZE,

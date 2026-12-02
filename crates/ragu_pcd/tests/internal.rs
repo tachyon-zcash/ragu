@@ -102,12 +102,14 @@ fn try_internal_circuit_counts(variant: InternalCircuitIndex) -> Result<(usize, 
             HEADER_SIZE,
             RevdotParameters<crate::profile::Standard>,
         >::new(pasta, log2_circuits)),
-        InternalCircuitIndex::FoldCircuit => counts(native::circuits::fold::Circuit::<
-            Pasta,
-            R,
-            HEADER_SIZE,
-            RevdotParameters<crate::profile::Standard>,
-        >::new(pasta)),
+        InternalCircuitIndex::RevdotFoldCircuit => {
+            counts(native::circuits::revdot_fold::Circuit::<
+                Pasta,
+                R,
+                HEADER_SIZE,
+                RevdotParameters<crate::profile::Standard>,
+            >::new(pasta))
+        }
         InternalCircuitIndex::BatchEvalCircuit => {
             counts(native::circuits::batch_eval::Circuit::<Pasta, R, HEADER_SIZE>::new(pasta))
         }
@@ -139,12 +141,14 @@ fn internal_circuit_counts(variant: InternalCircuitIndex) -> (usize, usize) {
                 RevdotParameters<crate::profile::Standard>,
             >::new(pasta, log2_circuits))
         }
-        InternalCircuitIndex::FoldCircuit => synthesis_counts(native::circuits::fold::Circuit::<
-            Pasta,
-            R,
-            HEADER_SIZE,
-            RevdotParameters<crate::profile::Standard>,
-        >::new(pasta)),
+        InternalCircuitIndex::RevdotFoldCircuit => {
+            synthesis_counts(native::circuits::revdot_fold::Circuit::<
+                Pasta,
+                R,
+                HEADER_SIZE,
+                RevdotParameters<crate::profile::Standard>,
+            >::new(pasta))
+        }
         InternalCircuitIndex::BatchEvalCircuit => synthesis_counts(
             native::circuits::batch_eval::Circuit::<Pasta, R, HEADER_SIZE>::new(pasta),
         ),
@@ -212,7 +216,7 @@ fn test_internal_circuit_constraint_counts() {
     }
 
     check_constraints!(TranscriptCircuit,        mul = 3220, lin = 5893);
-    check_constraints!(FoldCircuit,              mul = 3075, lin = 5574);
+    check_constraints!(RevdotFoldCircuit,              mul = 3075, lin = 5574);
     check_constraints!(BatchEvalCircuit,         mul = 2018, lin = 3191);
     check_constraints!(BindChallengesCircuit(0), mul = 3960, lin = 7051);
     check_constraints!(FinalWalkStepCircuit,        mul = 2902, lin = 5847);
@@ -391,9 +395,9 @@ fn claimed_stages_lie_on_each_circuits_chain() {
                     RevdotParameters<crate::profile::Standard>,
                 >::new(pasta, log2_circuits)),
             ),
-            FoldCircuit => (
+            RevdotFoldCircuit => (
                 RxIndex::InnerError,
-                staged_gates(&circuits::fold::Circuit::<
+                staged_gates(&circuits::revdot_fold::Circuit::<
                     Pasta,
                     R,
                     HEADER_SIZE,
@@ -441,7 +445,7 @@ fn claimed_stages_lie_on_each_circuits_chain() {
             matches!(
                 id,
                 TranscriptCircuit
-                    | FoldCircuit
+                    | RevdotFoldCircuit
                     | BatchEvalCircuit
                     | BindChallengesCircuit(_)
                     | FinalWalkStepCircuit
@@ -615,8 +619,8 @@ fn nested_circuit_counts(variant: nested::InternalCircuitIndex) -> (usize, usize
                 crate::profile::Standard,
             >::new(step as usize)))
         }
-        nested::InternalCircuitIndex::Fold => {
-            counts(MultiStage::new(nested::circuits::fold::Circuit::<
+        nested::InternalCircuitIndex::RevdotFold => {
+            counts(MultiStage::new(nested::circuits::revdot_fold::Circuit::<
                 EqAffine,
                 R,
                 crate::profile::Standard,
@@ -634,7 +638,8 @@ fn nested_circuits() -> impl Iterator<Item = nested::InternalCircuitIndex> {
         .filter(|variant| {
             matches!(
                 variant,
-                nested::InternalCircuitIndex::WalkStep(_) | nested::InternalCircuitIndex::Fold
+                nested::InternalCircuitIndex::WalkStep(_)
+                    | nested::InternalCircuitIndex::RevdotFold
             )
         })
 }
@@ -653,7 +658,7 @@ fn test_nested_circuit_constraint_counts() {
         expected.push((nested::InternalCircuitIndex::WalkStep(step as u32), (4086, 7871)));
     }
     expected.push((nested::InternalCircuitIndex::WalkStep(steps as u32 - 1), (2775, 5249)));
-    expected.push((nested::InternalCircuitIndex::Fold, (1821, 3414)));
+    expected.push((nested::InternalCircuitIndex::RevdotFold, (1821, 3414)));
 
     let actual: alloc::vec::Vec<_> = nested_circuits()
         .map(|variant| (variant, nested_circuit_counts(variant)))
@@ -1079,8 +1084,8 @@ fn test_extension_claims_follow_the_declaration() {
             native::{
                 RxComponent::{self, Rx},
                 RxIndex::{
-                    ExtensionCircuit, ExtensionStage, Fold, InnerError, OuterError, PointsBinding,
-                    Preamble,
+                    ExtensionCircuit, ExtensionStage, InnerError, OuterError, PointsBinding,
+                    Preamble, RevdotFold,
                 },
                 claims::{KySource, Processor, build, ky_values},
             },
@@ -1337,12 +1342,12 @@ fn test_extension_claims_follow_the_declaration() {
     assert_eq!(nested_targets::<Crossing>(), [1, 1]);
     assert_eq!(nested_targets::<CrossingBack>(), [70, 71]);
 
-    // Fold loads PointsBinding for the nested challenge commitments in
+    // RevdotFold loads PointsBinding for the nested challenge commitments in
     // both profiles.
     let collapse = |circuits: &[Claim]| -> Vec<Vec<(usize, RxComponent)>> {
         circuits
             .iter()
-            .filter(|(id, _)| *id == InternalCircuitIndex::FoldCircuit)
+            .filter(|(id, _)| *id == InternalCircuitIndex::RevdotFoldCircuit)
             .map(|(_, rxs)| rxs.clone())
             .collect()
     };
@@ -1353,7 +1358,7 @@ fn test_extension_claims_follow_the_declaration() {
             assert_eq!(
                 rxs,
                 [
-                    Rx(Fold),
+                    Rx(RevdotFold),
                     Rx(PointsBinding),
                     Rx(Preamble),
                     Rx(InnerError),
@@ -1447,7 +1452,7 @@ fn test_extension_overflowing_the_fuse_is_rejected() {
 /// Finalization accepts the header bound and rejects the next size. The
 /// challenge binder is the first circuit to fill the gate budget. A
 /// statement extension lengthens the walks and adds the step binding to
-/// the children's $k(y)$, and lowers that bound: native `fold` fills the
+/// the children's $k(y)$, and lowers that bound: native `revdot_fold` fills the
 /// budget first there. The census runs at a smaller header (see
 /// [`HEADER_SIZE`]), so its counts stay comparable across changes to the
 /// fuse.
@@ -1552,7 +1557,7 @@ macro_rules! fuse_gates {
                     $H,
                     RevdotParameters<$P>,
                 >::new(pasta, log2_circuits)),
-                Native::FoldCircuit => gates(&native::circuits::fold::Circuit::<
+                Native::RevdotFoldCircuit => gates(&native::circuits::revdot_fold::Circuit::<
                     $C,
                     $R,
                     $H,
@@ -1587,11 +1592,13 @@ macro_rules! fuse_gates {
                         $P,
                     >::new(step as usize)))
                 }
-                Nested::Fold => gates(&MultiStage::new(nested::circuits::fold::Circuit::<
-                    Host,
-                    $R,
-                    $P,
-                >::new())),
+                Nested::RevdotFold => {
+                    gates(&MultiStage::new(nested::circuits::revdot_fold::Circuit::<
+                        Host,
+                        $R,
+                        $P,
+                    >::new()))
+                }
                 _ => continue,
             };
             nested_gates.push((alloc::format!("{variant:?}"), gates));
@@ -1648,10 +1655,10 @@ fn test_aggregator_fuse_fits_the_budget() {
             .into_iter()
             .filter(|(name, _)| {
                 let cut = match (nested, name.as_str()) {
-                    (true, "Fold") => pages.nested_collapse,
+                    (true, "RevdotFold") => pages.nested_collapse,
                     (true, _) => pages.nested_endoscaling_step,
                     (false, "TranscriptCircuit") => pages.hashes,
-                    (false, "FoldCircuit") => pages.collapse,
+                    (false, "RevdotFoldCircuit") => pages.collapse,
                     (false, "BatchEvalCircuit") => pages.compute_v,
                     (false, "FinalWalkStepCircuit") => pages.bind_endoscalar,
                     (false, name) if name.starts_with("BindChallengesCircuit") => {

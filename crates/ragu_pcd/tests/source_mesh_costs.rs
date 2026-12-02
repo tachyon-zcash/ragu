@@ -51,8 +51,8 @@ fn census<P: Profile, Rk: Rank>(label: &str) -> Result<()> {
             >::new(params, domain))?
         ),
         (
-            "fold",
-            synthesis_counts(&native::circuits::fold::Circuit::<
+            "revdot_fold",
+            synthesis_counts(&native::circuits::revdot_fold::Circuit::<
                 C<P>,
                 Rk,
                 2,
@@ -86,10 +86,10 @@ fn census<P: Profile, Rk: Rank>(label: &str) -> Result<()> {
         );
     }
     let core_q = synthesis_counts(&MultiStage::<Fq, Rk, _>::new(
-        nested::circuits::fold::Circuit::<Host, Rk, P>::new(),
+        nested::circuits::revdot_fold::Circuit::<Host, Rk, P>::new(),
     ))?;
     std::println!(
-        "V6-FIXED {label} nested.fold: gates={} constraints={}",
+        "V6-FIXED {label} nested.revdot_fold: gates={} constraints={}",
         core_q.num_gates,
         core_q.num_constraints
     );

@@ -2,11 +2,11 @@
 //!
 //! Alongside the two host-curve commitments it bridges, this stage carries
 //! the nested query values: the claimed evaluations, at the nested $x_n z_n$,
-//! $x_n$ and $w_n$, that the nested [`fold`] circuit folds into the
+//! $x_n$ and $w_n$, that the nested [`revdot_fold`] circuit folds into the
 //! nested quotient polynomial's evaluation. They ride here because this
 //! bridge stage's commitment is absorbed before $\alpha$ is squeezed.
 //!
-//! [`fold`]: crate::internal::nested::circuits::fold
+//! [`revdot_fold`]: crate::internal::nested::circuits::revdot_fold
 
 use core::marker::PhantomData;
 

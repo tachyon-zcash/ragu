@@ -158,7 +158,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::Sel
     /// case, and, if given, the circuit id. The step's application trace is
     /// left as the step computed it, so its claim no longer matches the
     /// data the preamble witnesses; the base case leaves the folded claim
-    /// free, so only the base-case pin in `fold` can reject the proof.
+    /// free, so only the base-case pin in `revdot_fold` can reject the proof.
     #[cfg(all(test, not(ragu_pcd_targeted_tests)))]
     pub(crate) fn fuse_forging_dummy_inputs<'source, RNG: CryptoRng, S: Step<C>>(
         &self,

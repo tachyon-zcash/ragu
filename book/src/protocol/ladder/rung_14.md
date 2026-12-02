@@ -47,14 +47,14 @@ which is `Dummy`. The one internal step that witnesses a suffix,
 rerandomization, constrains it away from `Dummy` and from zero. These are
 properties of a step circuit's claim, though, and a fuse folds that claim
 itself: where the comparison is waived, nothing shows that the step circuit was
-satisfied, or which step it was. The `fold` circuit therefore requires a
+satisfied, or which step it was. The `revdot_fold` circuit therefore requires a
 fuse that takes the base case to carry the bootstrap's circuit identifier and
 the unit output header, and to open each of the two polynomials that its step
 prepared ([rung 0](rung_00.md)) at $w$ to the value one. Those polynomials are
 committed before $w$, so each is the constant one, which is what the bootstrap
 prepares, except with probability at most its degree over $|\F_p|$. The claim of
-`fold` is folded one generation later, where the comparison is enforced. The
-bootstrap proof
+`revdot_fold` is folded one generation later, where the comparison is enforced.
+The bootstrap proof
 therefore attests to nothing beyond the unit header, which
 [rung 0](rung_00.md) made valid by definition, and anyone can make one. A leaf
 of the application's tree is an ordinary fuse, with every child claim enforced,
@@ -69,20 +69,20 @@ $C_0 - \beta^{-j} \Delta$ leaves the result unchanged. So every point entering a
 walk is committed in a stage that the transcript absorbs before $u$ is drawn,
 and the circuits compare the walked points with their sources.
 
-For the walk that produces $P$, the nested `Fold` circuit holds each walked
-point equal to its copy in the bridge stages. It also enforces that the walked
-points lie on the curve and that the walk's bits are bits, and ties those bits
-to $\beta_q$. For the walk that produces $P_q$, the walked points sit in native
-stages whose commitments the bridges carry, so there is no second copy to
+For the walk that produces $P$, the nested `RevdotFold` circuit holds each
+walked point equal to its copy in the bridge stages. It also enforces that the
+walked points lie on the curve and that the walk's bits are bits, and ties those
+bits to $\beta_q$. For the walk that produces $P_q$, the walked points sit in
+native stages whose commitments the bridges carry, so there is no second copy to
 compare. The final native walk step enforces curve membership, ties the walk's
 bits to `pre_beta` and exports the endpoint.
 
-A parent's native `fold` circuit then holds the points that carry a child's own
-commitments forward to what the child's circuits exported: its bridge
-commitments, its challenge stage and the commitments of its nested accumulator.
-The child's other commitments on the nested side are those of fresh traces. They
-need only be fixed before the parent's $w$, and the claims the parent folds are
-what constrain them.
+A parent's native `revdot_fold` circuit then holds the points that carry a
+child's own commitments forward to what the child's circuits exported: its
+bridge commitments, its challenge stage and the commitments of its nested
+accumulator. The child's other commitments on the nested side are those of fresh
+traces. They need only be fixed before the parent's $w$, and the claims the
+parent folds are what constrain them.
 
 *The circuits themselves are fixed by the setup.* The transcript never absorbs a
 description of the registry. It cannot do so directly, because the registry

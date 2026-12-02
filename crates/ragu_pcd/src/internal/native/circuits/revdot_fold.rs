@@ -135,7 +135,7 @@ impl<'params, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::P
     }
 }
 
-/// Witness for the native fold circuit.
+/// Witness for the native `revdot_fold` circuit.
 pub struct Witness<'a, C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, FP: revdot::Parameters>
 {
     /// The binding stage: the children's walked commitments, for the

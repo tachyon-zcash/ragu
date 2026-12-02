@@ -59,10 +59,10 @@ challenges, which ties the nested side's challenges to the hash.
 One challenge cannot be bound this way within the same fuse. The binding
 circuits keep their running sums in the `eval` stage, and `pre_beta` is squeezed
 only after that stage is committed. The fuse therefore exports the combination
-without its $\beta_q$ term, and the parent's native `fold` circuit adds the term
-and compares the result with the commitment the parent uses. The root has no
-parent, so the decider recomputes the root's whole challenge stage from the
-challenges and the root's circuit identifier, which determines the sign, and
+without its $\beta_q$ term, and the parent's native `revdot_fold` circuit adds
+the term and compares the result with the commitment the parent uses. The root
+has no parent, so the decider recomputes the root's whole challenge stage from
+the challenges and the root's circuit identifier, which determines the sign, and
 compares.
 
 Extracting an endoscalar from a transcript output requires the output's

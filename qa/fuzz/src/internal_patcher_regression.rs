@@ -33,7 +33,7 @@
 //!   and no violation.
 //!
 //! The circuits are captured at three points of a small tree: the bootstrap
-//! base case (over two synthesized dummy children, where `fold`
+//! base case (over two synthesized dummy children, where `revdot_fold`
 //! leaves `c` free by design), a fuse of two leaves, and a fuse of two such
 //! nodes. The
 //! census — wire counts, declarations, cheatable wires, sweep tallies — is

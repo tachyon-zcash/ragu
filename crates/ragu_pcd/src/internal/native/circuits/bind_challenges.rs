@@ -12,8 +12,8 @@
 //! those terms to the first partial. It derives the base-case sign from
 //! the child headers in [`preamble`] and adds the signed generator. The
 //! unified instance exports the resulting [`nested_challenges_binding`].
-//! The parent's [`fold`](super::fold) adds the beta term and compares the
-//! full commitment with the one in its walk.
+//! The parent's [`revdot_fold`](super::revdot_fold) adds the beta term and
+//! compares the full commitment with the one in its walk.
 //!
 //! ## Staging
 //!

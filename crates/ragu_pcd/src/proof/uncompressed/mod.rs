@@ -250,7 +250,7 @@ pub struct Proof<C: Cycle, R: Rank> {
     // base-case sign and the lift of `pre_beta`.
     pub(crate) nested_challenges_rx: sparse::Polynomial<C::ScalarField, R>,
     // The challenge stage's commitment without its beta term, exported in
-    // the native unified instance. A parent's native `fold` adds beta's.
+    // the native unified instance. A parent's native `revdot_fold` adds beta's.
     pub(crate) nested_challenges_binding: C::NestedCurve,
 
     // Nested instance circuits (ScalarField, NestedCurve commitments): the
@@ -432,7 +432,7 @@ impl<C: Cycle, R: Rank> core::ops::Index<RxIndex> for Proof<C, R> {
             Query => &self.native_query_rx,
             Eval => &self.native_eval_rx,
             Transcript => &self.native_hashes_rx,
-            Fold => &self.native_collapse_rx[0],
+            RevdotFold => &self.native_collapse_rx[0],
             BatchEval => &self.native_compute_v_rx,
             BindChallenges(k) => &self.native_bind_challenges_rxs[k as usize],
             FinalWalkStep => &self.native_bind_endoscalar_rx,
@@ -468,7 +468,7 @@ impl<C: Cycle, R: Rank> core::ops::Index<nested::RxIndex> for Proof<C, R> {
             WalkStep(step) => &self.nested_endoscaling_step_rxs[step as usize],
             ExtensionCircuit(k) => &self.nested_extension_circuit_rxs[k as usize],
             ExtensionStage(k) => &self.nested_extension_stage_rxs[k as usize],
-            Fold => &self.nested_collapse_rx,
+            RevdotFold => &self.nested_collapse_rx,
             EndoscalarStage => &self.nested_endoscalar_rx,
             PointsStage => self.nested_points_rx.as_ref(),
             BridgePreamble => self.bridge_preamble_rx.as_ref(),
@@ -720,7 +720,7 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
             Query => self.native_query_commitment.0,
             Eval => self.native_eval_commitment.0,
             Transcript => self.native_hashes_commitment.0,
-            Fold => self.native_collapse_commitment[0].0,
+            RevdotFold => self.native_collapse_commitment[0].0,
             BatchEval => self.native_compute_v_commitment.0,
             BindChallenges(k) => self.native_bind_challenges_commitments[k as usize].0,
             FinalWalkStep => self.native_bind_endoscalar_commitment.0,
@@ -839,7 +839,7 @@ impl<C: Cycle, R: Rank> Proof<C, R> {
             BridgeF => self.bridge_f_commitment,
             BridgeEval => self.bridge_eval_commitment,
             ChallengeStage => self.nested_challenges_commitment.0,
-            Fold => self.nested_collapse_commitment.0,
+            RevdotFold => self.nested_collapse_commitment.0,
         }
     }
 }

@@ -130,7 +130,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registry tags change and both proof schemas move to version 14.
   - Native `transcript` replays the whole transcript and checks the
     children's unified targets, where `hashes_1` and `hashes_2` did.
-  - Native `fold` checks both fold layers and holds the children's walked
+  - Native `revdot_fold` checks both fold layers and holds the children's walked
     commitments to their instances, adding each child's beta term to its
     challenge binding, where `collapse` and `bind_beta` did.
   - Native `batch_eval`, which was `compute_v`, also checks the first
@@ -139,7 +139,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The final native walk step checks the walk's last batch, the curve
     membership of every walk input and the walk stage's endoscalar, where
     `bind_endoscalar` and the last `endoscaling_step` did.
-  - Nested `fold` also computes the nested batch evaluation, where
+  - Nested `revdot_fold` also computes the nested batch evaluation, where
     `collapse` and `compute_v` were two circuits.
 
 - The walks' endoscalar stages pack each digit's products into one gate:
@@ -160,9 +160,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `Aggregator` sets its page counts by header size. For headers of up to
   19 field elements it cuts decompression into 57 native and 36 nested
-  pages, and of the Fuse circuits it pages nested `fold` alone. For wider
+  pages, and of the Fuse circuits it pages nested `revdot_fold` alone. For wider
   headers it cuts decompression into 68 and 42 pages, and also cuts native
-  `fold`, `batch_eval`, `bind_challenges` and the final walk step in two.
+  `revdot_fold`, `batch_eval`, `bind_challenges` and the final walk step in two.
   The native decompression carry stage holds 648 values.
 
 - The wallet rank, `WalletRank`, is now `R<14>`, where it was `R<13>`. The

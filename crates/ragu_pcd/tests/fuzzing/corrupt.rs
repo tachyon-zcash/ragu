@@ -139,7 +139,7 @@ pub enum RxComponent {
 pub enum NativeRx {
     /// The `transcript` circuit's rx polynomial.
     Hashes,
-    /// The `fold` circuit's rx polynomial.
+    /// The `revdot_fold` circuit's rx polynomial.
     Collapse,
     /// The `batch_eval` circuit's rx polynomial.
     ComputeV,
@@ -221,7 +221,7 @@ impl NativeRx {
             I::ExtensionCircuit(k) => Self::ExtensionCircuit(k),
             I::ExtensionStage(k) => Self::ExtensionStage(k),
             I::Transcript => Self::Hashes,
-            I::Fold => Self::Collapse,
+            I::RevdotFold => Self::Collapse,
             I::BatchEval => Self::ComputeV,
             I::BindChallenges(k) => Self::BindChallenges(k),
             I::FinalWalkStep => Self::BindEndoscalar,
@@ -958,7 +958,7 @@ impl NestedRx {
             I::ExtensionCircuit(k) => Self::ExtensionCircuit(k),
             I::ExtensionStage(k) => Self::ExtensionStage(k),
             I::WalkStep(n) => Self::EndoscalingStep(n),
-            I::Fold => Self::Collapse,
+            I::RevdotFold => Self::Collapse,
             I::EndoscalarStage => Self::EndoscalarStage,
             I::PointsStage => Self::PointsStage,
             I::BridgePreamble => Self::BridgePreamble,

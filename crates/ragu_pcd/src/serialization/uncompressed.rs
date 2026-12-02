@@ -144,7 +144,7 @@ codec! {
     // base-case sign and the lift of `pre_beta`.
     nested_challenges_rx => serialization::DefaultEncoding,
     // The challenge stage's commitment without its beta term, exported in
-    // the native unified instance. A parent's native `fold` adds beta's.
+    // the native unified instance. A parent's native `revdot_fold` adds beta's.
     nested_challenges_binding => serialization::Point,
 
     // Nested instance circuits (ScalarField, NestedCurve commitments): the

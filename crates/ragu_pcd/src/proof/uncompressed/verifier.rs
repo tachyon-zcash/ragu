@@ -31,7 +31,7 @@
 //! Checking a cached commitment against its polynomial does not tie it to a
 //! walk's staged inputs or endpoint; the recursion circuits do, and the
 //! decider checks their claims. For $P_n$, the final native walk step
-//! pins the endpoint through the unified instance, and native `fold`
+//! pins the endpoint through the unified instance, and native `revdot_fold`
 //! holds the children's staged points against the children's unified
 //! instances.
 //!
@@ -295,8 +295,8 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
         // Recompute this proof's zero-alpha nested challenge stage from its
         // native challenges, base-case sign and `pre_beta`, and compare its
         // coefficients. A parent holds a child's stage to the child's own
-        // binders through native `fold`, its walk and its nested batch; the
-        // root has no parent, so the decider holds the root's stage here,
+        // binders through native `revdot_fold`, its walk and its nested batch;
+        // the root has no parent, so the decider holds the root's stage here,
         // with the base-case sign read off the root's circuit id.
         let nested_challenges_claim = nested_challenges_match::<C, R>(pcd.proof(), &lifts)?;
 
@@ -304,8 +304,9 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: SelectableBackend>
         // per curve, including P = Com(p) and P_n = Com(p_n). The endoscaling
         // walks' staged inputs and endpoints are tied to these commitments by
         // `nested_points_claim` below and by the circuits that pin each walk
-        // (the final native walk step and native `fold` for P_n, the nested `fold`
-        // for P), whose claims the revdot checks above cover.
+        // (the final native walk step and native `revdot_fold` for P_n, the
+        // nested `revdot_fold` for P), whose claims the revdot checks above
+        // cover.
         let commitments_claim = {
             let proof = pcd.proof();
             let native = {
@@ -682,7 +683,7 @@ impl<C: IpaCycle + ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: Selectab
 /// `pre_beta`, and the circuit id fixes the base-case sign (see
 /// [`nested_challenges::Witness::new`]). `verify_uncompressed`
 /// checks this for the root; a parent enforces it for each child through
-/// native `fold`, its walk and its nested batch.
+/// native `revdot_fold`, its walk and its nested batch.
 pub(crate) fn nested_challenges_match<C: ProfiledCycle, R: Rank>(
     proof: &Proof<C, R>,
     lifts: &[C::ScalarField; nested_challenges::NUM + 1],
@@ -705,7 +706,7 @@ pub(crate) fn nested_challenges_match<C: ProfiledCycle, R: Rank>(
 /// Whether the persistent nested points consumed by the native walk are
 /// the proof's polynomial commitments. `verify_uncompressed` separately
 /// recomputes the caches; the recursive counterpart is the final walk step's
-/// exports and the parent's native `fold` checks.
+/// exports and the parent's native `revdot_fold` checks.
 pub(crate) fn nested_points_match<C: ProfiledCycle, R: Rank>(proof: &Proof<C, R>) -> Result<bool> {
     use native_internal::{RxIndex, stages::points};
 
@@ -768,7 +769,7 @@ mod native {
 
         /// A proof folds its own application claim into its accumulator,
         /// so the decider has none to check: the claim is covered by the
-        /// root's `fold` and `batch_eval` claims and its batch.
+        /// root's `revdot_fold` and `batch_eval` claims and its batch.
         fn applications(&self) -> impl Iterator<Item = (Self::AppCircuitId, [Self::Rx; 2])> {
             core::iter::empty()
         }

@@ -29,7 +29,7 @@
 //! once, at the point the step queried it, or at $\zeta = w$ with the
 //! polynomial's value there when the step did not; the native `preamble`
 //! stage holds the openings, committed after the step's circuit ran,
-//! `batch_eval` folds them into the batch, and `fold` folds the step's
+//! `batch_eval` folds them into the batch, and `revdot_fold` folds the step's
 //! own application claim over the same wires, which is what holds the
 //! instance the step circuit satisfied to the openings the batch proves.
 //!

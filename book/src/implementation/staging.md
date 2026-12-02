@@ -78,7 +78,7 @@ emits are still discarded.
 
 The nested recursion circuits in `crates/ragu_pcd/src/internal/nested/`
 load every one of their stages [`unenforced`][unenforced-method]. The
-`Fold` circuit reads all twelve stages through one function, and each
+`RevdotFold` circuit reads all twelve stages through one function, and each
 walk step reads two of them, the endoscalar and points stages. The
 function reserves every stage, finishes the builder, and injects each
 stage's gadget:
@@ -111,8 +111,8 @@ curve.
 Loading the stage [`enforced`][enforced-method] would restore the
 invariant: `Point`'s [`Consistent`][consistent-trait] impl re-emits the
 curve equation on the real driver. Every circuit that loads the stage,
-`Fold` and each walk step, would then pay for it. Instead `Fold` emits
-the contracts once, for the two stages that have any, and the walk steps
+`RevdotFold` and each walk step, would then pay for it. Instead `RevdotFold`
+emits the contracts once, for the two stages that have any, and the walk steps
 rely on them:
 
 ```rust,ignore
@@ -123,7 +123,7 @@ stages.endoscalar.enforce_consistent(dr)?;
 ```
 
 A relation between two stages is emitted the same way, on the real
-driver from [`finish`][finish]. `Fold` holds each input of the points
+driver from [`finish`][finish]. `RevdotFold` holds each input of the points
 stage equal to the copy a bridge stage carries:
 
 ```rust,ignore

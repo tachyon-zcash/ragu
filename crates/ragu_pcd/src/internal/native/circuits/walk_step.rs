@@ -171,7 +171,7 @@ pub struct FinalOutput<'dr, D: Driver<'dr>, C: ProfiledCycle<CircuitField = D::F
 /// - Equates the unified instance's `nested_p_commitment` to $P_n$,
 ///   `nested_a_commitment` and `nested_b_commitment` to the commitments
 ///   in [`AbStage`], and `nested_registry_xy_commitment` to its copy in
-///   [`FStage`]. The parent's [`super::fold`] checks its copies against
+///   [`FStage`]. The parent's [`super::revdot_fold`] checks its copies against
 ///   these slots.
 ///
 /// With a [nested online batch](crate::profile::Profile::NESTED_ONLINE), the

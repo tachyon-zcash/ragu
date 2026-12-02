@@ -16,10 +16,10 @@
 //!   left or right slots (see [`online`](crate::internal::native::online)).
 //!
 //! A parent witnesses all of these in its `preamble` bridge stage. Its
-//! [`fold`](super::circuits::fold) circuit computes the expected
+//! [`revdot_fold`](super::circuits::revdot_fold) circuit computes the expected
 //! $k(y_n)$ from those copies and checks their use in the nested fold,
 //! binding them to this step's exported values outside the base case.
-//! `fold` checks $c_n$, computes $v_n$, and pins $x$, $y$,
+//! `revdot_fold` checks $c_n$, computes $v_n$, and pins $x$, $y$,
 //! $u$, and the exported commitments to the stages that hold them. The
 //! prover checks the resulting coverage after tracing the circuit.
 //!
@@ -51,7 +51,7 @@ use crate::internal::{
 pub const NUM_EXPORTED: usize = 14 + NUM_ONLINE_FP_POLYS;
 
 // The exported lists (the proof's, the builder's, the compressed instance's,
-// `fold`'s held commitments and a child's stashed copies) spell
+// `revdot_fold`'s held commitments and a child's stashed copies) spell
 // out the online commitments slot by slot, as `[0]` and `[1]`. A change to
 // the slot count must rewrite them, in the walk's order.
 const _: () = assert!(

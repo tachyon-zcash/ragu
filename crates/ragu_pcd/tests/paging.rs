@@ -427,7 +427,7 @@ const CUTS: [(usize, &[(&str, &str)]); 4] = [
     (
         4,
         &[
-            ("nested.fold", "415d24a22bca3836"),
+            ("nested.revdot_fold", "415d24a22bca3836"),
             ("decompression.native", "1f4630aaaadec83a"),
             ("decompression.nested", "6b0cff5db6d29996"),
         ],
@@ -435,7 +435,7 @@ const CUTS: [(usize, &[(&str, &str)]); 4] = [
     (
         9,
         &[
-            ("nested.fold", "415d24a22bca3836"),
+            ("nested.revdot_fold", "415d24a22bca3836"),
             ("decompression.native", "24ff79db93d6c0d1"),
             ("decompression.nested", "9c2a8195de24fea3"),
         ],
@@ -443,7 +443,7 @@ const CUTS: [(usize, &[(&str, &str)]); 4] = [
     (
         19,
         &[
-            ("nested.fold", "415d24a22bca3836"),
+            ("nested.revdot_fold", "415d24a22bca3836"),
             ("decompression.native", "a6b16ffbdb17e775"),
             ("decompression.nested", "0d5b50ab80176c28"),
         ],
@@ -451,11 +451,11 @@ const CUTS: [(usize, &[(&str, &str)]); 4] = [
     (
         195,
         &[
-            ("native.fold", "69ce3f4e32748dd2"),
+            ("native.revdot_fold", "69ce3f4e32748dd2"),
             ("native.batch_eval", "057c9202308aac11"),
             ("native.bind_challenges_0", "76772c5011dc5aa4"),
             ("native.walk_step.final", "36dc517fc7d2b28f"),
-            ("nested.fold", "b16b1a4bdf5ae319"),
+            ("nested.revdot_fold", "b16b1a4bdf5ae319"),
             ("decompression.native", "09947726a20ee781"),
             ("decompression.nested", "a05ef75ce545cc0e"),
         ],

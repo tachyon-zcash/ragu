@@ -5,9 +5,9 @@
 //! nested revdot fold. It is committed before the second-layer folding challenge.
 //! Recursive verification additionally requires binding the derived
 //! challenges and checking the fold; storing these terms does not enforce it.
-//! The [`fold`] circuit checks both layers.
+//! The [`revdot_fold`] circuit checks both layers.
 //!
-//! [`fold`]: crate::internal::nested::circuits::fold
+//! [`revdot_fold`]: crate::internal::nested::circuits::revdot_fold
 
 use core::marker::PhantomData;
 

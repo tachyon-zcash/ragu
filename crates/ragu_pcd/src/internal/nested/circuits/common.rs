@@ -1,6 +1,7 @@
 //! The nested fold's witness and stage loading.
 //!
-//! [`load_all`] loads the complete chain for [`fold`](super::fold) and its
+//! [`load_all`] loads the complete chain for
+//! [`revdot_fold`](super::revdot_fold) and its
 //! [batch evaluation](super::batch_eval). The order is the endoscalar,
 //! bridge hash, points, preamble, $s'$, inner error, outer error, $a$ and
 //! $b$, query, $f$, eval, and challenge stages.

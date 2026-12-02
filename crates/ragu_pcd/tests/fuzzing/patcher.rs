@@ -37,10 +37,10 @@
 //! * the unified slots it covers — `provide`s, or `receive`s and checks —
 //!   read off the `Coverage` it reports; and
 //! * the stage values it checks against an in-circuit computation: the
-//!   collapsed claims `fold` folds to, the step's own output header
-//!   and circuit id `fold` pins in the base case, the $k(y)$ evaluations
+//!   collapsed claims `revdot_fold` folds to, the step's own output header
+//!   and circuit id `revdot_fold` pins in the base case, the $k(y)$ evaluations
 //!   `transcript` recomputes, the `batch_eval` bridge $k(y)$ evaluations
-//!   `fold` checks. These are
+//!   `revdot_fold` checks. These are
 //!   reserved stage wires, committed outside the circuit, and the circuit
 //!   that checks them is the one that binds them.
 //!
@@ -55,7 +55,7 @@
 //! pattern — each checks one interstitial of the points stage against its
 //! Horner accumulation — and are handed to
 //! [`InternalCircuitVisitor::visit_nested`], as are the nested instance
-//! circuits: `fold`, which pins the exported slots to stage wires,
+//! circuits: `revdot_fold`, which pins the exported slots to stage wires,
 //! holds the walked points to their bridge-stage copies, forces the
 //! `outer_error` stage's collapsed values and, outside the base case, the
 //! instance's $c_n$; and `batch_eval`, which derives $v_n$.
@@ -434,7 +434,7 @@ where
 /// fuse [`ApplicationBuilder::finalize`](crate::ApplicationBuilder::finalize)
 /// performs over two synthesized dummy children.
 ///
-/// `fold` deliberately leaves the final claim `c` unconstrained
+/// `revdot_fold` deliberately leaves the final claim `c` unconstrained
 /// there (the prover may witness any `c` to start the recursion), so its
 /// spec drops `c` at this point; its checks on the children's $k(y)$ values
 /// stay.
@@ -919,14 +919,14 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         // itself. Only the final c comparison is waived at bootstrap, where
         // it instead pins the step's own output header and circuit id to the
         // bootstrap step's.
-        let collapse = native::circuits::fold::Circuit::<
+        let collapse = native::circuits::revdot_fold::Circuit::<
             C,
             R,
             HEADER_SIZE,
             native::RevdotParameters<C::Profile>,
         >::new(self.params);
         let collapse_witness = || {
-            Ok(native::circuits::fold::Witness {
+            Ok(native::circuits::revdot_fold::Witness {
                 binding: &native_points.binding,
                 preamble_witness: &preamble_witness,
                 unified: make_unified(&builder)?,
@@ -1323,8 +1323,11 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         };
         // collapse also pins the exported challenges and commitments. These
         // remain outputs at bootstrap; only c_n is left free there.
-        let collapse =
-            MultiStage::new(nested::circuits::fold::Circuit::<C::HostCurve, R, C::Profile>::new());
+        let collapse = MultiStage::new(nested::circuits::revdot_fold::Circuit::<
+            C::HostCurve,
+            R,
+            C::Profile,
+        >::new());
         let collapse_covered = covered_outputs(&collapse, nested_witness()?, |instance| {
             covered_positions(
                 |f| instance.coverage.for_each_slot(f),

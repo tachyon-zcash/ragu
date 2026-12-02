@@ -282,7 +282,8 @@ where
 
     // Expose the bridge-hash commitment without absorbing it into the
     // transcript. The parent binds it to the bridge-hash stage it folds
-    // (see native `fold`), or the terminal verifier binds it at the root.
+    // (see native `revdot_fold`), or the terminal verifier binds it at the
+    // root.
     unified_output
         .bridge_hash_commitment
         .receive(dr, allocator)?;

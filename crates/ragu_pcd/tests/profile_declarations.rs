@@ -580,7 +580,7 @@ fn extension_entries_take_their_places() {
     );
     let collapse = circuits
         .iter()
-        .position(|&id| id == NestedCircuit::Fold)
+        .position(|&id| id == NestedCircuit::RevdotFold)
         .unwrap();
     assert_eq!(circuits[collapse + 1], NestedCircuit::ExtensionCircuit(0));
     assert_eq!(

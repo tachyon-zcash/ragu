@@ -126,12 +126,13 @@ impl<F: Field> native::claims::KySource for NativeKy<F> {
 }
 
 /// The targets of one proof's nested revdot claims at one nested $y$: the
-/// `fold` instance with its online exports and the nested accumulator's
+/// `revdot_fold` instance with its online exports and the nested accumulator's
 /// own value $c_n$ for the raw claim.
 pub struct NestedKy<F> {
     /// The nested accumulator value $c_n$, the raw claim's target.
     pub c: F,
-    /// The nested `fold`'s unified instance followed by the online helper values.
+    /// The nested `revdot_fold`'s unified instance followed by the online
+    /// helper values.
     pub collapse: F,
     /// The online helper's challenge and sum target, when active.
     pub online_helper: Option<F>,
@@ -501,10 +502,10 @@ pub fn nested_online_values<C: ProfiledCycle>(
     ])
 }
 
-/// The nested `fold` and online helper claims use the same five values.
-/// `fold` exports the authenticated lifts of w, alpha and beta. The
+/// The nested `revdot_fold` and online helper claims use the same five values.
+/// `revdot_fold` exports the authenticated lifts of w, alpha and beta. The
 /// helper exports those lifts, the unified x, y and u, and
-/// the same two sums. `fold` also exports the native online stage
+/// the same two sums. `revdot_fold` also exports the native online stage
 /// commitments, even when this profile has no nested helper. A profile
 /// that exports none of them keeps the unified target, `unified_ky`.
 #[allow(clippy::too_many_arguments)]
@@ -569,8 +570,8 @@ pub fn nested_online_ky<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile>
     Ok((compute_v, Some(finish_extension_ky(helper, dr)?)))
 }
 
-/// Host evaluation of the same targets used by the parent's nested `fold`
-/// circuit.
+/// Host evaluation of the same targets used by the parent's nested
+/// `revdot_fold` circuit.
 pub fn nested_online_ky_of<C: ProfiledCycle>(
     instance: &nested_unified::Instance<C::HostCurve>,
     online_values: &[C::ScalarField],

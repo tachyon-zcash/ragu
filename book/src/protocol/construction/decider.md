@@ -120,8 +120,8 @@ Check 2 keeps the index that the decider reads, here and in the
 placed its own copy.
 
 The nested list has $24$ claims, covering the raw claim, the $8$ endoscaling steps,
-`Fold` and the $14$ masks. The raw claim is included and
-holds by construction. The target of `Fold` is
+`RevdotFold` and the $14$ masks. The raw claim is included and
+holds by construction. The target of `RevdotFold` is
 $k_q(\tau_{q,y})$ over the proof's own
 [nested instance](proof.md#nested-unified), with $E_0, \dots, E_{15}$ read from
 the stored native commitments.
@@ -161,9 +161,9 @@ the commitments $P$ and $P_q$, and checks 8 and 9 hold $p$ and $p_q$ to them.
 
 The decider does not examine the children's claims, the claim of the root's
 step circuit or the claims of the root's randomizers. They were folded into
-$(A, B)$ and $(A_q, B_q)$. The `fold`
-and `Fold` claims of checks 4 and 5 bind the derived $c$ and $c_q$ to the
-fold of the targets, and the native `batch_eval` and nested `Fold` claims, with the root's
+$(A, B)$ and $(A_q, B_q)$. The `revdot_fold`
+and `RevdotFold` claims of checks 4 and 5 bind the derived $c$ and $c_q$ to the
+fold of the targets, and the native `batch_eval` and nested `RevdotFold` claims, with the root's
 batched openings, bind the folded polynomials to the
 [claim lists](batch.md#ax-bx).
 

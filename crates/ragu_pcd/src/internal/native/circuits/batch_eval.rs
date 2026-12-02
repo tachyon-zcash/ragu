@@ -17,7 +17,7 @@
 //! The step's online openings $(x_i, y_i)$ are `preamble` stage wires. The
 //! circuit folds them into $f(u)$ as any other opening, which is what proves
 //! each slot's polynomial takes the value $y_i$ at $x_i$. The same wires
-//! enter the step's own application claim in [`fold`], so the instance
+//! enter the step's own application claim in [`revdot_fold`], so the instance
 //! the step circuit satisfied is held to the openings this circuit verifies
 //! (see [`online`]).
 //!
@@ -46,7 +46,7 @@
 //! output when it recomputes
 //! [`compute_v_bridge_ky`](native_preamble::ProofInputs::compute_v_bridge_ky).
 //!
-//! [`fold`]: super::fold
+//! [`revdot_fold`]: super::revdot_fold
 //! [`preamble`]: super::super::stages::preamble
 //! [`query`]: super::super::stages::query
 //! [`eval`]: super::super::stages::eval

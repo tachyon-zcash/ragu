@@ -42,7 +42,7 @@ that instance.
 `Pcd` pairs the header's data with a `Proof`. The proof stores two `Eq`
 polynomial commitments for the step's output, exposed by
 `Pcd::commitments()`. These points are carried in the nested `Preamble` and
-exported through the public instance of the nested `Fold` circuit. That
+exported through the public instance of the nested `RevdotFold` circuit. That
 **nested unified instance** contains accumulator values,
 challenge lifts and proof commitments: it is a statement for Ragu's
 internal circuits.
@@ -136,7 +136,7 @@ This model starts from Ragu as of the [commit the design builds on](#design),
 in which a step's parent folds its application trace. Ragu has since adopted
 the variant at the end of this section: the step folds its own application
 trace and stage. Its native `Preamble` holds the six opening pairs, its
-native `fold` computes the application's $k(y)$ over those wires, its
+native `revdot_fold` computes the application's $k(y)$ over those wires, its
 `batch_eval` reads the same wires for the batch, and the parent folds those
 circuits' claims from the step's frontier. The [Fuse PIOP](iop.md) gives the
 implemented rule.
@@ -276,7 +276,7 @@ Native Internal Circuits:
 ├────────────┼──────────────────────────────────────┤
 │ OuterError │ transcript                           │
 ├────────────┼──────────────────────────────────────┤
-│ InnerError │ fold                                 │
+│ InnerError │ revdot_fold                          │
 ├────────────┼──────────────────────────────────────┤
 │ Eval       │ batch_eval, bind_challenges          │
 ├────────────┼──────────────────────────────────────┤
@@ -289,7 +289,7 @@ Nested Internal Circuits:
 ├────────────┼─────────────────────────────┤
 │ Points     │ WalkStep(s)                 │
 ├────────────┼─────────────────────────────┤
-│ Challenges │ Fold                        │
+│ Challenges │ RevdotFold                  │
 └────────────┴─────────────────────────────┘
 ```
 

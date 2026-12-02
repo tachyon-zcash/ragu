@@ -39,11 +39,11 @@
 //!
 //! [`BindingStage`] is the root of the whole native stage tree, so the
 //! circuits on the preamble chain reserve it too: that is what lets
-//! [`fold`](super::super::circuits::fold) hold the points it
+//! [`revdot_fold`](super::super::circuits::revdot_fold) hold the points it
 //! walks against what the children exported through their unified
 //! instances: their bridge commitments, completed challenge bindings and
 //! persistent polynomial commitments; and what lets
-//! [`fold`](super::super::circuits::fold) take the
+//! [`revdot_fold`](super::super::circuits::revdot_fold) take the
 //! children's nested extension stage commitments, which it holds the
 //! children's binding circuits to through their claims' $k(y)$ (see
 //! [`Binding`](crate::profile::Binding)). [`WalkStage`], committed after

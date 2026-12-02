@@ -29,7 +29,7 @@ use crate::{
 };
 
 /// Number of circuits using unified $k(y)$ in [`build`] before
-/// [`batch_eval`]: [`fold`].
+/// [`batch_eval`]: [`revdot_fold`].
 ///
 /// These circuits use [`unified::InternalOutputKind`]. [`transcript`] comes
 /// before them and uses `unified_bridge_ky`, because its public inputs
@@ -40,7 +40,7 @@ use crate::{
 ///
 /// [`transcript`]: crate::internal::native::circuits::transcript
 /// [`transcript::Output`]: crate::internal::native::circuits::transcript::Output
-/// [`fold`]: crate::internal::native::circuits::fold
+/// [`revdot_fold`]: crate::internal::native::circuits::revdot_fold
 /// [`batch_eval`]: crate::internal::native::circuits::batch_eval
 /// [`batch_eval::Output`]: crate::internal::native::circuits::batch_eval::Output
 /// [`unified::InternalOutputKind`]: crate::internal::native::unified::InternalOutputKind
@@ -139,7 +139,7 @@ impl<'m, 'rx, P: Profile, F: Field, R: Rank, B: ragu_backend::Backend>
 fn own(circuit: paging::Circuit) -> RxIndex {
     match circuit {
         paging::Circuit::Hashes => RxIndex::Transcript,
-        paging::Circuit::Collapse => RxIndex::Fold,
+        paging::Circuit::Collapse => RxIndex::RevdotFold,
         paging::Circuit::ComputeV => RxIndex::BatchEval,
         paging::Circuit::BindChallenges(k) => RxIndex::BindChallenges(k),
         paging::Circuit::BindEndoscalar => RxIndex::FinalWalkStep,
@@ -154,7 +154,7 @@ fn own(circuit: paging::Circuit) -> RxIndex {
 fn pageable(own: RxIndex) -> paging::Circuit {
     match own {
         RxIndex::Transcript => paging::Circuit::Hashes,
-        RxIndex::Fold => paging::Circuit::Collapse,
+        RxIndex::RevdotFold => paging::Circuit::Collapse,
         RxIndex::BatchEval => paging::Circuit::ComputeV,
         RxIndex::BindChallenges(k) => paging::Circuit::BindChallenges(k),
         RxIndex::FinalWalkStep => paging::Circuit::BindEndoscalar,
@@ -227,7 +227,7 @@ fn loaded<P: Profile>(circuit: paging::Circuit) -> Vec<RxIndex> {
 /// application claim is the step's own.
 ///
 /// This ordering must match the $k(y)$ ordering in
-/// [`fold`](crate::internal::native::circuits::fold)
+/// [`revdot_fold`](crate::internal::native::circuits::revdot_fold)
 /// and `compute_outer_error` in the fuse implementation.
 pub fn build<P: Profile, S, Pr>(source: &S, processor: &mut Pr) -> Result<()>
 where
@@ -275,9 +275,10 @@ where
                 }
             }
 
-            // fold: Fold + PointsBinding + Preamble + InnerError + OuterError.
-            FoldCircuit => {
-                for rxs in per_proof(source, [Fold].into_iter().chain(last(Fold))) {
+            // revdot_fold: RevdotFold + PointsBinding + Preamble + InnerError
+            // + OuterError
+            RevdotFoldCircuit => {
+                for rxs in per_proof(source, [RevdotFold].into_iter().chain(last(RevdotFold))) {
                     processor.internal_circuit_claim(id, rxs.into_iter());
                 }
             }
@@ -404,7 +405,7 @@ where
 
             // Final stage mask claims
             InnerErrorFinalStaged => {
-                processor.mask_claim(id, source.rx(Rx(Fold)))?;
+                processor.mask_claim(id, source.rx(Rx(RevdotFold)))?;
             }
             OuterErrorFinalStaged => {
                 processor.mask_claim(id, source.rx(Rx(Transcript)))?;

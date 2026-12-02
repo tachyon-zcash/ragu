@@ -6,8 +6,8 @@
 //! queries: every nested circuit is internal, with a fixed registry index.
 //!
 //! The prover-side `compute_f` and `compute_p` phases share these definitions
-//! with the nested [batch evaluation](super::circuits::batch_eval) in `fold`
-//! and the test that checks their ordering.
+//! with the nested [batch evaluation](super::circuits::batch_eval) in
+//! `revdot_fold` and the test that checks their ordering.
 
 use ragu_circuits::polynomials::{Rank, sparse};
 use ragu_core::{Cycle, Result};

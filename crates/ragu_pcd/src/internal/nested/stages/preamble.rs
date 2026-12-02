@@ -46,12 +46,12 @@ pub fn num_points<P: Profile>() -> usize {
 /// The initial fields (hashes through compute_v) are the primary
 /// introduction of child circuit commitments into the nested transcript.
 /// The remaining `stashed_*` fields are copies of values the child's nested
-/// unified instance exports, placed here so that the nested `fold` circuit can
-/// enforce them against [`PointsStage`] and so that this step can compute the
-/// child's expected instance claim value $k(y_n)$ from them. The collapse
-/// circuit binds the copies to the child's instance circuits: it folds the
-/// child's instance-circuit claims with that expected value, outside the base
-/// case.
+/// unified instance exports, placed here so that the nested `revdot_fold`
+/// circuit can enforce them against [`PointsStage`] and so that this step can
+/// compute the child's expected instance claim value $k(y_n)$ from them. The
+/// collapse circuit binds the copies to the child's instance circuits: it folds
+/// the child's instance-circuit claims with that expected value, outside the
+/// base case.
 #[derive(Clone)]
 pub struct ChildWitness<C: Affine, P: Profile> {
     // The `_10_p` accumulation order is `RxIndex::all`'s, which the `Index`
@@ -59,7 +59,7 @@ pub struct ChildWitness<C: Affine, P: Profile> {
     // not load-bearing.
     /// Commitment from the child's `transcript` circuit.
     pub hashes: C,
-    /// Commitment from the child's native `fold` circuit.
+    /// Commitment from the child's native `revdot_fold` circuit.
     pub collapse: FixedVec<C, crate::internal::native::NumCollapse>,
     /// Commitment from the child's `batch_eval` circuit.
     pub compute_v: C,
@@ -149,7 +149,7 @@ impl<C: Affine, P: Profile> ChildWitness<C, P> {
         let instance = proof.nested_instance()?;
         Ok(Self {
             hashes: proof.native_rx_commitment(RxIndex::Transcript),
-            collapse: FixedVec::from_fn(|_| proof.native_rx_commitment(RxIndex::Fold)),
+            collapse: FixedVec::from_fn(|_| proof.native_rx_commitment(RxIndex::RevdotFold)),
             compute_v: proof.native_rx_commitment(RxIndex::BatchEval),
             bind_challenges: FixedVec::from_fn(|k| {
                 proof.native_rx_commitment(RxIndex::BindChallenges(k as u32))
@@ -237,7 +237,7 @@ pub struct ChildOutput<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> 
     /// Point commitment from the child's `transcript` circuit.
     #[ragu(gadget)]
     pub hashes: Point<'dr, D, C>,
-    /// Point commitment from the child's native `fold` circuit.
+    /// Point commitment from the child's native `revdot_fold` circuit.
     #[ragu(gadget)]
     pub collapse: FixedVec<Point<'dr, D, C>, crate::internal::native::NumCollapse>,
     /// Point commitment from the child's `batch_eval` circuit.
@@ -311,7 +311,8 @@ pub struct ChildOutput<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> 
     /// The scalars of the child's nested unified instance.
     #[ragu(gadget)]
     pub nested: NestedValuesOutput<'dr, D>,
-    /// Public values shared by the child's nested `fold` and online helper claims.
+    /// Public values shared by the child's nested `revdot_fold` and online
+    /// helper claims.
     #[ragu(gadget)]
     pub online_values: FixedVec<Element<'dr, D>, Present<P, Nested, 5>>,
     /// Common source-mesh coordinates and intersection values.
@@ -394,7 +395,7 @@ impl<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> core::ops::Index<R
         use RxIndex::*;
         match idx {
             Transcript => &self.hashes,
-            Fold => &self.collapse[0],
+            RevdotFold => &self.collapse[0],
             BatchEval => &self.compute_v,
             BindChallenges(k) => &self.bind_challenges[k as usize],
             FinalWalkStep => &self.bind_endoscalar,
@@ -517,7 +518,7 @@ pub struct Output<'dr, D: Driver<'dr>, C: Affine<Base = D::F>, P: Profile> {
     #[ragu(gadget)]
     pub online_commitments: FixedVec<Point<'dr, D, C>, online::PolynomialsLen>,
     /// The commitment of the step's own application stage, which the
-    /// `fold` circuit walks with the step's own application trace.
+    /// `revdot_fold` circuit walks with the step's own application trace.
     #[ragu(gadget)]
     pub application_stage: Point<'dr, D, C>,
     /// Output gadget for the left child proof.

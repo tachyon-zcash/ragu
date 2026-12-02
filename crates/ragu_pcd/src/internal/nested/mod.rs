@@ -9,7 +9,7 @@
 //!   current step, and verifies both layers of the children's nested fold.
 //!   It also recomputes the nested batch evaluation $v_n$.
 //!
-//! `fold` loads every nested stage, holds their contracts, and binds the
+//! `revdot_fold` loads every nested stage, holds their contracts, and binds the
 //! entire nested unified instance.
 //!
 //! [`PointsStage`]: crate::internal::endoscalar::PointsStage
@@ -32,7 +32,7 @@ use udon::field::Field;
 pub mod circuits {
     pub mod batch_eval;
     pub mod common;
-    pub mod fold;
+    pub mod revdot_fold;
     pub mod walk_step;
 }
 
@@ -172,7 +172,7 @@ pub type PointsWitness<C, P> = endoscalar::PointsWitness<C, NumPoints<P>, Endosc
 pub type Points<'dr, D, C, P> = endoscalar::Points<'dr, D, C, NumPoints<P>, Endoscalings<P>>;
 
 /// The number of circuits whose public input is the nested [`unified`]
-/// instance, `fold`.
+/// instance, `revdot_fold`.
 pub const NUM_INSTANCE_CIRCUITS: usize = 1;
 
 /// The nested rx polynomials that are not endoscaling steps: the instance
@@ -373,7 +373,7 @@ pub enum InternalCircuitIndex {
     /// `WalkStep` circuit at given step.
     WalkStep(u32),
     /// Circuit binding the nested instance and verifying the children's nested fold.
-    Fold,
+    RevdotFold,
     /// A circuit of the profile's nested extension (see
     /// [`Extension`](crate::profile::Extension)).
     ExtensionCircuit(u32),
@@ -439,7 +439,7 @@ impl InternalCircuitIndex {
                 step += 1;
             }
         }
-        push(&mut slots, &mut c, Self::Fold);
+        push(&mut slots, &mut c, Self::RevdotFold);
         push(&mut slots, &mut c, Self::EndoscalarStage);
         push(&mut slots, &mut c, Self::PointsStage);
         push(&mut slots, &mut c, Self::PointsFinalStaged);
@@ -479,7 +479,7 @@ impl InternalCircuitIndex {
             match id {
                 Self::WalkStep(0) => all.extend((0..num_steps as u32).map(Self::WalkStep)),
                 Self::WalkStep(_) => {}
-                Self::Fold => {
+                Self::RevdotFold => {
                     all.push(id);
                     all.extend((0..extension.circuits.len() as u32).map(Self::ExtensionCircuit));
                 }
@@ -502,7 +502,7 @@ impl InternalCircuitIndex {
         let mask = steps + NUM_INSTANCE_CIRCUITS + extension.circuits;
         let pos = match self {
             WalkStep(i) => super::checked_index(i, steps),
-            Fold => steps,
+            RevdotFold => steps,
             ExtensionCircuit(i) => {
                 steps + NUM_INSTANCE_CIRCUITS + super::checked_index(i, extension.circuits)
             }
@@ -551,7 +551,7 @@ impl InternalCircuitIndex {
     pub fn is_mask(self) -> bool {
         use InternalCircuitIndex::*;
         match self {
-            WalkStep(_) | Fold | ExtensionCircuit(_) => false,
+            WalkStep(_) | RevdotFold | ExtensionCircuit(_) => false,
             EndoscalarStage | PointsStage | PointsFinalStaged | BridgePreamble | BridgeHash
             | BridgeSPrime | BridgeInnerError | BridgeOuterError | BridgeAB | BridgeQuery
             | BridgeF | BridgeEval | ChallengeStage | ChallengeFinalStaged | ExtensionMask(_) => {
@@ -570,8 +570,8 @@ impl InternalCircuitIndex {
 pub enum RxIndex {
     /// WalkStep circuit rx polynomial (indexed by step number).
     WalkStep(u32),
-    /// The rx polynomial of `fold`.
-    Fold,
+    /// The rx polynomial of `revdot_fold`.
+    RevdotFold,
     /// The rx polynomial of a circuit of the profile's nested extension.
     ExtensionCircuit(u32),
     /// EndoscalarStage rx polynomial.
@@ -608,7 +608,7 @@ impl RxIndex {
     pub const NUM: usize = NUM_ENDOSCALING_STEP_CIRCUITS + NUM_FIXED_RX;
 
     /// The rx polynomials of the circuits that expose the nested unified instance.
-    pub const INSTANCE: [Self; NUM_INSTANCE_CIRCUITS] = [Self::Fold];
+    pub const INSTANCE: [Self; NUM_INSTANCE_CIRCUITS] = [Self::RevdotFold];
 
     /// The twelve nested stages, in the order of their gates: the chain an
     /// instance circuit reserves and loads (see
@@ -664,7 +664,7 @@ impl RxIndex {
                 step += 1;
             }
         }
-        push(&mut slots, &mut c, Self::Fold);
+        push(&mut slots, &mut c, Self::RevdotFold);
         push(&mut slots, &mut c, Self::EndoscalarStage);
         push(&mut slots, &mut c, Self::PointsStage);
         push(&mut slots, &mut c, Self::BridgePreamble);
@@ -714,7 +714,7 @@ impl RxIndex {
         let steps = NumStepCircuits::<P>::len();
         match self {
             WalkStep(i) => super::checked_index(i, steps),
-            Fold => steps,
+            RevdotFold => steps,
             EndoscalarStage => steps + 1,
             PointsStage => steps + 2,
             BridgePreamble => steps + 3,
@@ -827,8 +827,8 @@ pub fn register_all<'params, C: ProfiledCycle, R: Rank>(
                     circuits::walk_step::Circuit::<C::HostCurve, R, C::Profile>::new(step as usize);
                 pages.circuit(registry, MultiStage::new(step_circuit))?
             }
-            Fold => {
-                let circuit = circuits::fold::Circuit::<C::HostCurve, R, C::Profile>::new();
+            RevdotFold => {
+                let circuit = circuits::revdot_fold::Circuit::<C::HostCurve, R, C::Profile>::new();
                 pages.circuit(registry, MultiStage::new(circuit))?
             }
             EndoscalarStage => registry.register_mask(<endoscalar::EndoscalarStage as StageExt<

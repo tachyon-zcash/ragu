@@ -10,8 +10,9 @@ as both children of every leaf.
 
 A fuse is a **base case** when the output headers of both children, as its
 `preamble` stage holds them, are `Dummy` headers, whose suffix is $2$. The
-native [predicate](internal_circuits.md) $\text{base}$ is read by `fold` and
-`bind_challenges[0]`, and the nested predicate $\text{base}_q$ by `Fold`.
+native [predicate](internal_circuits.md) $\text{base}$ is read by `revdot_fold`
+and `bind_challenges[0]`, and the nested predicate $\text{base}_q$ by
+`RevdotFold`.
 
 The prover sets $\sigma = +1$ when both headers end in $2$ and $\sigma = -1$
 otherwise. No nested circuit constrains $\sigma$. The native
@@ -23,8 +24,9 @@ carries that sign to the polynomial that the nested claims are about.
 ## Waived Equalities {#waived}
 
 The base case waives two equalities, one on each side: $c = c^\ast$ in the
-native [`fold`](internal_circuits.md#native-collapse), and $c_q = c_q^\ast$
-in the nested [`Fold`](internal_circuits.md#nested-collapse).
+native [`revdot_fold`](internal_circuits.md#native-collapse), and
+$c_q = c_q^\ast$ in the nested
+[`RevdotFold`](internal_circuits.md#nested-collapse).
 
 Everything else stays enforced: the transcript, the targets, the first-layer
 fold relations for every group, both batch formulas, both walks, every binding
@@ -55,7 +57,7 @@ counterpart of a challenge equal to one.
 | the five native points input stages, `PointsWalk` and the six native `WalkStep` polynomials | a true native walk over placeholder points |
 | $p_q$, $P_q$ | the Horner combination of the polynomials behind those placeholders, and the walk's output |
 | `ChallengeStage` | $\v{a}_0 = 0$, every lift $1_q$, $\sigma = +1$, $\beta_q = 1_q$ |
-| nested `Fold` | $\mathbf{1}$ |
+| nested `RevdotFold` | $\mathbf{1}$ |
 | `BridgeHash` | the stage of $O_1$ with $\v{a}_0 = 0$ |
 | the other eight bridge stages | true stages with $\v{a}_0 = 1$ over the commitments above, with every quotient coefficient, target, collapsed value, claimed value and evaluation zero |
 | `EndoscalarStage`, `PointsStage` and the eight nested `WalkStep` polynomials | a true nested walk over placeholder points |
@@ -131,17 +133,17 @@ that the base case leaves free. A prover could give any fuse two `Dummy`
 headers, take the base case, and export an output header and an index of its
 choosing.
 
-`fold` therefore [pins](internal_circuits.md#native-collapse) a fuse that
+`revdot_fold` therefore [pins](internal_circuits.md#native-collapse) a fuse that
 takes the base case: its index is that of `Bootstrap`, its output header is the
 unit header, and each of its output slots is opened at $\zeta = w$ to the value
-one. The claim of `fold` is not among those that the fuse folds. A parent
+one. The claim of `revdot_fold` is not among those that the fuse folds. A parent
 or the decider enforces it, so the pin holds whatever $c$ the fuse states.
 
 The pin on the slots repeats, where it is enforced, what the step circuit of
 `Bootstrap` requires of its output slots. $O_0$ and $O_1$ are absorbed before
-$w$, and `batch_eval`, whose claim is enforced like that of `fold`, proves
-the two openings over the same wires. Each output polynomial thus takes the
-value one at a point drawn after it was committed, and is the padding
+$w$, and `batch_eval`, whose claim is enforced like that of `revdot_fold`,
+proves the two openings over the same wires. Each output polynomial thus takes
+the value one at a point drawn after it was committed, and is the padding
 polynomial except with probability at most its degree over $|\F_p|$.
 
 A proof that took the base case is therefore a bootstrap proof with the unit

@@ -42,7 +42,7 @@ fn expected_rx_order() -> Vec<RxIndex> {
     (0..nested::NumStepCircuits::<crate::profile::Standard>::len())
         .map(|step| WalkStep(step.try_into().unwrap()))
         .chain([
-            Fold,
+            RevdotFold,
             EndoscalarStage,
             PointsStage,
             BridgePreamble,
@@ -65,7 +65,7 @@ fn expected_circuit_order() -> Vec<InternalCircuitIndex> {
     (0..nested::NumStepCircuits::<crate::profile::Standard>::len())
         .map(|step| WalkStep(step.try_into().unwrap()))
         .chain([
-            Fold,
+            RevdotFold,
             EndoscalarStage,
             PointsStage,
             PointsFinalStaged,
@@ -965,16 +965,16 @@ mod challenge_stage {
     //!
     //! No nested circuit constrains a step's challenge stage, which carries
     //! the base-case sign beside the lifts. The step's parent binds it twice:
-    //! native `fold` holds the commitment the parent walks against the point
-    //! the step's native binders exported, and the nested batch opens the
+    //! native `revdot_fold` holds the commitment the parent walks against the
+    //! point the step's native binders exported, and the nested batch opens the
     //! stage polynomial against that walked commitment.
     //!
     //! The edit here isolates those two checks. The stage pads every value
     //! with a $d$-wire that no nested circuit reads, and that the gate leaves
     //! free while its $c$-wire is zero. A child with an edited pad keeps every
     //! nested claim true, which the property asserts, and its native side is
-    //! untouched, so only the binding can reject it: native `fold` once the
-    //! commitment is recomputed, the batch opening while it is left stale.
+    //! untouched, so only the binding can reject it: native `revdot_fold` once
+    //! the commitment is recomputed, the batch opening while it is left stale.
     //! At the root, which has no parent, the recomputed edit is left to the
     //! decider's challenge-stage equality alone.
 

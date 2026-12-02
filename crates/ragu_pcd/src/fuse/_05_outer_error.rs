@@ -123,7 +123,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
         drop(native_claims);
 
         // The target of the fold randomizer's claim, which the inner error
-        // stage holds for `fold`.
+        // stage holds for `revdot_fold`.
         let randomizer_c = native_inner_error_witness.randomizer_c;
         let (ky, collapsed) = Emulator::emulate_wireless(
             (
@@ -248,7 +248,7 @@ impl<C: ProfiledCycle, R: Rank, const HEADER_SIZE: usize, B: crate::SelectableBa
                     right_online_helper,
                 );
                 // The grid of targets, with the fold randomizer's, as
-                // `fold` lays it out.
+                // `revdot_fold` lays it out.
                 let zero = Element::zero(dr);
                 let mut ky = revdot::randomized::<_, native::RevdotParameters<C::Profile>>(
                     native::claims::ky_values::<C::Profile, _>(&ky_source),

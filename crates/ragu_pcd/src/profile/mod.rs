@@ -177,7 +177,7 @@ impl PageCount {
 pub struct PageCounts {
     /// The native `transcript` circuit's.
     pub hashes: PageCount,
-    /// The native `fold` circuit's.
+    /// The native `revdot_fold` circuit's.
     pub collapse: PageCount,
     /// The native `batch_eval` circuit's.
     pub compute_v: PageCount,
@@ -185,7 +185,8 @@ pub struct PageCounts {
     pub bind_challenges: PageCount,
     /// Pages of the final native walk step.
     pub bind_endoscalar: PageCount,
-    /// Pages of the nested `fold` circuit, including the batch evaluation.
+    /// Pages of the nested `revdot_fold` circuit, including the batch
+    /// evaluation.
     pub nested_collapse: PageCount,
     /// Each standalone step's of the native walk.
     pub endoscaling_step: PageCount,

@@ -133,9 +133,9 @@ fn both_profiles_prove_in_one_binary() -> Result<()> {
 
 /// The aggregator at the widest header its decompression takes. Above 19
 /// header fields the profile cuts its decompression into more pages and
-/// also cuts native `fold`, `batch_eval`, `bind_challenges` and the final
-/// walk step into two pages each, which no proof at a narrower header goes
-/// through: the aggregator proves its own steps, decompresses a wallet
+/// also cuts native `revdot_fold`, `batch_eval`, `bind_challenges` and the
+/// final walk step into two pages each, which no proof at a narrower header
+/// goes through: the aggregator proves its own steps, decompresses a wallet
 /// proof, fuses it as a child of its own step, and verifies and compresses
 /// each.
 #[cfg(ragu_pcd_nightly_tests)]

@@ -29,7 +29,7 @@ The last line takes in the six points that remain after seven lines of nine.
 
 The `EndoscalarStage` holds $e$, and the `PointsStage` holds every $C_k$ and
 every **interstitial** $I_s$. Both are committed after $\text{pre\_beta}$ is
-drawn, so [`Fold`](internal_circuits.md#nested-collapse) binds the walk's
+drawn, so [`RevdotFold`](internal_circuits.md#nested-collapse) binds the walk's
 inputs to earlier commitments: each $C_k$ must equal a field of a bridge stage
 that the transcript absorbed.
 
@@ -54,8 +54,8 @@ that the transcript absorbed.
 Two kinds of circuit check the walk.
 
 - Each `WalkStep(s)` checks one line of the recurrence.
-- `Fold` checks that every point of the `PointsStage` is on the curve, that
-  every $C_k$ equals its bridge-stage field in the table above, that the
+- `RevdotFold` checks that every point of the `PointsStage` is on the curve,
+  that every $C_k$ equals its bridge-stage field in the table above, that the
   `EndoscalarStage` holds bits and their products, and that the exported $E_8$
   equals $I_7$. It checks that the lift of the `EndoscalarStage` endoscalar equals the
   $\beta_q$ of the challenge stage.
@@ -81,7 +81,7 @@ opened at $w_q$. A parent opens that commitment at its own $w_q$ instead.
 | Point $k$ | $C_{q,k}$ | Held In |
 |---|---|---|
 | 0 | $[f_q]$ | `points::FStage` |
-| $1 + 25i + t$, $t < 11$ | $R_q^{(i)}[\cdot]$ of `WalkStep(0..=7)`, `Fold`, `EndoscalarStage`, `PointsStage` | `points::PreambleStage` |
+| $1 + 25i + t$, $t < 11$ | $R_q^{(i)}[\cdot]$ of `WalkStep(0..=7)`, `RevdotFold`, `EndoscalarStage`, `PointsStage` | `points::PreambleStage` |
 | $12 + 25i + t$, $t < 9$ | $R_q^{(i)}[\cdot]$ of the nine bridge stages | `points::BindingStage` |
 | $21 + 25i$ | $R_q^{(i)}[\texttt{ChallengeStage}]$ | `points::BindingStage` |
 | $22 + 25i$, $23 + 25i$ | $[A_q^{(i)}]$, $[B_q^{(i)}]$ | `points::BindingStage` |
@@ -102,7 +102,7 @@ $I_{q,s}$. Three kinds of circuit check the walk.
   and every input in the table. It checks that the `WalkStage` holds the hoisted $\text{endo}(\text{pre\_beta})$, and that
   $I_{q,6}$, $[A_q]$, $[B_q]$ and $[m_q(W, x_q, y_q)]$ equal their slots of the
   [native unified instance](proof.md#native-unified).
-- Native `fold` checks each child's $14$ points in `points::BindingStage` against
+- Native `revdot_fold` checks each child's $14$ points in `points::BindingStage` against
   that child's native unified instance.
 
 ### Fixing Order {#fixing-order}

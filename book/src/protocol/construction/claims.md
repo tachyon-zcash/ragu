@@ -125,8 +125,8 @@ $$A = \sum_{g < N} \ell^{(N)}_g(\mu') \, a'_g = \sum_{g < N} \sum_{j < M} \text{
 
 The scalars $\text{wt}_{g,j}$ are the **fold weights**. The new raw claim is
 $(A, B; c)$ with $c = \revdot{A}{B}$. The relation that the native
-[`fold`](internal_circuits.md#native-collapse) circuit and the nested
-[`Fold`](internal_circuits.md#nested-collapse) circuit check is
+[`revdot_fold`](internal_circuits.md#native-collapse) circuit and the nested
+[`RevdotFold`](internal_circuits.md#nested-collapse) circuit check is
 
 $$c = \sum_{g < N} \ell^{(N)}_g(\mu') \, \text{col}_g + V^{(N)}(\mu') \, \text{quo}'(\mu').$$
 
@@ -140,7 +140,7 @@ $$\sum_{g < N} \ell^{(N)}_g(\mu') \, \text{col}_g + V^{(N)}(\mu') \, \text{quo}'
 
 When every claim holds, both corrections vanish and the relation holds. When a
 claim is false, $\text{col}_g$ is still given by its defining formula, so the
-first-layer checks of `fold` and `Fold` still pass, and the final
+first-layer checks of `revdot_fold` and `RevdotFold` still pass, and the final
 relation is the only one that can fail. The [base case](base_case.md) waives
 that relation.
 
@@ -264,13 +264,13 @@ $$r^{(i)}[\text{points}] = r^{(i)}[\texttt{PointsBinding}] + r^{(i)}[\texttt{Poi
 | $i$ | raw | | $A^{(i)}$, with $b$ side $B^{(i)}$ | $c^{(i)}$ |
 | $2$ | circuit | $\text{id}$ | $r[\texttt{Application}] + r[\texttt{ApplicationStage}]$ | $k_{\text{app}}(y)$ |
 | $3 + i$ | circuit | 0 | $r^{(i)}[\texttt{Transcript}] + r^{(i)}[\texttt{Preamble}] + r^{(i)}[\texttt{OuterError}]$ | $k^{(i)}_{\text{bridge}}(y)$ |
-| $5 + i$ | circuit | 1 | $r^{(i)}[\texttt{Fold}] + r^{(i)}[\texttt{PointsBinding}] + r^{(i)}[\texttt{Preamble}] + r^{(i)}[\texttt{InnerError}] + r^{(i)}[\texttt{OuterError}]$ | $k^{(i)}_{\text{uni}}(y)$ |
+| $5 + i$ | circuit | 1 | $r^{(i)}[\texttt{RevdotFold}] + r^{(i)}[\texttt{PointsBinding}] + r^{(i)}[\texttt{Preamble}] + r^{(i)}[\texttt{InnerError}] + r^{(i)}[\texttt{OuterError}]$ | $k^{(i)}_{\text{uni}}(y)$ |
 | $7 + i$ | circuit | 2 | $r^{(i)}[\texttt{BatchEval}] + r^{(i)}[\texttt{Preamble}] + r^{(i)}[\texttt{Query}] + r^{(i)}[\texttt{Eval}]$ | $k^{(i)}_{\text{cv}}(y)$ |
 | $9 + i$ | circuit | 3 | $r^{(i)}[\texttt{BindChallenges}(0)] + r^{(i)}[\texttt{Preamble}] + r^{(i)}[\texttt{Query}] + r^{(i)}[\texttt{Eval}]$ | $k^{(i)}_{\text{uni}}(y)$ |
 | $11 + i$ | circuit | 4 | $r^{(i)}[\texttt{FinalWalkStep}] + r^{(i)}[\text{points}]$ | $k^{(i)}_{\text{uni}}(y)$ |
 | $13 + 2s + i$, $s < 6$ | circuit | $5 + s$ | $r^{(i)}[\texttt{WalkStep}(s)] + r^{(i)}[\text{points}]$ | $1$ |
 | $25, \dots, 35$ | mask | $11, \dots, 21$ | $z \, r^{(0)}[S] + r^{(1)}[S]$ for the stage $S$ of the mask: `Preamble`, `InnerError`, `OuterError`, `Query`, `Eval`, `PointsBinding`, `PointsPreamble`, `PointsRegistryWx`, `PointsAb`, `PointsF`, `PointsWalk` | $0$ |
-| 36 | mask | 22 | $z \, r^{(0)}[\texttt{Fold}] + r^{(1)}[\texttt{Fold}]$ | $0$ |
+| 36 | mask | 22 | $z \, r^{(0)}[\texttt{RevdotFold}] + r^{(1)}[\texttt{RevdotFold}]$ | $0$ |
 | 37 | mask | 23 | $z \, r^{(0)}[\texttt{Transcript}] + r^{(1)}[\texttt{Transcript}]$ | $0$ |
 | 38 | mask | 24 | $\text{Horner}_z$ of `BatchEval`, then `BindChallenges(0)` | $0$ |
 | 39 | mask | 25 | $\text{Horner}_z$ of `FinalWalkStep`, then `WalkStep(0..=5)` | $0$ |
@@ -346,22 +346,22 @@ $$r_q^{(i)}[\text{all}] = \sum_{S} r_q^{(i)}[S] \quad \text{over all twelve nest
 |---|---|---|---|---|
 | $i$ | raw | | $A_q^{(i)}$, with $b$ side $B_q^{(i)}$ | $c_q^{(i)}$ |
 | $2 + 2s + i$, $s < 8$ | circuit | $s$ | $r_q^{(i)}[\texttt{WalkStep}(s)] + r_q^{(i)}[\texttt{EndoscalarStage}] + r_q^{(i)}[\texttt{PointsStage}]$ | $1$ |
-| $18 + i$ | circuit | 8 | $r_q^{(i)}[\texttt{Fold}] + r_q^{(i)}[\text{all}]$ | $k^{(i)}_{q}(y_q)$ |
+| $18 + i$ | circuit | 8 | $r_q^{(i)}[\texttt{RevdotFold}] + r_q^{(i)}[\text{all}]$ | $k^{(i)}_{q}(y_q)$ |
 | 20, 21 | mask | 9, 10 | $z_q \, r_q^{(0)}[S] + r_q^{(1)}[S]$ for `EndoscalarStage`, `PointsStage` | $0$ |
 | 22 | mask | 11 | $\text{Horner}_{z_q}$ of `WalkStep(0..=7)` | $0$ |
 | $23, \dots, 32$ | mask | $12, \dots, 21$ | $z_q \, r_q^{(0)}[S] + r_q^{(1)}[S]$ for the nine bridge stages in registry order, then `ChallengeStage` | $0$ |
-| 33 | mask | 22 | $z_q \, r_q^{(0)}[\texttt{Fold}] + r_q^{(1)}[\texttt{Fold}] | $0$ |
+| 33 | mask | 22 | $z_q \, r_q^{(0)}[\texttt{RevdotFold}] + r_q^{(1)}[\texttt{RevdotFold}] | $0$ |
 | $34, \dots, 87$ | padding | | $0$ | $0$ |
 
 As on the native side, a Horner list takes the left and then the right instance
 of each named polynomial. Row $22$ is the final mask of the endoscaling steps,
-and row $33$ is the final mask of `Fold`. Rows $34$ to $87$
+and row $33$ is the final mask of `RevdotFold`. Rows $34$ to $87$
 pad the list to $11 \cdot 8 = 88$ claims.
 
 ### Nested Targets {#nested-targets}
 
 The two raw targets are the wires $c_q^{(i)}$ of the `BridgePreamble` stage. The
-target of `Fold` is the child's
+target of `RevdotFold` is the child's
 [nested instance polynomial](proof.md#nested-unified) at $y_q$, over the copies
 in that stage:
 

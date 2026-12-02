@@ -56,10 +56,10 @@
 //!   dilated, so its commitment and its value at $u$ are not: they show a
 //!   commitment to $\sum_k \lambda_k r_k(zX)$ and its value at $u$. Three
 //!   free coefficients per polynomial do not cover these. The first pass's
-//!   randomizers do: the claim on its `fold` circuit folds its inner
+//!   randomizers do: the claim on its `revdot_fold` circuit folds its inner
 //!   error stage, whose quotient coefficients and randomizer target are
 //!   functions of those randomizers that the values listed here do not
-//!   determine. The nested `fold` claim folds the first pass's nested
+//!   determine. The nested `revdot_fold` claim folds the first pass's nested
 //!   inner error stage in the same way.
 //! - The quotient coefficients of the second pass's fold, and the target
 //!   $c_r = \operatorname{revdot}(a_r, b_r)$ of its randomizer's claim.

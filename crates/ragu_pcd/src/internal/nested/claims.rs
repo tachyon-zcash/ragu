@@ -7,7 +7,7 @@
 //! - Raw accumulator checks ([`RxComponent::AbA`] paired with
 //!   [`RxComponent::AbB`]): $k(y) = c$
 //! - Circuit checks: [`WalkStep`](InternalCircuitIndex::WalkStep)
-//!   ($k(y) = 1$) and [`Fold`](InternalCircuitIndex::Fold), whose
+//!   ($k(y) = 1$) and [`RevdotFold`](InternalCircuitIndex::RevdotFold), whose
 //!   target is the nested unified instance and any online exports.
 //! - Masking checks (every stage mask and the final staged masks):
 //!   $k(y) = 0$
@@ -128,7 +128,8 @@ where
 /// The ordering is:
 /// 1. Raw accumulator checks ($k(y) = c$): one per proof
 /// 2. Circuit checks: [`WalkStep`](InternalCircuitIndex::WalkStep)
-///    for each step ($k(y) = 1$), then [`Fold`](InternalCircuitIndex::Fold)
+///    for each step ($k(y) = 1$), then
+///    [`RevdotFold`](InternalCircuitIndex::RevdotFold)
 ///    ($k(y)$ from the nested instance and its online exports), each
 ///    interleaved across proofs
 /// 3. Masking checks ($k(y) = 0$): every stage mask and the final staged
@@ -152,7 +153,7 @@ where
     let pages = paging::placements::<P>(true);
     let paged = |circuit: InternalCircuitIndex| {
         let which = match circuit {
-            InternalCircuitIndex::Fold => paging::Circuit::NestedCollapse,
+            InternalCircuitIndex::RevdotFold => paging::Circuit::NestedCollapse,
             InternalCircuitIndex::WalkStep(step) => paging::Circuit::NestedEndoscalingStep(step),
             _ => return None,
         };
@@ -179,13 +180,13 @@ where
                     processor.internal_circuit_claim(id, [step_rx, endo_rx, pts_rx].into_iter());
                 }
             }
-            // Fold loads its rx and every nested stage.
-            Fold => {
+            // RevdotFold loads its rx and every nested stage.
+            RevdotFold => {
                 let stages = match paged(id) {
                     Some(placement) => page_stages(placement),
                     None => RxIndex::STAGES.to_vec(),
                 };
-                for rxs in per_proof(source, once(RxIndex::Fold).chain(stages)) {
+                for rxs in per_proof(source, once(RxIndex::RevdotFold).chain(stages)) {
                     processor.internal_circuit_claim(id, rxs.into_iter());
                 }
             }
@@ -274,7 +275,7 @@ pub trait KySource {
     /// bound is required for `repeat_n`.
     fn ones(&self) -> impl Iterator<Item = Self::Ky> + Clone;
 
-    /// Fold's target, including the online helper's public values.
+    /// RevdotFold's target, including the online helper's public values.
     fn collapse_ky(&self) -> impl Iterator<Item = Self::Ky>;
 
     /// The online helper's target, one per proof when active.

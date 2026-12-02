@@ -189,7 +189,7 @@ fn native_own(circuit: paging::Circuit) -> native::RxIndex {
     use paging::Circuit;
     match circuit {
         Circuit::Hashes => Rx::Transcript,
-        Circuit::Collapse => Rx::Fold,
+        Circuit::Collapse => Rx::RevdotFold,
         Circuit::ComputeV => Rx::BatchEval,
         Circuit::BindChallenges(k) => Rx::BindChallenges(k),
         Circuit::BindEndoscalar => Rx::FinalWalkStep,
@@ -276,7 +276,7 @@ fn native_claims<P: Profile>() -> ByCircuit<native::RxIndex> {
     for (id, stages) in recorded.circuits() {
         let filed = match id {
             Id::TranscriptCircuit => (Circuit::Hashes, Rx::Transcript),
-            Id::FoldCircuit => (Circuit::Collapse, Rx::Fold),
+            Id::RevdotFoldCircuit => (Circuit::Collapse, Rx::RevdotFold),
             Id::BatchEvalCircuit => (Circuit::ComputeV, Rx::BatchEval),
             Id::BindChallengesCircuit(k) => (Circuit::BindChallenges(k), Rx::BindChallenges(k)),
             Id::FinalWalkStepCircuit => (Circuit::BindEndoscalar, Rx::FinalWalkStep),
@@ -312,7 +312,7 @@ fn nested_claims<P: Profile>() -> ByCircuit<nested::RxIndex> {
     let mut by_circuit = Vec::new();
     for (id, stages) in recorded.circuits() {
         let filed = match id {
-            Id::Fold => (Circuit::NestedCollapse, Rx::INSTANCE[0]),
+            Id::RevdotFold => (Circuit::NestedCollapse, Rx::INSTANCE[0]),
             Id::WalkStep(step) => (Circuit::NestedEndoscalingStep(step), Rx::WalkStep(step)),
             Id::ExtensionCircuit(k) => match placements
                 .iter()
@@ -555,7 +555,7 @@ fn check_reservations<C: ProfiledCycle, const HEADER_SIZE: usize>(params: &C::Pa
     );
     check_reserved(
         Circuit::Collapse,
-        circuits::fold::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params),
+        circuits::revdot_fold::Circuit::<C, R, HEADER_SIZE, Revdot<C>>::new(params),
         &of(Circuit::Collapse),
     );
     check_reserved(
@@ -594,7 +594,11 @@ fn check_reservations<C: ProfiledCycle, const HEADER_SIZE: usize>(params: &C::Pa
     let of = |which| typed(&claims, which, stage);
     check_reserved(
         Circuit::NestedCollapse,
-        MultiStage::new(nested::circuits::fold::Circuit::<C::HostCurve, R, C::Profile>::new()),
+        MultiStage::new(nested::circuits::revdot_fold::Circuit::<
+            C::HostCurve,
+            R,
+            C::Profile,
+        >::new()),
         &of(Circuit::NestedCollapse),
     );
     let mut steps = 0;
@@ -855,7 +859,7 @@ fn every_circuit_claim_is_held_to_its_target() {
         let targets: Vec<Target> = native::claims::ky_prefix::<P, _>(&Targets).collect();
         check_aligned("native", &native_recorded::<P>(), &targets, |id| match id {
             Native::TranscriptCircuit => Some(Target::UnifiedBridge),
-            Native::FoldCircuit => Some(Target::Unified),
+            Native::RevdotFoldCircuit => Some(Target::Unified),
             Native::BatchEvalCircuit => Some(Target::ComputeVBridge),
             Native::BindChallengesCircuit(_) => Some(Target::Unified),
             Native::FinalWalkStepCircuit => Some(Target::BindEndoscalar),
@@ -871,7 +875,7 @@ fn every_circuit_claim_is_held_to_its_target() {
         let targets: Vec<Target> = nested::claims::ky_prefix::<P, _>(&Targets).collect();
         check_aligned("nested", &nested_recorded::<P>(), &targets, |id| match id {
             Nested::WalkStep(_) => Some(Target::One),
-            Nested::Fold => Some(Target::NestedCollapse),
+            Nested::RevdotFold => Some(Target::NestedCollapse),
             Nested::ExtensionCircuit(k) => nested_placements
                 .iter()
                 .any(|placement| placement.page(k).is_some())

@@ -3,7 +3,7 @@
 //!
 //! Every other patcher target hunts under-constrained advice in *generated*
 //! substrate programs. This one hunts it in the circuits that actually carry
-//! ragu's recursion — the native `transcript`, `fold` and
+//! ragu's recursion — the native `transcript`, `revdot_fold` and
 //! `batch_eval`, and the nested walk steps — by
 //! capturing them from real fuses and then playing a malicious prover
 //! against the constraints they emitted.
@@ -16,7 +16,7 @@
 //! constraint graph ([`ragu_testing::patcher::capture_with_stage_rows`]). It
 //! does so at four [`Point`]s of a tree, because the cheap ones are degenerate
 //! in their own ways — the bootstrap base case consumes synthesized dummies
-//! and leaves `fold`'s `c` free, while two children of equal depth
+//! and leaves `revdot_fold`'s `c` free, while two children of equal depth
 //! make the two sides of a collapse mirror images — and no single point is
 //! representative.
 //!

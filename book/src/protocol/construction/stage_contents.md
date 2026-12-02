@@ -107,7 +107,7 @@ The stage is committed after $w$, because the output header and the openings
 are what the step circuit produces at $\zeta = w$. The `BridgeSPrime` stage
 carries its commitment, so the stage is fixed before $y$. The step's own
 application claim is folded at $y$ and uses the bridge-hash point as public
-coefficients. `fold` enforces that the point in this stage equals the
+coefficients. `revdot_fold` enforces that the point in this stage equals the
 unified point that the parent binds to `BridgeHash`.
 
 The children's values are needed sooner: the
@@ -132,8 +132,8 @@ there no later check relies on these values.
 | `left`, `right` | element | 6 | per child: the `unified`, `unified_bridge` and `compute_v_bridge` [targets](claims.md#native-targets) |
 
 The target of the step circuit's claim is not held here. The
-[`fold`](internal_circuits.md#native-collapse) circuit computes it from the
-`preamble` stage and uses it directly.
+[`revdot_fold`](internal_circuits.md#native-collapse) circuit computes it from
+the `preamble` stage and uses it directly.
 
 ### `inner_error` {#native-inner-error}
 
@@ -190,7 +190,7 @@ and its interstitials.
 
 | Stage | Field | Value |
 |---|---|---|
-| `points::PreambleStage` | `points` | per child, $11$ points: $R_q^{(i)}[\cdot]$ of `WalkStep(0..=7)`, `Fold`, `EndoscalarStage`, `PointsStage` |
+| `points::PreambleStage` | `points` | per child, $11$ points: $R_q^{(i)}[\cdot]$ of `WalkStep(0..=7)`, `RevdotFold`, `EndoscalarStage`, `PointsStage` |
 | `points::RegistryWxStage` | `registry_wx0`, `registry_wx1` | $[m_q(w_q, x_q^{(0)}, Y)]$, $[m_q(w_q, x_q^{(1)}, Y)]$ |
 | | `randomizer_a`, `randomizer_b` | $[a_{q,\star}]$, $[b_{q,\star}]$ |
 | `points::AbStage` | `registry_wy`, `a`, `b` | $[m_q(w_q, X, y_q)]$, $[A_q]$, $[B_q]$ |
@@ -282,7 +282,7 @@ For child $i$:
 
 | Field | Type | Count | Value |
 |---|---|---|---|
-| `transcript`, `fold`, `batch_eval` | point | 3 | $R^{(i)}[\cdot]$ of the circuit of that name |
+| `transcript`, `revdot_fold`, `batch_eval` | point | 3 | $R^{(i)}[\cdot]$ of the circuit of that name |
 | `bind_challenges` | point | 1 | $R^{(i)}[\texttt{BindChallenges}(0)]$ |
 | `walk_step` (final) | point | 1 | $R^{(i)}[\texttt{FinalWalkStep}]$ |
 | `endoscaling_steps` | point | 6 | $R^{(i)}[\texttt{WalkStep}(s)]$ |
@@ -394,7 +394,7 @@ The native `batch_eval` circuit checks the first term against the
 running sum in the `eval` stage. The `bind_challenges` circuit continues
 from that sum with the seven remaining challenges and the sign. The `eval`
 stage is committed before $\text{pre\_beta}$ is drawn. The parent's native
-`fold` adds the term of $\beta_q$.
+`revdot_fold` adds the term of $\beta_q$.
 
 $$\text{partial}_0 = \chi_{0,q} \cdot \Gamma_0,$$
 
@@ -410,7 +410,7 @@ no challenge is left to depend on it.
 ```mermaid
 flowchart TB
     accTitle: Binding of the challenge stage across generations
-    accDescr: This fuse's batch_eval circuit checks the first lift's commitment held in its eval stage. The bind_challenges circuit adds seven lifts and the sign to it and binds the result to nested_challenges_binding. The parent holds this fuse's unified instance in its preamble stage. The parent's native fold adds the term for this fuse's beta and equates the sum with a point of its points binding stage. The parent's native walk folds that point into its nested batched commitment, the parent's nested batch opens this fuse's challenge stage polynomial against it, and the opened value enters this fuse's Fold claim in the parent's fold. At the root, the decider or the compressed verifier rebuilds the challenge stage polynomial.
+    accDescr: This fuse's batch_eval circuit checks the first lift's commitment held in its eval stage. The bind_challenges circuit adds seven lifts and the sign to it and binds the result to nested_challenges_binding. The parent holds this fuse's unified instance in its preamble stage. The parent's native revdot_fold adds the term for this fuse's beta and equates the sum with a point of its points binding stage. The parent's native walk folds that point into its nested batched commitment, the parent's nested batch opens this fuse's challenge stage polynomial against it, and the opened value enters this fuse's RevdotFold claim in the parent's fold. At the root, the decider or the compressed verifier rebuilds the challenge stage polynomial.
     subgraph F["This fuse"]
         CH["challenges w, y, z, mu,<br/>mu', x, alpha, u<br/>in the unified instance"]
         CV["batch_eval<br/>checks the first lift"]
@@ -418,14 +418,14 @@ flowchart TB
         BC["bind_challenges<br/>adds seven lifts<br/>and the sign"]
         NP["nested_challenges_binding<br/>8 lifts and the sign,<br/>no term for beta"]
         CS["ChallengeStage<br/>8 lifts, the sign and<br/>the lift of pre_beta"]
-        NC["Fold<br/>reads its challenges<br/>from ChallengeStage"]
+        NC["RevdotFold<br/>reads its challenges<br/>from ChallengeStage"]
     end
     subgraph P["Parent fuse"]
         PR["preamble stage<br/>holds this fuse's<br/>unified instance"]
-        BB["native fold<br/>adds this fuse's beta term,<br/>equates the sum with a point<br/>of points::BindingStage"]
+        BB["native revdot_fold<br/>adds this fuse's beta term,<br/>equates the sum with a point<br/>of points::BindingStage"]
         WK["native walk<br/>folds that point into<br/>the parent's P_q"]
         NB["nested batch<br/>opens ChallengeStage's<br/>polynomial against P_q"]
-        FD["fold<br/>the opened value enters<br/>this fuse's Fold claim"]
+        FD["fold<br/>the opened value enters<br/>this fuse's RevdotFold claim"]
     end
     RT["Root, in place of a parent<br/>the decider or the compressed<br/>verifier rebuilds ChallengeStage<br/>and compares"]
     CH --> CV
@@ -459,14 +459,14 @@ The stage's contents are bound by the following chain.
    last of them takes the sign $\sigma$ from the headers.
 2. The parent holds this fuse's native unified instance in its `preamble` stage,
    bound by the targets of this fuse's native claims.
-3. The parent's native `fold` adds
+3. The parent's native `revdot_fold` adds
    $\text{lift}_q(\text{endo}(\text{pre\_beta}^{(i)})) \cdot \Gamma_9$ to the
    partial and equates the sum with the point `challenges` of its
    `points::BindingStage`.
 4. The parent's native walk folds that same point into its $P_q$.
 5. The parent's nested batch opens $r_q^{(i)}[\texttt{ChallengeStage}]$ against
    $P_q$.
-6. The opened value enters the $a$ sides of this fuse's `Fold` claim in the parent's fold.
+6. The opened value enters the $a$ sides of this fuse's `RevdotFold` claim in the parent's fold.
 
 The stage's free coefficients are zero in the recomputed commitment, and the
 commitment scheme is binding, so those claims are about the polynomial that

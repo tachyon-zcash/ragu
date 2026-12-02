@@ -274,7 +274,7 @@ fn native_page(placement: &Placement, page: usize) -> native::RxComponent {
     } else {
         match placement.circuit {
             Circuit::Hashes => Transcript,
-            Circuit::Collapse => Fold,
+            Circuit::Collapse => RevdotFold,
             Circuit::ComputeV => BatchEval,
             Circuit::BindChallenges(k) => BindChallenges(k),
             Circuit::BindEndoscalar => FinalWalkStep,
@@ -292,7 +292,7 @@ fn native_circuit(placement: &Placement, page: usize) -> native::InternalCircuit
     }
     match placement.circuit {
         Circuit::Hashes => TranscriptCircuit,
-        Circuit::Collapse => FoldCircuit,
+        Circuit::Collapse => RevdotFoldCircuit,
         Circuit::ComputeV => BatchEvalCircuit,
         Circuit::BindChallenges(k) => BindChallengesCircuit(k),
         Circuit::BindEndoscalar => FinalWalkStepCircuit,
@@ -308,7 +308,7 @@ fn nested_page(placement: &Placement, page: usize) -> nested::RxComponent {
         ExtensionCircuit(placement.circuits.start + page as u32)
     } else {
         match placement.circuit {
-            Circuit::NestedCollapse => Fold,
+            Circuit::NestedCollapse => RevdotFold,
             Circuit::NestedEndoscalingStep(step) => WalkStep(step),
             other => unreachable!("{other:?} is a native circuit"),
         }
@@ -322,7 +322,7 @@ fn nested_circuit(placement: &Placement, page: usize) -> nested::InternalCircuit
         return ExtensionCircuit(placement.circuits.start + page as u32);
     }
     match placement.circuit {
-        Circuit::NestedCollapse => Fold,
+        Circuit::NestedCollapse => RevdotFold,
         Circuit::NestedEndoscalingStep(step) => WalkStep(step),
         other => unreachable!("{other:?} is a native circuit"),
     }

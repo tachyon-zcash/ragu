@@ -371,16 +371,16 @@ define_unified_instance! {
     v: Element,
     /// The nested challenge stage's commitment without its $\beta$ term,
     /// which `bind_challenges` recomputes from the transcript challenges. A
-    /// parent's native `fold` adds that term and holds the sum against the
-    /// stage as walked.
+    /// parent's native `revdot_fold` adds that term and holds the sum against
+    /// the stage as walked.
     nested_challenges_binding: Point,
     /// The nested batch's commitment $P_n$: the last interstitial of the
     /// native endoscaling walk, which the final walk step pins here and a
-    /// parent's native `fold` holds against the copy it walks.
+    /// parent's native `revdot_fold` holds against the copy it walks.
     nested_p_commitment: Point,
     /// The nested accumulator $A_n$ commitment consumed by this step's walk.
-    /// The final walk step pins it here and the parent's native `fold` checks
-    /// the copies it folds against these slots.
+    /// The final walk step pins it here and the parent's native `revdot_fold`
+    /// checks the copies it folds against these slots.
     nested_a_commitment: Point,
     /// The nested accumulator $B_n$ commitment, bound like $A_n$ above.
     nested_b_commitment: Point,
