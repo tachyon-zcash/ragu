@@ -36,14 +36,15 @@
 //! * [`Playback`] — the independent cross-check: re-runs the same synthesis
 //!   and verifies an injected witness live, so a recorder capture bug cannot
 //!   silently corrupt a verdict.
-//! * [`capture`] / [`capture_with_stage_values`] / [`playback`] — the
+//! * [`capture`] / [`capture_with_stage_values`] /
+//!   [`capture_with_stage_rows`] / [`playback`] — the
 //!   [`Circuit`](ragu_circuits::Circuit) entry points: run a circuit's
 //!   `witness` (and its output serialization) through the drivers, exposing
 //!   the wires of its public instance. [`capture_with_stage_values`] takes
-//!   the honest stage values from a harness that has the stage witnesses, so
-//!   even a staged [`MultiStage`](ragu_circuits::staging::MultiStage)
-//!   circuit — every internal recursion circuit is one — yields a
-//!   self-consistent capture that names its reserved stage wires.
+//!   the honest `a` and `d` values of ordinary two-wire stage gates;
+//!   [`capture_with_stage_rows`] takes all four wires when a chain has packed
+//!   gates. The caller supplies these values from the stage witnesses to get
+//!   a self-consistent capture that names the reserved stage wires.
 //! * [`forced_by`] — the static half of the pinned-input oracle: the wires
 //!   a declared input set determines, so a declared output that is not
 //!   among them is flagged before any cheat is tried.
@@ -61,7 +62,7 @@ mod discover;
 mod oracle;
 mod recorder;
 
-pub use circuit::{Capture, capture, capture_with_stage_values, playback};
+pub use circuit::{Capture, capture, capture_with_stage_rows, capture_with_stage_values, playback};
 pub use discover::{allocation_waste, discover_free_advice, forced_by};
 pub use oracle::{
     Prepared, ProbeOutcome, SweepReport, Violation, determinism_probe, determinism_sweep,
