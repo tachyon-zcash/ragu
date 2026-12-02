@@ -1,3 +1,5 @@
+#![cfg(not(ragu_pcd_fast_tests))]
+
 use ragu_circuits::polynomials::WalletRank;
 use ragu_core::{
     Cycle, Result,

@@ -2,10 +2,10 @@
 //! the codec it encodes under. Decoding builds the struct from this list, so a
 //! field missing from it is a build error.
 
-#[cfg(test)]
+#[cfg(all(test, not(ragu_pcd_fast_tests)))]
 #[path = "../../tests/serialization/malformed_proofs.rs"]
 mod malformed_proof_tests;
-#[cfg(test)]
+#[cfg(all(test, not(ragu_pcd_fast_tests)))]
 #[path = "../../tests/serialization/validation.rs"]
 mod wire_validation_tests;
 

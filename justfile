@@ -12,6 +12,59 @@ build_release *ARGS:
 
 _nightly := "nightly-2026-05-23"
 
+# ---------------------------------------------------------------------------
+# Inner loop: `check` after each edit, `t` or `t_in` for the tests an edit
+# touches, `test` before each commit and `pre_push` before pushing. PR CI and
+# the scheduled workflows run everything else, and the `ci` group mirrors
+# their jobs; run those recipes when asked to.
+#
+# Every test recipe builds with the `fast-test` profile and `--workspace
+# --all-features`. `test` compiles slow tests out of the PCD unit-test and
+# integration targets. It uses `target/fast-suite` so switching between it
+# and the full build used by `t` and `t_in` does not rebuild `ragu_pcd` and
+# its dependents. Selecting packages with `-p` or building with `--release`
+# compiles another copy, and changing a `RAGU_PCD_*` variable recompiles one.
+# ---------------------------------------------------------------------------
+
+# clippy over every target in CI's configuration (rust.yml: clippy); the compile check after each edit, seconds when warm
+[group('dev')]
+check *ARGS:
+  RAGU_PCD_NIGHTLY_TESTS=1 cargo clippy --workspace --lib --tests --benches --locked --all-features {{ARGS}} -- -D warnings
+  RAGU_PCD_NIGHTLY_TESTS=1 cargo clippy --workspace --locked --all-features --test corruption --test online_fp_oracles {{ARGS}} -- -D warnings
+
+# fast suite: unit tests, integration tests and doctests; slow tests declare
+# `not(ragu_pcd_fast_tests)` in source; ARGS go to libtest
+[group('dev')]
+test *ARGS:
+  RAGU_PCD_FAST_TESTS=1 cargo test --profile fast-test --target-dir target/fast-suite --workspace --all-features --locked --lib --bins --tests -- {{ARGS}}
+  RAGU_PCD_FAST_TESTS=1 cargo test --profile fast-test --target-dir target/fast-suite --workspace --all-features --locked --doc -- {{ARGS}}
+
+# tests matching FILTER, from the full build that keeps the suites `test`
+# skips, e.g. `just t decompress::tests::aggregator`
+[group('dev')]
+t FILTER *ARGS:
+  cargo test --profile fast-test --workspace --all-features --locked --lib --bins --tests -- {{FILTER}} {{ARGS}}
+
+# tests matching FILTER in a specific integration target, e.g.
+# `just t_in paging the_aggregators_cuts_are_pinned`
+[group('dev')]
+t_in TARGET FILTER="" *ARGS:
+  cargo test --profile fast-test --workspace --all-features --locked --test {{TARGET}} -- {{FILTER}} {{ARGS}}
+
+# runs `test` with per-test timing and fails on any test that takes five
+# seconds or more (test-split.yml); `--slow SECONDS` moves the limit
+[group('dev')]
+test_split *ARGS:
+  python3 scripts/check_test_split.py {{ARGS}}
+
+# before pushing: rustfmt, clippy and the fast suite; `lint` adds the remaining static checks CI runs
+[group('dev')]
+pre_push: fmt_check check test
+
+# Tests omitted by `just test` declare `not(ragu_pcd_fast_tests)` at their
+# function or module. Integration targets whose tests all prove declare it
+# at the crate root. `just t`, `just t_in` and CI build without this cfg.
+
 # static checks CI enforces: rustfmt, every clippy configuration, rustdoc, QA source checks, book
 [group('dev')]
 lint: fmt_check clippy docs qa_lint fuzz_lint fv_lint _book_build
@@ -40,48 +93,6 @@ _flamegraph_setup: _install_binstall
 # locally [build | serve | watch] Ragu book
 book COMMAND: _book_setup
   mdbook {{COMMAND}} ./book --open
-
-# fast per-commit tests (~3 min warm): all unit and integration tests but the slow proving suites in `_test_skip`; ARGS go to libtest, e.g. `just test compress::`
-[group('dev')]
-test *ARGS:
-  cargo test --profile fast-test --workspace --all-features --locked -- {{_test_skip}} {{ARGS}}
-
-# Each pattern is a libtest substring filter. These suites prove with the
-# Aggregator or extension profiles, recurse through several generations, or
-# compare backends. They are about 100 tests but most of the suite's test time,
-# each taking from half a minute to several minutes. What remains still proves end to end
-# (`nontrivial`, `serialization`, `compress::tests`, the standard-profile
-# `verifier::tests`, and others). `ci_test_all`, `backend_lane` and `ci_fixtures`
-# run the skipped ones.
-#
-# The last three are whole suites over custom online profiles and the base case.
-# About 30 `profile::online` unit tests cover the batch, layout, mesh,
-# preparation and claim targets without proving, and `verifier::tests` still
-# confines the base case to a bootstrap proof.
-_test_skip := (
-  "--skip proof::profile_substitution_tests " +
-  "--skip proof::backend_equivalence " +
-  "--skip proof::fuse_fixture_tests " +
-  "--skip setup_binding_tests " +
-  "--skip profile_corruption_tests " +
-  "--skip decompress_statement_tests " +
-  "--skip _binding_holds_the_sides_to_each_other " +
-  "--skip extension_polynomials_are_bound_with_a_ " +
-  "--skip an_extension_proves_verifies_and_compresses " +
-  "--skip proof::app_stage_tests::the_stage_commitment_binds_exactly_the_staged_values " +
-  "--skip proof::app_stage_tests::steps_ " +
-  "--skip noncanonical_unit_children_reject_through_two_generations " +
-  "--skip targets_match_the_decider_across_proof_shapes " +
-  "--skip decider_rejects_malformed_inputs_and_propagates_header_errors " +
-  "--skip test_non_step_slots_reject_application_instances " +
-  "--skip bootstrap_exempts_child_claims_with_consistent_commitments " +
-  "--skip rerandomization_flow " +
-  "--skip multiple_rerandomizations_all_verify " +
-  "--skip both_profiles_prove_in_one_binary " +
-  "--skip online_batch_tests " +
-  "--skip source_mesh_tests " +
-  "--skip proof::base_case_combinations_tests"
-)
 
 # run quicker proptests used for routine local/CI coverage
 proptests_fast *ARGS:
@@ -177,9 +188,7 @@ fmt_check:
 
 # clippy in every configuration CI lints (rust.yml: clippy; backend.yml)
 [group('lint')]
-clippy: backend_clippy
-  RAGU_PCD_NIGHTLY_TESTS=1 cargo clippy --workspace --lib --tests --benches --locked --all-features -- -D warnings
-  RAGU_PCD_NIGHTLY_TESTS=1 cargo clippy --workspace --locked --all-features --test corruption --test online_fp_oracles -- -D warnings
+clippy: backend_clippy check
   cargo clippy -p ragu_pcd --lib --locked -- -D warnings
   cargo clippy -p ragu_pcd --lib --locked --features baked,multicore -- -D warnings
 

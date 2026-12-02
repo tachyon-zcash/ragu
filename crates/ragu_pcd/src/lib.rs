@@ -66,6 +66,9 @@
 #![no_std]
 #![cfg_attr(docsrs, feature(doc_cfg))]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
+// `just test` compiles out the slow test suites, leaving test helpers only
+// they call unused.
+#![cfg_attr(all(test, ragu_pcd_fast_tests), allow(dead_code, unused_imports))]
 #![deny(rustdoc::broken_intra_doc_links)]
 #![deny(missing_docs)]
 #![doc(html_favicon_url = "https://tachyon.z.cash/assets/ragu/v1/favicon-32x32.png")]
@@ -92,7 +95,7 @@ mod proof;
 pub mod serialization;
 pub mod step;
 
-#[cfg(test)]
+#[cfg(all(test, not(ragu_pcd_fast_tests)))]
 #[path = "../tests/setup_binding.rs"]
 mod setup_binding_tests;
 
@@ -108,7 +111,7 @@ mod online_batch_tests;
 #[path = "../tests/source_mesh.rs"]
 mod source_mesh_tests;
 
-#[cfg(test)]
+#[cfg(all(test, not(ragu_pcd_fast_tests)))]
 #[path = "../tests/decompress_statement.rs"]
 mod decompress_statement_tests;
 
@@ -116,7 +119,7 @@ mod decompress_statement_tests;
 #[path = "../tests/stage_parity.rs"]
 mod stage_parity_tests;
 
-#[cfg(all(test, feature = "unstable-fuzzing"))]
+#[cfg(all(test, feature = "unstable-fuzzing", not(ragu_pcd_fast_tests)))]
 #[path = "../tests/profile_corruption.rs"]
 mod profile_corruption_tests;
 

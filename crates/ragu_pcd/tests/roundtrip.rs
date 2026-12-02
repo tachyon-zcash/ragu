@@ -1,3 +1,5 @@
+#![cfg(not(ragu_pcd_fast_tests))]
+
 //! A wallet proof's round trip through an aggregator.
 //!
 //! A wallet application at the wallet rank proves two leaves and

@@ -247,11 +247,11 @@ where
         // The side's lifts stage holds the nested curve's challenges' lifts
         // first, in `squeezed` order.
         let own = challenges_per_curve::<WalletRank>();
-        #[cfg_attr(not(test), allow(unused_mut))]
+        #[cfg_attr(any(not(test), ragu_pcd_fast_tests), allow(unused_mut))]
         let mut rounds: Vec<C::ScalarField> = nested.lifts.elements[squeezed::ROUNDS..own].to_vec();
         // Test hook: this runs on the thread that calls `fuse`, outside its
         // parallel jobs, as the hook's thread-local requires.
-        #[cfg(test)]
+        #[cfg(all(test, not(ragu_pcd_fast_tests)))]
         super::tests::mutate_nested_ipa_rounds(&mut rounds);
         sparse::Polynomial::from_coeffs(crate::ipa::challenge_polynomial(&rounds))
     }

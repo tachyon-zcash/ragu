@@ -74,14 +74,26 @@ resolver = "2"
 [profile.dist]
 inherits = "release"
 
-# `just test`: release settings, but incremental and with more codegen units,
-# and `ragu_pcd`, whose lib test target dominates rebuilds, at opt-level 1. A
-# one-line edit in `ragu_pcd` then rebuilds in about a minute rather than five,
-# and the tests run about as fast as under `--release`.
+# Build scripts and proc macros at opt-level 3 in check, clippy, rustdoc and
+# debug builds. `ragu_pcd`'s build script derives the baked generators, about
+# 98,000 hash-to-curve points: 47 s unoptimized, 8 s optimized. It runs once
+# per feature set and again whenever a `RAGU_PCD_*` variable changes, ahead of
+# everything that depends on `ragu_pcd`.
+[profile.dev.build-override]
+opt-level = 3
+
+# The justfile's test recipes: release settings, but incremental, with more
+# codegen units and without the local ThinLTO pass, as in CI's
+# `ci-release.toml`, and `ragu_pcd`, whose lib test target dominates
+# rebuilds, at opt-level 1. A one-line edit in `ragu_pcd` then rebuilds in
+# about a minute rather than five. Without ThinLTO a cold build took 472 s
+# instead of 565 s and an edit in `ragu_pcd` rebuilt in 78 s instead of
+# 115 s; proving tests ran slower.
 [profile.fast-test]
 inherits = "release"
 incremental = true
 codegen-units = 256
+lto = "off"
 
 [profile.fast-test.package.ragu_pcd]
 opt-level = 1

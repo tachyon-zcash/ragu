@@ -18,6 +18,11 @@ fn main() {
     if env::var("RAGU_PCD_TARGETED_TESTS").as_deref() == Ok("1") {
         println!("cargo:rustc-cfg=ragu_pcd_targeted_tests");
     }
+    println!("cargo:rerun-if-env-changed=RAGU_PCD_FAST_TESTS");
+    println!("cargo:rustc-check-cfg=cfg(ragu_pcd_fast_tests)");
+    if env::var("RAGU_PCD_FAST_TESTS").as_deref() == Ok("1") {
+        println!("cargo:rustc-cfg=ragu_pcd_fast_tests");
+    }
     println!("cargo:rerun-if-env-changed=RAGU_PCD_PAGING_CENSUS_BATCH");
     println!("cargo:rustc-check-cfg=cfg(ragu_pcd_paging_census)");
     let batches = (0..13)

@@ -609,6 +609,7 @@ fn plans<F: Field>(plans: &[Option<Planned<F>>]) -> Vec<(Layout, Stages, usize)>
         .collect()
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn pages_and_carry_stages_are_held_to_their_gates() -> Result<()> {
     let params = crate::pasta::baked();
@@ -764,6 +765,7 @@ fn a_registered_page_is_held_to_one() -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn extension_pages_share_their_stages_and_stay_inside_the_user_declaration() {
     use super::{ExtensionPages, Registrar};

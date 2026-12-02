@@ -106,6 +106,7 @@ fn check_targets<H: Header<Fp>>(
     }
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn targets_match_the_decider_across_proof_shapes() {
     with_app(|app| {
@@ -187,6 +188,7 @@ fn rejects_edit(
     assert!(matches!(result, Ok(false)), "{label}: {result:?}");
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn decider_rejects_malformed_inputs_and_propagates_header_errors() {
     with_app(|app| {
@@ -345,6 +347,7 @@ fn statement_challenge(tag: &[u8], instance: &Instance<Pasta>, header: &[Fp]) ->
     transcript.host().squeeze_challenge().unwrap()
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn every_fuse_input_is_bound_before_compression_challenges() {
     with_app(|app| {

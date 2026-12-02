@@ -1,3 +1,5 @@
+#![cfg(not(ragu_pcd_fast_tests))]
+
 //! Profiles that page the fuse's internal circuits prove and verify. A
 //! paged circuit is cut into several circuits at the wallet rank, with
 //! nothing but the profile's declaration saying so: its pages before the

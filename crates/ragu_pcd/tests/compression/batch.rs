@@ -275,6 +275,7 @@ fn native_verifier(
     (t, openings)
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn native_batch_opens_through_the_ipa() {
     let app = create_test_app();
@@ -395,6 +396,7 @@ fn native_batch_opens_through_the_ipa() {
     ));
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn nested_batch_opens_through_the_ipa() {
     let app = create_test_app();

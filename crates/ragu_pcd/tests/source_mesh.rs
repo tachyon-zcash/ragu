@@ -475,6 +475,7 @@ fn verify<P: Profile>(
     Ok(())
 }
 #[cfg(ragu_pcd_nightly_tests)]
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 #[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
 fn both_source_meshes_close_at_the_root_and_survive_ordinary_steps() -> Result<()> {
@@ -634,6 +635,7 @@ fn both_source_meshes_close_at_the_root_and_survive_ordinary_steps() -> Result<(
 /// An empty source registry with a zero tag restricts to the zero
 /// polynomial, whose commitment the walk cannot take, so setup rejects it
 /// rather than the first proof failing.
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn a_source_registry_whose_restrictions_vanish_is_rejected_at_setup() -> Result<()> {
     let native = RegistryBuilder::<Fp, WalletRank>::new()
@@ -924,11 +926,13 @@ where
     verify(&app, &proof.carry::<()>(()), &mut rng, false)
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn a_native_mesh_alone_closes_and_rejects_corruption() -> Result<()> {
     one_sided_mesh::<NativeMeshOnly>(true, 0x606070)
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn a_nested_mesh_alone_at_other_slots_closes_and_rejects_corruption() -> Result<()> {
     one_sided_mesh::<NestedMeshOnly>(false, 0x606071)
@@ -1107,21 +1111,25 @@ where
     Ok(())
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn a_native_root_restricting_another_registry_is_rejected() -> Result<()> {
     substituted_source::<NativeMeshOnly>(true, Substitution::Root, 0x606080)
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn a_nested_root_restricting_another_registry_is_rejected() -> Result<()> {
     substituted_source::<NestedMeshOnly>(false, Substitution::Root, 0x606081)
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn a_false_native_obligation_cannot_be_replaced_by_the_true_restriction() -> Result<()> {
     substituted_source::<NativeMeshOnly>(true, Substitution::Replaced, 0x606082)
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn a_false_nested_obligation_cannot_be_replaced_by_the_true_restriction() -> Result<()> {
     substituted_source::<NestedMeshOnly>(false, Substitution::Replaced, 0x606083)
@@ -1247,15 +1255,18 @@ where
     Ok(())
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn native_inherited_coordinates_are_the_childs_own() -> Result<()> {
     inherited_coordinates_are_the_childs_own::<NativeMeshOnly>(true, 0x606084)
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn nested_inherited_coordinates_are_the_childs_own() -> Result<()> {
     inherited_coordinates_are_the_childs_own::<NestedMeshOnly>(false, 0x606085)
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[path = "source_mesh_costs.rs"]
 mod costs;

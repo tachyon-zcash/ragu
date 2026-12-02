@@ -794,6 +794,6 @@ mod nested {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(ragu_pcd_fast_tests)))]
 #[path = "../../../tests/verify_uncompressed.rs"]
 mod tests;

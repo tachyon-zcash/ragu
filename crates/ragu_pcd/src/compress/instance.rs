@@ -855,6 +855,6 @@ impl<C: ProfiledCycle> Instance<C> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, not(ragu_pcd_fast_tests)))]
 #[path = "../../tests/compression/instance.rs"]
 mod tests;

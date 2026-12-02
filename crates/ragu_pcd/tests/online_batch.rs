@@ -232,6 +232,7 @@ fn verify(app: &App, pcd: &Pcd<C, Rk, ()>, rng: &mut StdRng, expected: bool) -> 
     Ok(())
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn nested_online_batch_round_trip_and_sum_binding() -> Result<()> {
     let app = application()?;
@@ -272,6 +273,7 @@ fn nested_online_batch_round_trip_and_sum_binding() -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn nested_online_stage_copies_bind_at_all_three_deadlines() -> Result<()> {
     let app = application()?;
@@ -343,6 +345,7 @@ pub(crate) fn mutate_query_challenges<F: Field>(mut challenges: Challenges<F>) -
     challenges
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn online_consumer_challenges_are_bound_to_the_enclosing_step() -> Result<()> {
     struct Reset;
@@ -611,17 +614,20 @@ fn native_round_trip<const WITH_NESTED: bool, const CHECK_MUTATIONS: bool>() -> 
     Ok(())
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn native_online_batches_round_trip_without_a_nested_helper() -> Result<()> {
     native_round_trip::<false, true>()
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn both_online_batches_round_trip() -> Result<()> {
     native_round_trip::<true, false>()
 }
 
 #[cfg(ragu_pcd_nightly_tests)]
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 #[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
 fn both_online_batches_round_trip_and_bind_points_and_sums() -> Result<()> {
@@ -637,6 +643,7 @@ pub(crate) fn mutate_native_stage_commitment<P: Affine>(index: usize, point: P) 
     }
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn native_online_stage_copies_bind_at_all_three_deadlines() -> Result<()> {
     struct Reset;
@@ -712,6 +719,7 @@ mod capture {
             Ok(())
         }
     }
+    #[cfg(not(ragu_pcd_fast_tests))]
     #[test]
     fn both_online_compute_v_circuits_capture_and_replay() -> Result<()> {
         let app = ApplicationBuilder::<Profiled<Pasta, NativeBatch<true>>, Rk, 2>::new()
@@ -859,6 +867,7 @@ pub(crate) fn mutate_native_phase<P: Affine>(phase: usize, point: P) -> P {
 }
 
 #[cfg(ragu_pcd_nightly_tests)]
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 #[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
 fn native_auxiliaries_bind_at_every_deadline_and_survive_recursion() -> Result<()> {
@@ -1028,6 +1037,7 @@ pub(crate) fn mutate_nested_phase<P: Affine>(phase: usize, point: P) -> P {
 }
 
 #[cfg(ragu_pcd_nightly_tests)]
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 #[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
 fn nested_auxiliaries_bind_at_every_deadline_and_survive_recursion() -> Result<()> {
@@ -1157,6 +1167,7 @@ impl Profile for Multipoint {
     }
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn a_multipoint_slot_is_one_commitment() -> Result<()> {
     type Mixed = Profiled<Pasta, Multipoint>;
@@ -1176,6 +1187,7 @@ fn a_multipoint_slot_is_one_commitment() -> Result<()> {
     Ok(())
 }
 
+#[cfg(not(ragu_pcd_fast_tests))]
 #[test]
 fn a_nonzero_constant_nested_polynomial_compresses_with_a_zero_quotient_fold() -> Result<()> {
     type Mixed = Profiled<Pasta, Multipoint>;
