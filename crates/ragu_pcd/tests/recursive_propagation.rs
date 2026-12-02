@@ -223,58 +223,6 @@ pub(crate) mod support {
         })
     }
 
-    #[test]
-    #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-    fn reused_application_preserves_proofs_and_rng_consumption() {
-        use rand::RngExt;
-
-        // Isolate the pool so another test cannot check out the returned app.
-        let pool = AppPool::new();
-        let lease = pool.checkout();
-        let mut first_rng = StdRng::seed_from_u64(873);
-        let first = lease
-            .app()
-            .rerandomize(lease.app().bootstrap_pcd(), &mut first_rng)
-            .unwrap();
-        drop(lease);
-        assert_eq!(pool.0.lock().unwrap().len(), 1);
-
-        let lease = pool.checkout();
-        let mut second_rng = StdRng::seed_from_u64(873);
-        let second = lease
-            .app()
-            .rerandomize(lease.app().bootstrap_pcd(), &mut second_rng)
-            .unwrap();
-        assert_eq!(first.proof().test_mismatch(second.proof()), None);
-        assert_eq!(
-            first_rng.random::<[u64; 4]>(),
-            second_rng.random::<[u64; 4]>()
-        );
-        assert!(
-            lease
-                .app()
-                .verify_differential(&second, StdRng::seed_from_u64(874))
-                .unwrap()
-        );
-
-        // A mutation following its control, on another application, consumes
-        // the same random bytes and produces the same proof.
-        let mut expected_rng = StdRng::seed_from_u64(875);
-        let expected = lease
-            .app()
-            .rerandomize(lease.app().bootstrap_pcd(), &mut expected_rng)
-            .unwrap();
-        let expected_rng = expected_rng.random::<[u64; 4]>();
-        for_each_case(lease.app(), [0, 1], |app, _| {
-            let mut rng = StdRng::seed_from_u64(875);
-            let proof = app.rerandomize(app.bootstrap_pcd(), &mut rng)?;
-            assert_eq!(expected.proof().test_mismatch(proof.proof()), None);
-            assert_eq!(expected_rng, rng.random::<[u64; 4]>());
-            Ok(())
-        })
-        .unwrap();
-    }
-
     /// Each recursive case checks all child positions over two generations.
     /// PROPTEST_CASES can change the four-case default for longer campaigns;
     /// zero is ignored, since a run with no cases would pass vacuously.
@@ -825,6 +773,62 @@ pub(crate) mod support {
     pub(crate) fn dummy_as_value(app: &App) -> TestPcd {
         app.dummy_proof().carry(Fp::ZERO)
     }
+
+    #[cfg(ragu_tier_full)]
+    mod full {
+        use super::*;
+
+        #[test]
+        fn reused_application_preserves_proofs_and_rng_consumption() {
+            use rand::RngExt;
+
+            // Isolate the pool so another test cannot check out the returned app.
+            let pool = AppPool::new();
+            let lease = pool.checkout();
+            let mut first_rng = StdRng::seed_from_u64(873);
+            let first = lease
+                .app()
+                .rerandomize(lease.app().bootstrap_pcd(), &mut first_rng)
+                .unwrap();
+            drop(lease);
+            assert_eq!(pool.0.lock().unwrap().len(), 1);
+
+            let lease = pool.checkout();
+            let mut second_rng = StdRng::seed_from_u64(873);
+            let second = lease
+                .app()
+                .rerandomize(lease.app().bootstrap_pcd(), &mut second_rng)
+                .unwrap();
+            assert_eq!(first.proof().test_mismatch(second.proof()), None);
+            assert_eq!(
+                first_rng.random::<[u64; 4]>(),
+                second_rng.random::<[u64; 4]>()
+            );
+            assert!(
+                lease
+                    .app()
+                    .verify_differential(&second, StdRng::seed_from_u64(874))
+                    .unwrap()
+            );
+
+            // A mutation following its control, on another application, consumes
+            // the same random bytes and produces the same proof.
+            let mut expected_rng = StdRng::seed_from_u64(875);
+            let expected = lease
+                .app()
+                .rerandomize(lease.app().bootstrap_pcd(), &mut expected_rng)
+                .unwrap();
+            let expected_rng = expected_rng.random::<[u64; 4]>();
+            for_each_case(lease.app(), [0, 1], |app, _| {
+                let mut rng = StdRng::seed_from_u64(875);
+                let proof = app.rerandomize(app.bootstrap_pcd(), &mut rng)?;
+                assert_eq!(expected.proof().test_mismatch(proof.proof()), None);
+                assert_eq!(expected_rng, rng.random::<[u64; 4]>());
+                Ok(())
+            })
+            .unwrap();
+        }
+    }
 }
 
 mod accumulator {
@@ -965,19 +969,23 @@ mod accumulator {
         Ok(())
     }
 
-    proptest! {
-        #![proptest_config(support::config())]
+    #[cfg(ragu_tier_full)]
+    mod full {
+        use super::*;
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn rescaled_accumulators_reject_through_parent_and_grandparent(
-            inputs in support::inputs(),
-            native_scale in strategies::nonzero_prime_field_element::<Fp>()
-                .prop_filter("nontrivial native rescaling", |scale| *scale != Fp::ONE),
-            nested_scale in strategies::nonzero_prime_field_element::<Fq>()
-                .prop_filter("nontrivial nested rescaling", |scale| *scale != Fq::ONE),
-        ) {
-            support::with_app(|app| check(app, &inputs, native_scale, nested_scale)).unwrap();
+        proptest! {
+            #![proptest_config(support::config())]
+
+            #[test]
+            fn rescaled_accumulators_reject_through_parent_and_grandparent(
+                inputs in support::inputs(),
+                native_scale in strategies::nonzero_prime_field_element::<Fp>()
+                    .prop_filter("nontrivial native rescaling", |scale| *scale != Fp::ONE),
+                nested_scale in strategies::nonzero_prime_field_element::<Fq>()
+                    .prop_filter("nontrivial nested rescaling", |scale| *scale != Fq::ONE),
+            ) {
+                support::with_app(|app| check(app, &inputs, native_scale, nested_scale)).unwrap();
+            }
         }
     }
 }
@@ -1118,21 +1126,25 @@ mod endpoints {
         Ok(())
     }
 
-    proptest! {
-        #![proptest_config(support::config())]
+    #[cfg(ragu_tier_full)]
+    mod full {
+        use super::*;
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn coordinated_endpoints_reject_through_parent_and_grandparent(
-            inputs in support::inputs(),
-            native_positions in support::positions(),
-            nested_positions in support::positions(),
-            native_delta in strategies::nonzero_prime_field_element::<Fp>(),
-            nested_delta in strategies::nonzero_prime_field_element::<Fq>(),
-        ) {
-            support::with_app(|app| check(
-                app, &inputs, native_positions, nested_positions, native_delta, nested_delta,
-            )).unwrap();
+        proptest! {
+            #![proptest_config(support::config())]
+
+            #[test]
+            fn coordinated_endpoints_reject_through_parent_and_grandparent(
+                inputs in support::inputs(),
+                native_positions in support::positions(),
+                nested_positions in support::positions(),
+                native_delta in strategies::nonzero_prime_field_element::<Fp>(),
+                nested_delta in strategies::nonzero_prime_field_element::<Fq>(),
+            ) {
+                support::with_app(|app| check(
+                    app, &inputs, native_positions, nested_positions, native_delta, nested_delta,
+                )).unwrap();
+            }
         }
     }
 }
@@ -1399,19 +1411,23 @@ mod timing {
         Ok(())
     }
 
-    proptest! {
-        #![proptest_config(support::config())]
+    #[cfg(ragu_tier_full)]
+    mod full {
+        use super::*;
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn later_witnesses_cannot_replace_transcript_bound_points(
-            inputs in support::inputs(),
-            point_scale in strategies::nonzero_prime_field_element::<Fq>()
-                .prop_filter("a different registry point", |scale| *scale != Fq::ONE),
-            registry_positions in support::positions(),
-            registry_delta in strategies::nonzero_prime_field_element::<Fq>(),
-        ) {
-            support::with_app(|app| check(app, &inputs, point_scale, registry_positions, registry_delta)).unwrap();
+        proptest! {
+            #![proptest_config(support::config())]
+
+            #[test]
+            fn later_witnesses_cannot_replace_transcript_bound_points(
+                inputs in support::inputs(),
+                point_scale in strategies::nonzero_prime_field_element::<Fq>()
+                    .prop_filter("a different registry point", |scale| *scale != Fq::ONE),
+                registry_positions in support::positions(),
+                registry_delta in strategies::nonzero_prime_field_element::<Fq>(),
+            ) {
+                support::with_app(|app| check(app, &inputs, point_scale, registry_positions, registry_delta)).unwrap();
+            }
         }
     }
 }
@@ -1709,29 +1725,33 @@ mod commitments {
         Ok(())
     }
 
-    proptest! {
-        #![proptest_config(support::config())]
+    #[cfg(ragu_tier_full)]
+    mod full {
+        use super::*;
 
-        #[test]
-        #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-        fn nested_commitments_bind_challenges_and_walks(
-            inputs in support::inputs(),
-            delta in strategies::nonzero_prime_field_element::<Fq>(),
-            replacement in strategies::nonzero_prime_field_element::<Fq>(),
-        ) {
-            support::with_app(|app| {
-                let (parent, left, right) = support::fused(app, &inputs)?;
-                check_coefficients(app, &parent, &inputs, delta)?;
-                check_challenge_commitment(app, parent.proof(), -Fq::ONE)?;
-                check_walk(app, &parent, &left, &right, &inputs, replacement)?;
-                let (parent, left, right) = support::unit_fused(app, &inputs)?;
-                check_coefficients(app, &parent, &inputs, delta)?;
-                check_challenge_commitment(app, parent.proof(), -Fq::ONE)?;
-                check_walk(app, &parent, &left, &right, &inputs, replacement)?;
-                let bootstrap = app.bootstrap_pcd();
-                check_coefficients(app, &bootstrap, &inputs, delta)?;
-                check_challenge_commitment(app, bootstrap.proof(), Fq::ONE)
-            }).unwrap();
+        proptest! {
+            #![proptest_config(support::config())]
+
+            #[test]
+            fn nested_commitments_bind_challenges_and_walks(
+                inputs in support::inputs(),
+                delta in strategies::nonzero_prime_field_element::<Fq>(),
+                replacement in strategies::nonzero_prime_field_element::<Fq>(),
+            ) {
+                support::with_app(|app| {
+                    let (parent, left, right) = support::fused(app, &inputs)?;
+                    check_coefficients(app, &parent, &inputs, delta)?;
+                    check_challenge_commitment(app, parent.proof(), -Fq::ONE)?;
+                    check_walk(app, &parent, &left, &right, &inputs, replacement)?;
+                    let (parent, left, right) = support::unit_fused(app, &inputs)?;
+                    check_coefficients(app, &parent, &inputs, delta)?;
+                    check_challenge_commitment(app, parent.proof(), -Fq::ONE)?;
+                    check_walk(app, &parent, &left, &right, &inputs, replacement)?;
+                    let bootstrap = app.bootstrap_pcd();
+                    check_coefficients(app, &bootstrap, &inputs, delta)?;
+                    check_challenge_commitment(app, bootstrap.proof(), Fq::ONE)
+                }).unwrap();
+            }
         }
     }
 }

@@ -4,15 +4,14 @@ use std::{env, path::PathBuf};
 
 #[path = "src/pasta/generate.rs"]
 mod generate;
+#[path = "tiers.rs"]
+mod tiers;
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=src/pasta/generate.rs");
-    println!("cargo:rerun-if-env-changed=RAGU_PCD_NIGHTLY_TESTS");
-    println!("cargo:rustc-check-cfg=cfg(ragu_pcd_nightly_tests)");
-    if env::var("RAGU_PCD_NIGHTLY_TESTS").as_deref() == Ok("1") {
-        println!("cargo:rustc-cfg=ragu_pcd_nightly_tests");
-    }
+    println!("cargo:rerun-if-changed=tiers.rs");
+    tiers::emit();
     println!("cargo:rerun-if-env-changed=RAGU_PCD_TARGETED_TESTS");
     println!("cargo:rustc-check-cfg=cfg(ragu_pcd_targeted_tests)");
     if env::var("RAGU_PCD_TARGETED_TESTS").as_deref() == Ok("1") {

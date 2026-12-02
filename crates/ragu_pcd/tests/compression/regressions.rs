@@ -106,53 +106,6 @@ fn check_targets<H: Header<Fp>>(
     }
 }
 
-#[test]
-fn targets_match_the_decider_across_proof_shapes() {
-    with_app(|app| {
-        let mut rng = StdRng::seed_from_u64(0x462_2026);
-        let bootstrap = app.bootstrap_pcd();
-        let (left, ()) = app.seed(&mut rng, Seed::new(), Fp::from(3)).unwrap();
-        let (right, ()) = app.seed(&mut rng, Seed::new(), Fp::from(5)).unwrap();
-        let (fused, ()) = app
-            .fuse(
-                &mut rng,
-                Merge::new(),
-                Fp::from(7),
-                left.clone(),
-                right.clone(),
-            )
-            .unwrap();
-        let (unit_left, ()) = app
-            .fuse(
-                &mut rng,
-                UnitLeft::new(),
-                Fp::from(11),
-                bootstrap.clone(),
-                right,
-            )
-            .unwrap();
-        let (unit_right, ()) = app
-            .fuse(
-                &mut rng,
-                UnitRight::new(),
-                Fp::from(13),
-                left.clone(),
-                bootstrap.clone(),
-            )
-            .unwrap();
-
-        check_targets(app, &bootstrap, "bootstrap", &mut rng);
-        for (name, pcd) in [
-            ("seeded", &left),
-            ("fused", &fused),
-            ("unit left", &unit_left),
-            ("unit right", &unit_right),
-        ] {
-            check_targets(app, pcd, name, &mut rng);
-        }
-    });
-}
-
 const HEADER_ERROR: &str = "regression test header error";
 
 struct RejectHeader;
@@ -185,73 +138,6 @@ fn rejects_edit(
         StdRng::seed_from_u64(0xA11CE),
     );
     assert!(matches!(result, Ok(false)), "{label}: {result:?}");
-}
-
-#[test]
-fn decider_rejects_malformed_inputs_and_propagates_header_errors() {
-    with_app(|app| {
-        let mut rng = StdRng::seed_from_u64(0x462_2026);
-        let (left, ()) = app.seed(&mut rng, Seed::new(), Fp::from(3)).unwrap();
-        let (right, ()) = app.seed(&mut rng, Seed::new(), Fp::from(5)).unwrap();
-        let (pcd, ()) = app
-            .fuse(&mut rng, Merge::new(), Fp::from(7), left, right)
-            .unwrap();
-        assert!(
-            app.verify_uncompressed(&pcd, StdRng::seed_from_u64(0xA11CE))
-                .unwrap()
-        );
-
-        macro_rules! bump {
-            ($field:ident, $one:expr) => {
-                rejects_edit(app, &pcd, stringify!($field), |proof| proof.$field += $one);
-            };
-        }
-        bump!(w, Fp::ONE);
-        bump!(y, Fp::ONE);
-        bump!(z, Fp::ONE);
-        bump!(mu, Fp::ONE);
-        bump!(mu_prime, Fp::ONE);
-        bump!(x, Fp::ONE);
-        bump!(alpha, Fp::ONE);
-        bump!(u, Fp::ONE);
-        bump!(pre_beta, Fp::ONE);
-        bump!(bridge_alpha, Fq::ONE);
-
-        rejects_edit(app, &pcd, "out-of-domain circuit", |proof| {
-            proof.circuit_id = CircuitIndex::new(u32::MAX as usize);
-        });
-        rejects_edit(app, &pcd, "nonliftable pre_beta", |proof| {
-            proof.pre_beta = -Fp::ONE
-        });
-
-        macro_rules! bump_poly {
-            ($field:ident, $one:expr) => {
-                rejects_edit(app, &pcd, stringify!($field), |proof| {
-                    proof
-                        .$field
-                        .add_assign(&sparse::Polynomial::from_coeffs(vec![$one]));
-                });
-            };
-        }
-        bump_poly!(native_a_poly, Fp::ONE);
-        bump_poly!(native_b_poly, Fp::ONE);
-        bump_poly!(native_p_poly, Fp::ONE);
-        bump_poly!(native_preamble_rx, Fp::ONE);
-        bump_poly!(native_eval_rx, Fp::ONE);
-        bump_poly!(native_query_rx, Fp::ONE);
-        bump_poly!(nested_a_poly, Fq::ONE);
-        bump_poly!(nested_b_poly, Fq::ONE);
-        bump_poly!(nested_p_poly, Fq::ONE);
-        bump_poly!(nested_challenges_rx, Fq::ONE);
-
-        let changed_output = pcd.proof().clone().carry::<Value>(*pcd.data() + Fp::ONE);
-        assert!(!app.verify_uncompressed(&changed_output, &mut rng).unwrap());
-        let failed_header = pcd.proof().clone().carry::<RejectHeader>(*pcd.data());
-        assert!(matches!(
-            app.verify_uncompressed(&failed_header, &mut rng),
-            Err(Error::InvalidWitness(error)) if error.to_string() == HEADER_ERROR
-        ));
-    });
 }
 
 #[test]
@@ -345,89 +231,210 @@ fn statement_challenge(tag: &[u8], instance: &Instance<Pasta>, header: &[Fp]) ->
     transcript.host().squeeze_challenge().unwrap()
 }
 
-#[test]
-fn every_fuse_input_is_bound_before_compression_challenges() {
-    with_app(|app| {
-        let mut rng = StdRng::seed_from_u64(0x462_C011);
-        let (pcd, ()) = app.seed(&mut rng, Seed::new(), Fp::from(19)).unwrap();
-        let compressed = app.compress(&pcd, &mut rng).unwrap();
-        assert!(app.verify_compressed(&compressed).unwrap());
-        let instance = &compressed.proof().instance;
-        let header = ky::output_header::<Pasta, Value, HEADER_SIZE>(*pcd.data()).unwrap();
-        let baseline_fuse = raw_fuse_challenges(instance);
-        let mut replay = CycleTranscript::<Pasta>::fuse(crate::pasta::baked(), RAGU_TAG).unwrap();
-        assert_eq!(
-            baseline_fuse.as_slice(),
-            &instance
-                .challenges(&mut replay)
-                .unwrap()
-                .unwrap()
-                .in_order()
-        );
-        let baseline_ipa = first_ipa_challenge(instance, &header);
-        assert_eq!(
-            baseline_ipa,
-            statement_challenge(IPA_TAG, instance, &header)
-        );
-        assert_ne!(
-            baseline_ipa,
-            statement_challenge(RAGU_TAG, instance, &header)
-        );
+#[cfg(ragu_tier_ci)]
+mod ci {
+    use super::*;
 
-        let mut prefix = 0;
-        for (id, draws) in fuse_schedule() {
-            let mut changed = instance.clone();
-            let position = nested_position::<crate::profile::Standard>(nested::RxComponent::Rx(id));
-            changed.nested[position] = -changed.nested[position];
-            let changed_fuse = raw_fuse_challenges(&changed);
-            assert_eq!(&changed_fuse[..prefix], &baseline_fuse[..prefix], "{id:?}");
-            for j in prefix..baseline_fuse.len() {
-                assert_ne!(
-                    changed_fuse[j], baseline_fuse[j],
-                    "{id:?}: downstream draw {j}"
-                );
+    #[test]
+    fn targets_match_the_decider_across_proof_shapes() {
+        with_app(|app| {
+            let mut rng = StdRng::seed_from_u64(0x462_2026);
+            let bootstrap = app.bootstrap_pcd();
+            let (left, ()) = app.seed(&mut rng, Seed::new(), Fp::from(3)).unwrap();
+            let (right, ()) = app.seed(&mut rng, Seed::new(), Fp::from(5)).unwrap();
+            let (fused, ()) = app
+                .fuse(
+                    &mut rng,
+                    Merge::new(),
+                    Fp::from(7),
+                    left.clone(),
+                    right.clone(),
+                )
+                .unwrap();
+            let (unit_left, ()) = app
+                .fuse(
+                    &mut rng,
+                    UnitLeft::new(),
+                    Fp::from(11),
+                    bootstrap.clone(),
+                    right,
+                )
+                .unwrap();
+            let (unit_right, ()) = app
+                .fuse(
+                    &mut rng,
+                    UnitRight::new(),
+                    Fp::from(13),
+                    left.clone(),
+                    bootstrap.clone(),
+                )
+                .unwrap();
+
+            check_targets(app, &bootstrap, "bootstrap", &mut rng);
+            for (name, pcd) in [
+                ("seeded", &left),
+                ("fused", &fused),
+                ("unit left", &unit_left),
+                ("unit right", &unit_right),
+            ] {
+                check_targets(app, pcd, name, &mut rng);
             }
-            assert_ne!(
-                first_ipa_challenge(&changed, &header),
-                baseline_ipa,
-                "{id:?}"
+        });
+    }
+
+    #[test]
+    fn decider_rejects_malformed_inputs_and_propagates_header_errors() {
+        with_app(|app| {
+            let mut rng = StdRng::seed_from_u64(0x462_2026);
+            let (left, ()) = app.seed(&mut rng, Seed::new(), Fp::from(3)).unwrap();
+            let (right, ()) = app.seed(&mut rng, Seed::new(), Fp::from(5)).unwrap();
+            let (pcd, ()) = app
+                .fuse(&mut rng, Merge::new(), Fp::from(7), left, right)
+                .unwrap();
+            assert!(
+                app.verify_uncompressed(&pcd, StdRng::seed_from_u64(0xA11CE))
+                    .unwrap()
             );
+
+            macro_rules! bump {
+                ($field:ident, $one:expr) => {
+                    rejects_edit(app, &pcd, stringify!($field), |proof| proof.$field += $one);
+                };
+            }
+            bump!(w, Fp::ONE);
+            bump!(y, Fp::ONE);
+            bump!(z, Fp::ONE);
+            bump!(mu, Fp::ONE);
+            bump!(mu_prime, Fp::ONE);
+            bump!(x, Fp::ONE);
+            bump!(alpha, Fp::ONE);
+            bump!(u, Fp::ONE);
+            bump!(pre_beta, Fp::ONE);
+            bump!(bridge_alpha, Fq::ONE);
+
+            rejects_edit(app, &pcd, "out-of-domain circuit", |proof| {
+                proof.circuit_id = CircuitIndex::new(u32::MAX as usize);
+            });
+            rejects_edit(app, &pcd, "nonliftable pre_beta", |proof| {
+                proof.pre_beta = -Fp::ONE
+            });
+
+            macro_rules! bump_poly {
+                ($field:ident, $one:expr) => {
+                    rejects_edit(app, &pcd, stringify!($field), |proof| {
+                        proof
+                            .$field
+                            .add_assign(&sparse::Polynomial::from_coeffs(vec![$one]));
+                    });
+                };
+            }
+            bump_poly!(native_a_poly, Fp::ONE);
+            bump_poly!(native_b_poly, Fp::ONE);
+            bump_poly!(native_p_poly, Fp::ONE);
+            bump_poly!(native_preamble_rx, Fp::ONE);
+            bump_poly!(native_eval_rx, Fp::ONE);
+            bump_poly!(native_query_rx, Fp::ONE);
+            bump_poly!(nested_a_poly, Fq::ONE);
+            bump_poly!(nested_b_poly, Fq::ONE);
+            bump_poly!(nested_p_poly, Fq::ONE);
+            bump_poly!(nested_challenges_rx, Fq::ONE);
+
+            let changed_output = pcd.proof().clone().carry::<Value>(*pcd.data() + Fp::ONE);
+            assert!(!app.verify_uncompressed(&changed_output, &mut rng).unwrap());
+            let failed_header = pcd.proof().clone().carry::<RejectHeader>(*pcd.data());
+            assert!(matches!(
+                app.verify_uncompressed(&failed_header, &mut rng),
+                Err(Error::InvalidWitness(error)) if error.to_string() == HEADER_ERROR
+            ));
+        });
+    }
+
+    #[test]
+    fn every_fuse_input_is_bound_before_compression_challenges() {
+        with_app(|app| {
+            let mut rng = StdRng::seed_from_u64(0x462_C011);
+            let (pcd, ()) = app.seed(&mut rng, Seed::new(), Fp::from(19)).unwrap();
+            let compressed = app.compress(&pcd, &mut rng).unwrap();
+            assert!(app.verify_compressed(&compressed).unwrap());
+            let instance = &compressed.proof().instance;
+            let header = ky::output_header::<Pasta, Value, HEADER_SIZE>(*pcd.data()).unwrap();
+            let baseline_fuse = raw_fuse_challenges(instance);
+            let mut replay =
+                CycleTranscript::<Pasta>::fuse(crate::pasta::baked(), RAGU_TAG).unwrap();
+            assert_eq!(
+                baseline_fuse.as_slice(),
+                &instance
+                    .challenges(&mut replay)
+                    .unwrap()
+                    .unwrap()
+                    .in_order()
+            );
+            let baseline_ipa = first_ipa_challenge(instance, &header);
+            assert_eq!(
+                baseline_ipa,
+                statement_challenge(IPA_TAG, instance, &header)
+            );
+            assert_ne!(
+                baseline_ipa,
+                statement_challenge(RAGU_TAG, instance, &header)
+            );
+
+            let mut prefix = 0;
+            for (id, draws) in fuse_schedule() {
+                let mut changed = instance.clone();
+                let position =
+                    nested_position::<crate::profile::Standard>(nested::RxComponent::Rx(id));
+                changed.nested[position] = -changed.nested[position];
+                let changed_fuse = raw_fuse_challenges(&changed);
+                assert_eq!(&changed_fuse[..prefix], &baseline_fuse[..prefix], "{id:?}");
+                for j in prefix..baseline_fuse.len() {
+                    assert_ne!(
+                        changed_fuse[j], baseline_fuse[j],
+                        "{id:?}: downstream draw {j}"
+                    );
+                }
+                assert_ne!(
+                    first_ipa_challenge(&changed, &header),
+                    baseline_ipa,
+                    "{id:?}"
+                );
+                let mut altered = compressed.proof().clone();
+                altered.instance = changed;
+                assert!(
+                    matches!(
+                        app.verify_compressed(&altered.carry::<Value>(*pcd.data())),
+                        Ok(false)
+                    ),
+                    "{id:?}"
+                );
+                prefix += draws;
+            }
+            assert_eq!(prefix, baseline_fuse.len());
+
+            // The accumulator and output header bind compression even though
+            // they do not change the commitments used to replay Fuse.
+            let mut changed = instance.clone();
+            changed.c += Fp::ONE;
+            assert_eq!(raw_fuse_challenges(&changed), baseline_fuse);
+            assert_ne!(first_ipa_challenge(&changed, &header), baseline_ipa);
             let mut altered = compressed.proof().clone();
             altered.instance = changed;
-            assert!(
-                matches!(
-                    app.verify_compressed(&altered.carry::<Value>(*pcd.data())),
-                    Ok(false)
+            assert!(matches!(
+                app.verify_compressed(&altered.carry::<Value>(*pcd.data())),
+                Ok(false)
+            ));
+            let mut changed_header = header.clone();
+            changed_header[0] += Fp::ONE;
+            assert_ne!(first_ipa_challenge(instance, &changed_header), baseline_ipa);
+            assert!(matches!(
+                app.verify_compressed(
+                    &compressed
+                        .proof()
+                        .clone()
+                        .carry::<Value>(*pcd.data() + Fp::ONE)
                 ),
-                "{id:?}"
-            );
-            prefix += draws;
-        }
-        assert_eq!(prefix, baseline_fuse.len());
-
-        // The accumulator and output header bind compression even though
-        // they do not change the commitments used to replay Fuse.
-        let mut changed = instance.clone();
-        changed.c += Fp::ONE;
-        assert_eq!(raw_fuse_challenges(&changed), baseline_fuse);
-        assert_ne!(first_ipa_challenge(&changed, &header), baseline_ipa);
-        let mut altered = compressed.proof().clone();
-        altered.instance = changed;
-        assert!(matches!(
-            app.verify_compressed(&altered.carry::<Value>(*pcd.data())),
-            Ok(false)
-        ));
-        let mut changed_header = header.clone();
-        changed_header[0] += Fp::ONE;
-        assert_ne!(first_ipa_challenge(instance, &changed_header), baseline_ipa);
-        assert!(matches!(
-            app.verify_compressed(
-                &compressed
-                    .proof()
-                    .clone()
-                    .carry::<Value>(*pcd.data() + Fp::ONE)
-            ),
-            Ok(false)
-        ));
-    });
+                Ok(false)
+            ));
+        });
+    }
 }

@@ -820,33 +820,6 @@ fn extensions_lengthen_both_walks() {
     );
 }
 
-/// An extension proves: an application in the [`Proving`] profile,
-/// one trivial circuit on each side, seeds, fuses, verifies and
-/// compresses at the rank above the wallet's, where the fuse has room
-/// for the two polynomials.
-#[test]
-fn an_extension_proves_verifies_and_compresses() -> Result<()> {
-    use rand::{SeedableRng, rngs::StdRng};
-
-    use super::testing::{Proving, UnitStep};
-    use crate::ApplicationBuilder;
-
-    const HEADER_SIZE: usize = 4;
-    assert_ne!(Shape::of::<Proving>(), Shape::of::<Standard>());
-
-    let app = ApplicationBuilder::<Profiled<Pasta, Proving>, R<14>, HEADER_SIZE>::new()
-        .register(UnitStep)?
-        .finalize(crate::pasta::baked_aggregator())?;
-    let mut rng = StdRng::seed_from_u64(14);
-    let (left, ()) = app.seed(&mut rng, UnitStep, ())?;
-    let (right, ()) = app.seed(&mut rng, UnitStep, ())?;
-    let (fused, ()) = app.fuse(&mut rng, UnitStep, (), left, right)?;
-    assert!(app.verify_uncompressed(&fused, &mut rng)?);
-    let compressed = app.compress(&fused, &mut rng)?;
-    assert!(app.verify_compressed(&compressed)?);
-    Ok(())
-}
-
 /// A binding circuit's claim holds only if its side's values are the
 /// ones the other side's stage holds: a proof whose two sides disagree
 /// fails the decider and the compressed verifier, and so does a parent
@@ -902,20 +875,6 @@ where
     let (parent, ()) = honest.fuse(&mut rng, UnitStep, (), leaf, left)?;
     assert!(!honest.verify_uncompressed(&parent, &mut rng)?);
     Ok(())
-}
-
-/// The native side binds: [`Crossing`]'s native binding circuit holds
-/// the native bits to the nested digits stage.
-#[test]
-fn a_native_binding_holds_the_sides_to_each_other() -> Result<()> {
-    a_binding_holds_the_sides_to_each_other_under::<Crossing>()
-}
-
-/// The nested side binds: [`CrossingBack`]'s nested binding circuit
-/// holds the nested bits to the native digits stage.
-#[test]
-fn a_nested_binding_holds_the_sides_to_each_other() -> Result<()> {
-    a_binding_holds_the_sides_to_each_other_under::<CrossingBack>()
 }
 
 /// Every polynomial of an extension is bound, on either side: a leaf
@@ -1005,16 +964,62 @@ where
     Ok(())
 }
 
-/// [`Crossing`]'s three polynomials, its binding circuit's and the
-/// nested circuit's and stage's.
-#[test]
-fn extension_polynomials_are_bound_with_a_native_binding() -> Result<()> {
-    extension_polynomials_are_bound_under::<Crossing>()
-}
+#[cfg(ragu_tier_ci)]
+mod ci {
+    use super::*;
 
-/// [`CrossingBack`]'s three polynomials, the native circuit's and
-/// stage's and its binding circuit's.
-#[test]
-fn extension_polynomials_are_bound_with_a_nested_binding() -> Result<()> {
-    extension_polynomials_are_bound_under::<CrossingBack>()
+    /// An extension proves: an application in the [`Proving`] profile,
+    /// one trivial circuit on each side, seeds, fuses, verifies and
+    /// compresses at the rank above the wallet's, where the fuse has room
+    /// for the two polynomials.
+    #[test]
+    fn an_extension_proves_verifies_and_compresses() -> Result<()> {
+        use rand::{SeedableRng, rngs::StdRng};
+
+        use super::testing::{Proving, UnitStep};
+        use crate::ApplicationBuilder;
+
+        const HEADER_SIZE: usize = 4;
+        assert_ne!(Shape::of::<Proving>(), Shape::of::<Standard>());
+
+        let app = ApplicationBuilder::<Profiled<Pasta, Proving>, R<14>, HEADER_SIZE>::new()
+            .register(UnitStep)?
+            .finalize(crate::pasta::baked_aggregator())?;
+        let mut rng = StdRng::seed_from_u64(14);
+        let (left, ()) = app.seed(&mut rng, UnitStep, ())?;
+        let (right, ()) = app.seed(&mut rng, UnitStep, ())?;
+        let (fused, ()) = app.fuse(&mut rng, UnitStep, (), left, right)?;
+        assert!(app.verify_uncompressed(&fused, &mut rng)?);
+        let compressed = app.compress(&fused, &mut rng)?;
+        assert!(app.verify_compressed(&compressed)?);
+        Ok(())
+    }
+
+    /// The native side binds: [`Crossing`]'s native binding circuit holds
+    /// the native bits to the nested digits stage.
+    #[test]
+    fn a_native_binding_holds_the_sides_to_each_other() -> Result<()> {
+        a_binding_holds_the_sides_to_each_other_under::<Crossing>()
+    }
+
+    /// The nested side binds: [`CrossingBack`]'s nested binding circuit
+    /// holds the nested bits to the native digits stage.
+    #[test]
+    fn a_nested_binding_holds_the_sides_to_each_other() -> Result<()> {
+        a_binding_holds_the_sides_to_each_other_under::<CrossingBack>()
+    }
+
+    /// [`Crossing`]'s three polynomials, its binding circuit's and the
+    /// nested circuit's and stage's.
+    #[test]
+    fn extension_polynomials_are_bound_with_a_native_binding() -> Result<()> {
+        extension_polynomials_are_bound_under::<Crossing>()
+    }
+
+    /// [`CrossingBack`]'s three polynomials, the native circuit's and
+    /// stage's and its binding circuit's.
+    #[test]
+    fn extension_polynomials_are_bound_with_a_nested_binding() -> Result<()> {
+        extension_polynomials_are_bound_under::<CrossingBack>()
+    }
 }

@@ -50,38 +50,6 @@ use super::{
 };
 use crate::{Application, ApplicationBuilder, CompressedProof, ipa::convert_challenge};
 
-std::thread_local! {
-    // The hook's site runs on the thread invoking fuse, outside its
-    // parallel jobs. Other tests and worker threads always see false.
-    static OTHER_NESTED_IPA_POLYNOMIAL: core::cell::Cell<bool> =
-        const { core::cell::Cell::new(false) };
-}
-
-/// Runs `f` with an aggregator prover that commits, in its nested batch,
-/// the challenge polynomial of other round challenges than the nested
-/// IPA's, and restores the honest prover on unwind.
-pub(crate) fn with_other_nested_ipa_polynomial<T>(f: impl FnOnce() -> T) -> T {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            OTHER_NESTED_IPA_POLYNOMIAL.set(false);
-        }
-    }
-    assert!(!OTHER_NESTED_IPA_POLYNOMIAL.get());
-    let _reset = Reset;
-    OTHER_NESTED_IPA_POLYNOMIAL.set(true);
-    f()
-}
-
-/// Test hook: changes the round challenges the prover builds the nested
-/// IPA's challenge polynomial from, when
-/// [`with_other_nested_ipa_polynomial`] asks.
-pub(crate) fn mutate_nested_ipa_rounds<F: Field>(rounds: &mut [F]) {
-    if OTHER_NESTED_IPA_POLYNOMIAL.get() {
-        rounds[0] += F::ONE;
-    }
-}
-
 /// The wallet's rank.
 pub(crate) type TestR = WalletRank;
 /// The rank the whole circuits are proven at.
@@ -2070,17 +2038,18 @@ mod aggregator {
         // agrees with the proof, but the opening is not s(X)'s and the
         // commitment not the nested IPA's G'.
         let decompressed = app.context().prepare(&compressed).unwrap();
-        let (other_ipa, ()) = super::with_other_nested_ipa_polynomial(|| {
-            app.fuse_with_source(
-                &mut rng,
-                Decompress::<Value>::new(true),
-                (Fp::from(42), padding(), decompressed.transcript_digest()),
-                app.bootstrap_pcd(),
-                app.bootstrap_pcd(),
-                Some(&decompressed),
-            )
-        })
-        .unwrap();
+        let (other_ipa, ()) =
+            crate::decompress::test_hook::with_other_nested_ipa_polynomial(|| {
+                app.fuse_with_source(
+                    &mut rng,
+                    Decompress::<Value>::new(true),
+                    (Fp::from(42), padding(), decompressed.transcript_digest()),
+                    app.bootstrap_pcd(),
+                    app.bootstrap_pcd(),
+                    Some(&decompressed),
+                )
+            })
+            .unwrap();
         every_consumer(
             &app,
             other_ipa,
@@ -2739,10 +2708,10 @@ mod aggregator {
         stored + 4 * R::num_coeffs()
     }
 
-    /// Timings and sizes of both roles, printed; run alone on an idle machine
-    /// with `--ignored --nocapture`.
+    /// Timings and sizes of both roles, printed; run it alone on an idle
+    /// machine.
     #[test]
-    #[ignore]
+    #[ignore = "measures; run with `just test_ci timings --ignored --nocapture`"]
     fn timings() {
         use std::time::Instant;
 

@@ -234,7 +234,7 @@ where
     Ok(transcript)
 }
 
-#[cfg(test)]
+#[cfg(all(test, ragu_tier_ci))]
 #[path = "../../tests/compression/compress.rs"]
 mod tests;
 

@@ -878,7 +878,6 @@ fn check_noncanonical_unit_children<const CHECK_GRANDPARENTS: bool>() {
                     .unwrap(),
                 "{origin}/{mutation}: parent must reject",
             );
-            #[cfg(ragu_pcd_nightly_tests)]
             if CHECK_GRANDPARENTS {
                 let (grandparent, ()) = app
                     .fuse(&mut rng, UnitStep, (), parent.clone(), parent)
@@ -896,33 +895,6 @@ fn check_noncanonical_unit_children<const CHECK_GRANDPARENTS: bool>() {
 #[test]
 fn noncanonical_unit_children_reject_through_parent() {
     check_noncanonical_unit_children::<false>();
-}
-
-#[cfg(ragu_pcd_nightly_tests)]
-#[test]
-#[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
-fn noncanonical_unit_children_reject_through_two_generations() {
-    check_noncanonical_unit_children::<true>();
-}
-
-proptest! {
-    #![proptest_config(support::config())]
-
-    #[test]
-    #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-    fn mixed_headers_bind_the_base_case_sign(inputs in support::inputs()) {
-        support::with_app(|app| check_signs(app, &inputs)).unwrap();
-    }
-
-    #[test]
-    #[ignore = "recursion regression suite: run by the scheduled heavy-tests workflow"]
-    fn both_collapse_guards_confine_the_base_case_to_bootstrap(
-        inputs in support::inputs(),
-        native_delta in strategies::nonzero_prime_field_element::<Fp>(),
-        nested_delta in strategies::nonzero_prime_field_element::<Fq>(),
-    ) {
-        support::with_app(|app| check_guards(app, &inputs, native_delta, nested_delta)).unwrap();
-    }
 }
 
 /// A prover who witnesses `Dummy` input headers its application circuit did
@@ -1735,4 +1707,32 @@ fn input_header_the_child_did_not_export_is_rejected() {
             );
         }
     });
+}
+
+#[cfg(ragu_tier_full)]
+mod full {
+    use super::*;
+
+    #[test]
+    fn noncanonical_unit_children_reject_through_two_generations() {
+        check_noncanonical_unit_children::<true>();
+    }
+
+    proptest! {
+        #![proptest_config(support::config())]
+
+        #[test]
+        fn mixed_headers_bind_the_base_case_sign(inputs in support::inputs()) {
+            support::with_app(|app| check_signs(app, &inputs)).unwrap();
+        }
+
+        #[test]
+        fn both_collapse_guards_confine_the_base_case_to_bootstrap(
+            inputs in support::inputs(),
+            native_delta in strategies::nonzero_prime_field_element::<Fp>(),
+            nested_delta in strategies::nonzero_prime_field_element::<Fq>(),
+        ) {
+            support::with_app(|app| check_guards(app, &inputs, native_delta, nested_delta)).unwrap();
+        }
+    }
 }

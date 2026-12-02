@@ -72,8 +72,9 @@ scope; there is no finding quota.
 
 Deliver the review before fixing or publishing unless already authorized.
 For requested fixes, reread current contents, preserve unrelated edits, and
-run relevant regression checks; Rust/build fixes also require `just lint` and
-`just test`.
+run relevant regression checks (`just test FILTER`, or `just test_ci FILTER`
+for a test the fast tier leaves out); Rust/build fixes also require `just
+check` and `just test`, and `just lint` before publishing.
 Report deferred findings and validation limits.
 
 Before requested PR publication, refresh findings if the head changed. Use

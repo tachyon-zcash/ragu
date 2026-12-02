@@ -232,60 +232,6 @@ fn verify(app: &App, pcd: &Pcd<C, Rk, ()>, rng: &mut StdRng, expected: bool) -> 
     Ok(())
 }
 
-#[test]
-fn nested_online_batch_round_trip_and_sum_binding() -> Result<()> {
-    let app = application()?;
-    let mut rng = StdRng::seed_from_u64(0x6060);
-    let (child, ()) = app.seed(&mut rng, UnitStep, ())?;
-    verify(&app, &child, &mut rng, true)?;
-    check_identity_online_commitments(&app, &child, &mut rng, &[], &[0, 1])?;
-    let (parent, ()) = app.fuse(&mut rng, UnitStep, (), child.clone(), child.clone())?;
-    let bytes = parent
-        .proof()
-        .to_bytes()
-        .expect("encode active online batch");
-    let decoded = Proof::<C, Rk>::from_bytes(&bytes)
-        .expect("decode active online batch")
-        .carry::<()>(());
-    verify(&app, &decoded, &mut rng, true)?;
-
-    for i in 0..2 {
-        let mut proof = child.proof().clone();
-        proof.nested_online_commitments[i] = if i == 0 {
-            -proof.nested_online_commitments[0]
-        } else {
-            proof.nested_online_commitments[0]
-        };
-        let bad = proof.carry::<()>(());
-        verify(&app, &bad, &mut rng, false)?;
-        let (parent, ()) = app.fuse(&mut rng, UnitStep, (), bad, child.clone())?;
-        verify(&app, &parent, &mut rng, false)?;
-    }
-    for i in 0..2 {
-        let mut proof = child.proof().clone();
-        proof.nested_online_fold[i] += Fq::ONE;
-        let bad = proof.carry::<()>(());
-        verify(&app, &bad, &mut rng, false)?;
-        let (parent, ()) = app.fuse(&mut rng, UnitStep, (), bad, child.clone())?;
-        verify(&app, &parent, &mut rng, false)?;
-    }
-    Ok(())
-}
-
-#[test]
-fn nested_online_stage_copies_bind_at_all_three_deadlines() -> Result<()> {
-    let app = application()?;
-    let mut rng = StdRng::seed_from_u64(0x6061);
-    let (sibling, ()) = app.seed(&mut rng, UnitStep, ())?;
-    for stage in 0..3 {
-        let (bad, ()) = altered(stage, || app.seed(&mut rng, UnitStep, ()))?;
-        verify(&app, &bad, &mut rng, false)?;
-        let (parent, ()) = app.fuse(&mut rng, UnitStep, (), bad, sibling.clone())?;
-        verify(&app, &parent, &mut rng, false)?;
-    }
-    Ok(())
-}
-
 /// A scalar consumer reserves only the independent online input/query prefix.
 /// It checks the known formula $q(X) = X^2 - X + 1$ at the authenticated w and
 /// at an early input.
@@ -341,28 +287,6 @@ pub(crate) fn mutate_query_challenges<F: Field>(mut challenges: Challenges<F>) -
         challenges.w = F::ONE - challenges.w;
     }
     challenges
-}
-
-#[test]
-fn online_consumer_challenges_are_bound_to_the_enclosing_step() -> Result<()> {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            ALTER_CHALLENGE.set(false);
-        }
-    }
-    let app = application()?;
-    let mut rng = StdRng::seed_from_u64(0x6062);
-    let (sibling, ()) = app.seed(&mut rng, UnitStep, ())?;
-    let (bad, ()) = {
-        assert!(!ALTER_CHALLENGE.replace(true));
-        let _reset = Reset;
-        app.seed(&mut rng, UnitStep, ())?
-    };
-    verify(&app, &bad, &mut rng, false)?;
-    let (parent, ()) = app.fuse(&mut rng, UnitStep, (), bad, sibling)?;
-    verify(&app, &parent, &mut rng, false)?;
-    Ok(())
 }
 
 /// Exercise the native batch both on its own and alongside the nested batch.
@@ -611,23 +535,6 @@ fn native_round_trip<const WITH_NESTED: bool, const CHECK_MUTATIONS: bool>() -> 
     Ok(())
 }
 
-#[test]
-fn native_online_batches_round_trip_without_a_nested_helper() -> Result<()> {
-    native_round_trip::<false, true>()
-}
-
-#[test]
-fn both_online_batches_round_trip() -> Result<()> {
-    native_round_trip::<true, false>()
-}
-
-#[cfg(ragu_pcd_nightly_tests)]
-#[test]
-#[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
-fn both_online_batches_round_trip_and_bind_points_and_sums() -> Result<()> {
-    native_round_trip::<true, true>()
-}
-
 std::thread_local! { static ALTER_NATIVE_STAGE: Cell<Option<usize>> = const { Cell::new(None) }; }
 pub(crate) fn mutate_native_stage_commitment<P: Affine>(index: usize, point: P) -> P {
     if ALTER_NATIVE_STAGE.get() == Some(index) {
@@ -635,32 +542,6 @@ pub(crate) fn mutate_native_stage_commitment<P: Affine>(index: usize, point: P) 
     } else {
         point
     }
-}
-
-#[test]
-fn native_online_stage_copies_bind_at_all_three_deadlines() -> Result<()> {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            ALTER_NATIVE_STAGE.set(None);
-        }
-    }
-    let app = ApplicationBuilder::<Profiled<Pasta, NativeBatch<true>>, Rk, 2>::new()
-        .register(UnitStep)?
-        .finalize(crate::pasta::baked_aggregator())?;
-    let mut rng = StdRng::seed_from_u64(0x6162);
-    let (sibling, ()) = app.seed(&mut rng, UnitStep, ())?;
-    for stage in 0..3 {
-        let (bad, ()) = {
-            assert!(ALTER_NATIVE_STAGE.replace(Some(stage)).is_none());
-            let _reset = Reset;
-            app.seed(&mut rng, UnitStep, ())?
-        };
-        verify_profile(&app, &bad, &mut rng, false)?;
-        let (parent, ()) = app.fuse(&mut rng, UnitStep, (), sibling.clone(), bad)?;
-        verify_profile(&app, &parent, &mut rng, false)?;
-    }
-    Ok(())
 }
 
 #[cfg(feature = "unstable-fuzzing")]
@@ -712,140 +593,32 @@ mod capture {
             Ok(())
         }
     }
-    #[test]
-    fn both_online_compute_v_circuits_capture_and_replay() -> Result<()> {
-        let app = ApplicationBuilder::<Profiled<Pasta, NativeBatch<true>>, Rk, 2>::new()
-            .register(UnitStep)?
-            .finalize(crate::pasta::baked_aggregator())?;
-        let mut rng = StdRng::seed_from_u64(0x6163);
-        let (child, ()) = app.seed(&mut rng, UnitStep, ())?;
-        let mut visitor = Visitor([0; 2]);
-        capture_internal_circuits(
-            &app,
-            &mut rng,
-            UnitStep,
-            (),
-            child.clone(),
-            child,
-            &mut visitor,
-        )?;
-        capture_internal_circuits_bootstrap(&app, &mut rng, &mut visitor)?;
-        assert_eq!(visitor.0, [2; 2]);
-        Ok(())
-    }
-}
 
-/// Four restrictions with shared intersection values, prepared at the four
-/// transcript boundaries. This exercises the batch schedule, independently of
-/// the later source-registry identity accumulator.
-#[cfg(ragu_pcd_nightly_tests)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct NativePhases;
-#[cfg(ragu_pcd_nightly_tests)]
-impl Profile for NativePhases {
-    const NAME: &'static str = "native-online-phases";
-    const NATIVE_EXTENSION: usize = 0;
-    const NESTED_EXTENSION: usize = 0;
-    const NATIVE_ENDOSCALINGS_PER_STEP: usize = 3;
-    const NESTED_ENDOSCALINGS_PER_STEP: usize = 3;
-    const NATIVE_ONLINE: Layout = Layout {
-        polynomials: &[
-            Phase::BeforeW,
-            Phase::BeforeY,
-            Phase::BeforeX,
-            Phase::BeforeAlpha,
-        ],
-        openings: &[
-            Opening {
-                polynomial: 0,
-                point: Point::Challenge(Challenge::W),
-                value: 0,
-            },
-            Opening {
-                polynomial: 1,
-                point: Point::Input(1),
-                value: 0,
-            },
-            Opening {
-                polynomial: 1,
-                point: Point::Challenge(Challenge::Y),
-                value: 1,
-            },
-            Opening {
-                polynomial: 2,
-                point: Point::Input(0),
-                value: 1,
-            },
-            Opening {
-                polynomial: 2,
-                point: Point::Challenge(Challenge::X),
-                value: 2,
-            },
-            Opening {
-                polynomial: 3,
-                point: Point::Challenge(Challenge::W),
-                value: 2,
-            },
-        ],
-        inputs: 2,
-        points: 0,
-        values: 3,
-    };
-    type Context<'params, Base, Rk, B>
-        = ()
-    where
-        Base: IpaCycle + ProfiledCycle<Profile = Standard>,
-        Rk: Rank,
-        B: SelectableBackend;
-    fn native_online_inputs<'params, Base, Rk, B>(
-        _: &Self::Context<'params, Base, Rk, B>,
-        _: Option<&<Self::Context<'params, Base, Rk, B> as ProverContext>::Source>,
-    ) -> Result<Vec<Base::CircuitField>>
-    where
-        Base: IpaCycle + ProfiledCycle<Profile = Standard>,
-        Rk: Rank,
-        B: SelectableBackend,
-    {
-        Ok(vec![
-            Base::CircuitField::from(2),
-            Base::CircuitField::from(3),
-        ])
-    }
-    fn native_online_polynomials<'params, Base, Rk, B>(
-        _: &Self::Context<'params, Base, Rk, B>,
-        _: Option<&<Self::Context<'params, Base, Rk, B> as ProverContext>::Source>,
-        phase: Phase,
-        inputs: &[Base::CircuitField],
-        challenges: PreparationChallenges<Base::CircuitField>,
-    ) -> Result<Vec<sparse::Polynomial<Base::CircuitField, Rk>>>
-    where
-        Base: IpaCycle + ProfiledCycle<Profile = Standard>,
-        Rk: Rank,
-        B: SelectableBackend,
-    {
-        let constant = match phase {
-            Phase::BeforeW => {
-                assert!(challenges.w.is_none() && challenges.y.is_none() && challenges.x.is_none());
-                inputs[0] + inputs[1]
-            }
-            Phase::BeforeY => {
-                assert!(challenges.y.is_none() && challenges.x.is_none());
-                challenges.w.expect("w precedes T") + inputs[0]
-            }
-            Phase::BeforeX => {
-                assert!(challenges.x.is_none());
-                challenges.w.expect("w precedes U") + challenges.y.expect("y precedes U")
-            }
-            Phase::BeforeAlpha => {
-                assert!(challenges.w.is_some());
-                challenges.x.expect("x precedes outgoing restriction")
-                    + challenges.y.expect("y precedes outgoing restriction")
-            }
-        };
-        Ok(vec![sparse::Polynomial::from_coeffs(vec![
-            constant,
-            Base::CircuitField::ONE,
-        ])])
+    #[cfg(ragu_tier_ci)]
+    mod ci {
+        use super::*;
+
+        #[test]
+        fn both_online_compute_v_circuits_capture_and_replay() -> Result<()> {
+            let app = ApplicationBuilder::<Profiled<Pasta, NativeBatch<true>>, Rk, 2>::new()
+                .register(UnitStep)?
+                .finalize(crate::pasta::baked_aggregator())?;
+            let mut rng = StdRng::seed_from_u64(0x6163);
+            let (child, ()) = app.seed(&mut rng, UnitStep, ())?;
+            let mut visitor = Visitor([0; 2]);
+            capture_internal_circuits(
+                &app,
+                &mut rng,
+                UnitStep,
+                (),
+                child.clone(),
+                child,
+                &mut visitor,
+            )?;
+            capture_internal_circuits_bootstrap(&app, &mut rng, &mut visitor)?;
+            assert_eq!(visitor.0, [2; 2]);
+            Ok(())
+        }
     }
 }
 
@@ -858,166 +631,6 @@ pub(crate) fn mutate_native_phase<P: Affine>(phase: usize, point: P) -> P {
     }
 }
 
-#[cfg(ragu_pcd_nightly_tests)]
-#[test]
-#[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
-fn native_auxiliaries_bind_at_every_deadline_and_survive_recursion() -> Result<()> {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            ALTER_NATIVE_PHASE.set(None);
-        }
-    }
-    type Cycle = Profiled<Pasta, NativePhases>;
-    let app = ApplicationBuilder::<Cycle, Rk, 2>::new()
-        .register(UnitStep)?
-        .finalize(crate::pasta::baked_aggregator())?;
-    let mut rng = StdRng::seed_from_u64(0x6260);
-    let (child, ()) = app.seed(&mut rng, UnitStep, ())?;
-    verify_profile(&app, &child, &mut rng, true)?;
-    let (parent, ()) = app.fuse(&mut rng, UnitStep, (), child.clone(), child.clone())?;
-    let bytes = parent.proof().to_bytes().expect("encode phased batch");
-    let decoded = Proof::<Cycle, Rk>::from_bytes(&bytes)
-        .expect("decode phased batch")
-        .carry::<()>(());
-    verify_profile(&app, &decoded, &mut rng, true)?;
-    for phase in 0..4 {
-        // Only the transcript copies are altered; the state used to build the
-        // quotient, helper and actual point fold remains honest.
-        let (bad_stage, ()) = {
-            assert!(ALTER_NATIVE_PHASE.replace(Some(phase)).is_none());
-            let _reset = Reset;
-            app.seed(&mut rng, UnitStep, ())?
-        };
-        verify_profile(&app, &bad_stage, &mut rng, false)?;
-        let mut proof = child.proof().clone();
-        proof.native_online_commitments[phase] = -proof.native_online_commitments[phase];
-        let bad = proof.carry::<()>(());
-        verify_profile(&app, &bad, &mut rng, false)?;
-        for (left, right) in [(bad_stage, child.clone()), (child.clone(), bad)] {
-            let parent = app.fuse(&mut rng, UnitStep, (), left, right);
-            if Phase::ALL[phase] == Phase::BeforeX {
-                // The before-x commitment is part of the canonical ab bridge.
-                assert!(matches!(parent, Err(ragu_core::Error::InvalidWitness(_))));
-            } else {
-                verify_profile(&app, &parent?.0, &mut rng, false)?;
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Four restrictions with shared intersection values, prepared at the four
-/// transcript boundaries. This exercises the batch schedule, independently of
-/// the later source-registry identity accumulator.
-#[cfg(ragu_pcd_nightly_tests)]
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-struct NestedPhases;
-#[cfg(ragu_pcd_nightly_tests)]
-impl Profile for NestedPhases {
-    const NAME: &'static str = "nested-online-phases";
-    const NATIVE_EXTENSION: usize = 0;
-    const NESTED_EXTENSION: usize = 0;
-    const NATIVE_ENDOSCALINGS_PER_STEP: usize = 3;
-    const NESTED_ENDOSCALINGS_PER_STEP: usize = 3;
-    const NESTED_ONLINE: Layout = Layout {
-        polynomials: &[
-            Phase::BeforeW,
-            Phase::BeforeY,
-            Phase::BeforeX,
-            Phase::BeforeAlpha,
-        ],
-        openings: &[
-            Opening {
-                polynomial: 0,
-                point: Point::Challenge(Challenge::W),
-                value: 0,
-            },
-            Opening {
-                polynomial: 1,
-                point: Point::Input(1),
-                value: 0,
-            },
-            Opening {
-                polynomial: 1,
-                point: Point::Challenge(Challenge::Y),
-                value: 1,
-            },
-            Opening {
-                polynomial: 2,
-                point: Point::Input(0),
-                value: 1,
-            },
-            Opening {
-                polynomial: 2,
-                point: Point::Challenge(Challenge::X),
-                value: 2,
-            },
-            Opening {
-                polynomial: 3,
-                point: Point::Challenge(Challenge::W),
-                value: 2,
-            },
-        ],
-        inputs: 2,
-        points: 0,
-        values: 3,
-    };
-    type Context<'params, Base, Rk, B>
-        = ()
-    where
-        Base: IpaCycle + ProfiledCycle<Profile = Standard>,
-        Rk: Rank,
-        B: SelectableBackend;
-    fn nested_online_inputs<'params, Base, Rk, B>(
-        _: &Self::Context<'params, Base, Rk, B>,
-        _: Option<&<Self::Context<'params, Base, Rk, B> as ProverContext>::Source>,
-    ) -> Result<Vec<Base::ScalarField>>
-    where
-        Base: IpaCycle + ProfiledCycle<Profile = Standard>,
-        Rk: Rank,
-        B: SelectableBackend,
-    {
-        Ok(vec![Base::ScalarField::from(2), Base::ScalarField::from(3)])
-    }
-    fn nested_online_polynomials<'params, Base, Rk, B>(
-        _: &Self::Context<'params, Base, Rk, B>,
-        _: Option<&<Self::Context<'params, Base, Rk, B> as ProverContext>::Source>,
-        phase: Phase,
-        inputs: &[Base::ScalarField],
-        challenges: PreparationChallenges<Base::ScalarField>,
-    ) -> Result<Vec<sparse::Polynomial<Base::ScalarField, Rk>>>
-    where
-        Base: IpaCycle + ProfiledCycle<Profile = Standard>,
-        Rk: Rank,
-        B: SelectableBackend,
-    {
-        let constant = match phase {
-            Phase::BeforeW => {
-                assert!(challenges.w.is_none() && challenges.y.is_none() && challenges.x.is_none());
-                inputs[0] + inputs[1]
-            }
-            Phase::BeforeY => {
-                assert!(challenges.y.is_none() && challenges.x.is_none());
-                challenges.w.expect("w precedes T") + inputs[0]
-            }
-            Phase::BeforeX => {
-                assert!(challenges.x.is_none());
-                challenges.w.expect("w precedes U") + challenges.y.expect("y precedes U")
-            }
-            Phase::BeforeAlpha => {
-                assert!(challenges.w.is_some());
-                challenges.x.expect("x precedes outgoing restriction")
-                    + challenges.y.expect("y precedes outgoing restriction")
-            }
-        };
-        Ok(vec![sparse::Polynomial::from_coeffs(vec![
-            constant,
-            Base::ScalarField::ONE,
-        ])])
-    }
-}
-
 std::thread_local! { static ALTER_NESTED_PHASE: Cell<Option<usize>> = const { Cell::new(None) }; }
 pub(crate) fn mutate_nested_phase<P: Affine>(phase: usize, point: P) -> P {
     if ALTER_NESTED_PHASE.get() == Some(phase) {
@@ -1025,64 +638,6 @@ pub(crate) fn mutate_nested_phase<P: Affine>(phase: usize, point: P) -> P {
     } else {
         point
     }
-}
-
-#[cfg(ragu_pcd_nightly_tests)]
-#[test]
-#[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
-fn nested_auxiliaries_bind_at_every_deadline_and_survive_recursion() -> Result<()> {
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            ALTER_NESTED_PHASE.set(None);
-        }
-    }
-    type Cycle = Profiled<Pasta, NestedPhases>;
-    let app = ApplicationBuilder::<Cycle, Rk, 2>::new()
-        .register(UnitStep)?
-        .finalize(crate::pasta::baked_aggregator())?;
-    let mut rng = StdRng::seed_from_u64(0x6261);
-    let (child, ()) = app.seed(&mut rng, UnitStep, ())?;
-    verify_profile(&app, &child, &mut rng, true)?;
-    let (parent, ()) = app.fuse(&mut rng, UnitStep, (), child.clone(), child.clone())?;
-    let bytes = parent.proof().to_bytes().expect("encode phased batch");
-    let decoded = Proof::<Cycle, Rk>::from_bytes(&bytes)
-        .expect("decode phased batch")
-        .carry::<()>(());
-    verify_profile(&app, &decoded, &mut rng, true)?;
-    for phase in 0..4 {
-        // Only the transcript copies are altered; the state used to build the
-        // quotient, helper and actual point fold remains honest.
-        let (bad, ()) = {
-            assert!(ALTER_NESTED_PHASE.replace(Some(phase)).is_none());
-            let _reset = Reset;
-            app.seed(&mut rng, UnitStep, ())?
-        };
-        verify_profile(&app, &bad, &mut rng, false)?;
-        let (bad_parent, ()) = app.fuse(&mut rng, UnitStep, (), bad, child.clone())?;
-        verify_profile(&app, &bad_parent, &mut rng, false)?;
-        let mut proof = child.proof().clone();
-        proof.nested_online_commitments[phase] = -proof.nested_online_commitments[phase];
-        let bad = proof.carry::<()>(());
-        verify_profile(&app, &bad, &mut rng, false)?;
-        let (bad_parent, ()) = app.fuse(&mut rng, UnitStep, (), child.clone(), bad)?;
-        verify_profile(&app, &bad_parent, &mut rng, false)?;
-    }
-    let (bad, ()) = {
-        struct ResetQuery;
-        impl Drop for ResetQuery {
-            fn drop(&mut self) {
-                ALTER_NESTED_QUERY.set(false);
-            }
-        }
-        assert!(!ALTER_NESTED_QUERY.replace(true));
-        let _reset = ResetQuery;
-        app.seed(&mut rng, UnitStep, ())?
-    };
-    verify_profile(&app, &bad, &mut rng, false)?;
-    let (parent, ()) = app.fuse(&mut rng, UnitStep, (), child, bad)?;
-    verify_profile(&app, &parent, &mut rng, false)?;
-    Ok(())
 }
 
 std::thread_local! { static ALTER_NESTED_QUERY: Cell<bool> = const { Cell::new(false) }; }
@@ -1157,33 +712,490 @@ impl Profile for Multipoint {
     }
 }
 
-#[test]
-fn a_multipoint_slot_is_one_commitment() -> Result<()> {
-    type Mixed = Profiled<Pasta, Multipoint>;
-    let app = ApplicationBuilder::<Mixed, Rk, 2>::new()
-        .register(UnitStep)?
-        .finalize_with(crate::pasta::baked_aggregator(), 2)?;
-    assert_eq!(crate::profile::Shape::of::<Multipoint>().nested_online, 1);
-    let mut rng = StdRng::seed_from_u64(0x606050);
-    let (child, ()) = app.seed(&mut rng, UnitStep, ())?;
-    let (parent, ()) = app.fuse(&mut rng, UnitStep, (), child.clone(), child.clone())?;
-    for proof in [child, parent] {
-        assert_eq!(proof.proof().nested_online_commitments.len(), 1);
-        assert!(app.verify_uncompressed(&proof, &mut rng)?);
-        let compressed = app.compress(&proof, &mut rng)?;
-        assert!(app.verify_compressed(&compressed)?);
+#[cfg(ragu_tier_ci)]
+mod ci {
+    use super::*;
+
+    #[test]
+    fn nested_online_batch_round_trip_and_sum_binding() -> Result<()> {
+        let app = application()?;
+        let mut rng = StdRng::seed_from_u64(0x6060);
+        let (child, ()) = app.seed(&mut rng, UnitStep, ())?;
+        verify(&app, &child, &mut rng, true)?;
+        check_identity_online_commitments(&app, &child, &mut rng, &[], &[0, 1])?;
+        let (parent, ()) = app.fuse(&mut rng, UnitStep, (), child.clone(), child.clone())?;
+        let bytes = parent
+            .proof()
+            .to_bytes()
+            .expect("encode active online batch");
+        let decoded = Proof::<C, Rk>::from_bytes(&bytes)
+            .expect("decode active online batch")
+            .carry::<()>(());
+        verify(&app, &decoded, &mut rng, true)?;
+
+        for i in 0..2 {
+            let mut proof = child.proof().clone();
+            proof.nested_online_commitments[i] = if i == 0 {
+                -proof.nested_online_commitments[0]
+            } else {
+                proof.nested_online_commitments[0]
+            };
+            let bad = proof.carry::<()>(());
+            verify(&app, &bad, &mut rng, false)?;
+            let (parent, ()) = app.fuse(&mut rng, UnitStep, (), bad, child.clone())?;
+            verify(&app, &parent, &mut rng, false)?;
+        }
+        for i in 0..2 {
+            let mut proof = child.proof().clone();
+            proof.nested_online_fold[i] += Fq::ONE;
+            let bad = proof.carry::<()>(());
+            verify(&app, &bad, &mut rng, false)?;
+            let (parent, ()) = app.fuse(&mut rng, UnitStep, (), bad, child.clone())?;
+            verify(&app, &parent, &mut rng, false)?;
+        }
+        Ok(())
     }
-    Ok(())
+
+    #[test]
+    fn nested_online_stage_copies_bind_at_all_three_deadlines() -> Result<()> {
+        let app = application()?;
+        let mut rng = StdRng::seed_from_u64(0x6061);
+        let (sibling, ()) = app.seed(&mut rng, UnitStep, ())?;
+        for stage in 0..3 {
+            let (bad, ()) = altered(stage, || app.seed(&mut rng, UnitStep, ()))?;
+            verify(&app, &bad, &mut rng, false)?;
+            let (parent, ()) = app.fuse(&mut rng, UnitStep, (), bad, sibling.clone())?;
+            verify(&app, &parent, &mut rng, false)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn online_consumer_challenges_are_bound_to_the_enclosing_step() -> Result<()> {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                ALTER_CHALLENGE.set(false);
+            }
+        }
+        let app = application()?;
+        let mut rng = StdRng::seed_from_u64(0x6062);
+        let (sibling, ()) = app.seed(&mut rng, UnitStep, ())?;
+        let (bad, ()) = {
+            assert!(!ALTER_CHALLENGE.replace(true));
+            let _reset = Reset;
+            app.seed(&mut rng, UnitStep, ())?
+        };
+        verify(&app, &bad, &mut rng, false)?;
+        let (parent, ()) = app.fuse(&mut rng, UnitStep, (), bad, sibling)?;
+        verify(&app, &parent, &mut rng, false)?;
+        Ok(())
+    }
+
+    #[test]
+    fn native_online_batches_round_trip_without_a_nested_helper() -> Result<()> {
+        native_round_trip::<false, true>()
+    }
+
+    #[test]
+    fn both_online_batches_round_trip() -> Result<()> {
+        native_round_trip::<true, false>()
+    }
+
+    #[test]
+    fn native_online_stage_copies_bind_at_all_three_deadlines() -> Result<()> {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                ALTER_NATIVE_STAGE.set(None);
+            }
+        }
+        let app = ApplicationBuilder::<Profiled<Pasta, NativeBatch<true>>, Rk, 2>::new()
+            .register(UnitStep)?
+            .finalize(crate::pasta::baked_aggregator())?;
+        let mut rng = StdRng::seed_from_u64(0x6162);
+        let (sibling, ()) = app.seed(&mut rng, UnitStep, ())?;
+        for stage in 0..3 {
+            let (bad, ()) = {
+                assert!(ALTER_NATIVE_STAGE.replace(Some(stage)).is_none());
+                let _reset = Reset;
+                app.seed(&mut rng, UnitStep, ())?
+            };
+            verify_profile(&app, &bad, &mut rng, false)?;
+            let (parent, ()) = app.fuse(&mut rng, UnitStep, (), sibling.clone(), bad)?;
+            verify_profile(&app, &parent, &mut rng, false)?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_multipoint_slot_is_one_commitment() -> Result<()> {
+        type Mixed = Profiled<Pasta, Multipoint>;
+        let app = ApplicationBuilder::<Mixed, Rk, 2>::new()
+            .register(UnitStep)?
+            .finalize_with(crate::pasta::baked_aggregator(), 2)?;
+        assert_eq!(crate::profile::Shape::of::<Multipoint>().nested_online, 1);
+        let mut rng = StdRng::seed_from_u64(0x606050);
+        let (child, ()) = app.seed(&mut rng, UnitStep, ())?;
+        let (parent, ()) = app.fuse(&mut rng, UnitStep, (), child.clone(), child.clone())?;
+        for proof in [child, parent] {
+            assert_eq!(proof.proof().nested_online_commitments.len(), 1);
+            assert!(app.verify_uncompressed(&proof, &mut rng)?);
+            let compressed = app.compress(&proof, &mut rng)?;
+            assert!(app.verify_compressed(&compressed)?);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_nonzero_constant_nested_polynomial_compresses_with_a_zero_quotient_fold() -> Result<()> {
+        type Mixed = Profiled<Pasta, Multipoint>;
+        let app = ApplicationBuilder::<Mixed, Rk, 2>::new()
+            .register(UnitStep)?
+            .finalize_with(crate::pasta::baked_aggregator(), 0)?;
+        let mut rng = StdRng::seed_from_u64(0x606051);
+        let (pcd, ()) = app.seed(&mut rng, UnitStep, ())?;
+        assert_eq!(pcd.proof().nested_online_fold, [Fq::ZERO, Fq::ONE]);
+        verify_profile(&app, &pcd, &mut rng, true)
+    }
 }
 
-#[test]
-fn a_nonzero_constant_nested_polynomial_compresses_with_a_zero_quotient_fold() -> Result<()> {
-    type Mixed = Profiled<Pasta, Multipoint>;
-    let app = ApplicationBuilder::<Mixed, Rk, 2>::new()
-        .register(UnitStep)?
-        .finalize_with(crate::pasta::baked_aggregator(), 0)?;
-    let mut rng = StdRng::seed_from_u64(0x606051);
-    let (pcd, ()) = app.seed(&mut rng, UnitStep, ())?;
-    assert_eq!(pcd.proof().nested_online_fold, [Fq::ZERO, Fq::ONE]);
-    verify_profile(&app, &pcd, &mut rng, true)
+#[cfg(ragu_tier_full)]
+mod full {
+    use super::*;
+
+    #[test]
+    fn both_online_batches_round_trip_and_bind_points_and_sums() -> Result<()> {
+        native_round_trip::<true, true>()
+    }
+
+    /// Four restrictions with shared intersection values, prepared at the four
+    /// transcript boundaries. This exercises the batch schedule, independently of
+    /// the later source-registry identity accumulator.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    struct NativePhases;
+
+    impl Profile for NativePhases {
+        const NAME: &'static str = "native-online-phases";
+        const NATIVE_EXTENSION: usize = 0;
+        const NESTED_EXTENSION: usize = 0;
+        const NATIVE_ENDOSCALINGS_PER_STEP: usize = 3;
+        const NESTED_ENDOSCALINGS_PER_STEP: usize = 3;
+        const NATIVE_ONLINE: Layout = Layout {
+            polynomials: &[
+                Phase::BeforeW,
+                Phase::BeforeY,
+                Phase::BeforeX,
+                Phase::BeforeAlpha,
+            ],
+            openings: &[
+                Opening {
+                    polynomial: 0,
+                    point: Point::Challenge(Challenge::W),
+                    value: 0,
+                },
+                Opening {
+                    polynomial: 1,
+                    point: Point::Input(1),
+                    value: 0,
+                },
+                Opening {
+                    polynomial: 1,
+                    point: Point::Challenge(Challenge::Y),
+                    value: 1,
+                },
+                Opening {
+                    polynomial: 2,
+                    point: Point::Input(0),
+                    value: 1,
+                },
+                Opening {
+                    polynomial: 2,
+                    point: Point::Challenge(Challenge::X),
+                    value: 2,
+                },
+                Opening {
+                    polynomial: 3,
+                    point: Point::Challenge(Challenge::W),
+                    value: 2,
+                },
+            ],
+            inputs: 2,
+            points: 0,
+            values: 3,
+        };
+        type Context<'params, Base, Rk, B>
+            = ()
+        where
+            Base: IpaCycle + ProfiledCycle<Profile = Standard>,
+            Rk: Rank,
+            B: SelectableBackend;
+        fn native_online_inputs<'params, Base, Rk, B>(
+            _: &Self::Context<'params, Base, Rk, B>,
+            _: Option<&<Self::Context<'params, Base, Rk, B> as ProverContext>::Source>,
+        ) -> Result<Vec<Base::CircuitField>>
+        where
+            Base: IpaCycle + ProfiledCycle<Profile = Standard>,
+            Rk: Rank,
+            B: SelectableBackend,
+        {
+            Ok(vec![
+                Base::CircuitField::from(2),
+                Base::CircuitField::from(3),
+            ])
+        }
+        fn native_online_polynomials<'params, Base, Rk, B>(
+            _: &Self::Context<'params, Base, Rk, B>,
+            _: Option<&<Self::Context<'params, Base, Rk, B> as ProverContext>::Source>,
+            phase: Phase,
+            inputs: &[Base::CircuitField],
+            challenges: PreparationChallenges<Base::CircuitField>,
+        ) -> Result<Vec<sparse::Polynomial<Base::CircuitField, Rk>>>
+        where
+            Base: IpaCycle + ProfiledCycle<Profile = Standard>,
+            Rk: Rank,
+            B: SelectableBackend,
+        {
+            let constant = match phase {
+                Phase::BeforeW => {
+                    assert!(
+                        challenges.w.is_none() && challenges.y.is_none() && challenges.x.is_none()
+                    );
+                    inputs[0] + inputs[1]
+                }
+                Phase::BeforeY => {
+                    assert!(challenges.y.is_none() && challenges.x.is_none());
+                    challenges.w.expect("w precedes T") + inputs[0]
+                }
+                Phase::BeforeX => {
+                    assert!(challenges.x.is_none());
+                    challenges.w.expect("w precedes U") + challenges.y.expect("y precedes U")
+                }
+                Phase::BeforeAlpha => {
+                    assert!(challenges.w.is_some());
+                    challenges.x.expect("x precedes outgoing restriction")
+                        + challenges.y.expect("y precedes outgoing restriction")
+                }
+            };
+            Ok(vec![sparse::Polynomial::from_coeffs(vec![
+                constant,
+                Base::CircuitField::ONE,
+            ])])
+        }
+    }
+
+    #[test]
+    fn native_auxiliaries_bind_at_every_deadline_and_survive_recursion() -> Result<()> {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                ALTER_NATIVE_PHASE.set(None);
+            }
+        }
+        type Cycle = Profiled<Pasta, NativePhases>;
+        let app = ApplicationBuilder::<Cycle, Rk, 2>::new()
+            .register(UnitStep)?
+            .finalize(crate::pasta::baked_aggregator())?;
+        let mut rng = StdRng::seed_from_u64(0x6260);
+        let (child, ()) = app.seed(&mut rng, UnitStep, ())?;
+        verify_profile(&app, &child, &mut rng, true)?;
+        let (parent, ()) = app.fuse(&mut rng, UnitStep, (), child.clone(), child.clone())?;
+        let bytes = parent.proof().to_bytes().expect("encode phased batch");
+        let decoded = Proof::<Cycle, Rk>::from_bytes(&bytes)
+            .expect("decode phased batch")
+            .carry::<()>(());
+        verify_profile(&app, &decoded, &mut rng, true)?;
+        for phase in 0..4 {
+            // Only the transcript copies are altered; the state used to build the
+            // quotient, helper and actual point fold remains honest.
+            let (bad_stage, ()) = {
+                assert!(ALTER_NATIVE_PHASE.replace(Some(phase)).is_none());
+                let _reset = Reset;
+                app.seed(&mut rng, UnitStep, ())?
+            };
+            verify_profile(&app, &bad_stage, &mut rng, false)?;
+            let mut proof = child.proof().clone();
+            proof.native_online_commitments[phase] = -proof.native_online_commitments[phase];
+            let bad = proof.carry::<()>(());
+            verify_profile(&app, &bad, &mut rng, false)?;
+            for (left, right) in [(bad_stage, child.clone()), (child.clone(), bad)] {
+                let parent = app.fuse(&mut rng, UnitStep, (), left, right);
+                if Phase::ALL[phase] == Phase::BeforeX {
+                    // The before-x commitment is part of the canonical ab bridge.
+                    assert!(matches!(parent, Err(ragu_core::Error::InvalidWitness(_))));
+                } else {
+                    verify_profile(&app, &parent?.0, &mut rng, false)?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Four restrictions with shared intersection values, prepared at the four
+    /// transcript boundaries. This exercises the batch schedule, independently of
+    /// the later source-registry identity accumulator.
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+    struct NestedPhases;
+
+    impl Profile for NestedPhases {
+        const NAME: &'static str = "nested-online-phases";
+        const NATIVE_EXTENSION: usize = 0;
+        const NESTED_EXTENSION: usize = 0;
+        const NATIVE_ENDOSCALINGS_PER_STEP: usize = 3;
+        const NESTED_ENDOSCALINGS_PER_STEP: usize = 3;
+        const NESTED_ONLINE: Layout = Layout {
+            polynomials: &[
+                Phase::BeforeW,
+                Phase::BeforeY,
+                Phase::BeforeX,
+                Phase::BeforeAlpha,
+            ],
+            openings: &[
+                Opening {
+                    polynomial: 0,
+                    point: Point::Challenge(Challenge::W),
+                    value: 0,
+                },
+                Opening {
+                    polynomial: 1,
+                    point: Point::Input(1),
+                    value: 0,
+                },
+                Opening {
+                    polynomial: 1,
+                    point: Point::Challenge(Challenge::Y),
+                    value: 1,
+                },
+                Opening {
+                    polynomial: 2,
+                    point: Point::Input(0),
+                    value: 1,
+                },
+                Opening {
+                    polynomial: 2,
+                    point: Point::Challenge(Challenge::X),
+                    value: 2,
+                },
+                Opening {
+                    polynomial: 3,
+                    point: Point::Challenge(Challenge::W),
+                    value: 2,
+                },
+            ],
+            inputs: 2,
+            points: 0,
+            values: 3,
+        };
+        type Context<'params, Base, Rk, B>
+            = ()
+        where
+            Base: IpaCycle + ProfiledCycle<Profile = Standard>,
+            Rk: Rank,
+            B: SelectableBackend;
+        fn nested_online_inputs<'params, Base, Rk, B>(
+            _: &Self::Context<'params, Base, Rk, B>,
+            _: Option<&<Self::Context<'params, Base, Rk, B> as ProverContext>::Source>,
+        ) -> Result<Vec<Base::ScalarField>>
+        where
+            Base: IpaCycle + ProfiledCycle<Profile = Standard>,
+            Rk: Rank,
+            B: SelectableBackend,
+        {
+            Ok(vec![Base::ScalarField::from(2), Base::ScalarField::from(3)])
+        }
+        fn nested_online_polynomials<'params, Base, Rk, B>(
+            _: &Self::Context<'params, Base, Rk, B>,
+            _: Option<&<Self::Context<'params, Base, Rk, B> as ProverContext>::Source>,
+            phase: Phase,
+            inputs: &[Base::ScalarField],
+            challenges: PreparationChallenges<Base::ScalarField>,
+        ) -> Result<Vec<sparse::Polynomial<Base::ScalarField, Rk>>>
+        where
+            Base: IpaCycle + ProfiledCycle<Profile = Standard>,
+            Rk: Rank,
+            B: SelectableBackend,
+        {
+            let constant = match phase {
+                Phase::BeforeW => {
+                    assert!(
+                        challenges.w.is_none() && challenges.y.is_none() && challenges.x.is_none()
+                    );
+                    inputs[0] + inputs[1]
+                }
+                Phase::BeforeY => {
+                    assert!(challenges.y.is_none() && challenges.x.is_none());
+                    challenges.w.expect("w precedes T") + inputs[0]
+                }
+                Phase::BeforeX => {
+                    assert!(challenges.x.is_none());
+                    challenges.w.expect("w precedes U") + challenges.y.expect("y precedes U")
+                }
+                Phase::BeforeAlpha => {
+                    assert!(challenges.w.is_some());
+                    challenges.x.expect("x precedes outgoing restriction")
+                        + challenges.y.expect("y precedes outgoing restriction")
+                }
+            };
+            Ok(vec![sparse::Polynomial::from_coeffs(vec![
+                constant,
+                Base::ScalarField::ONE,
+            ])])
+        }
+    }
+
+    #[test]
+    fn nested_auxiliaries_bind_at_every_deadline_and_survive_recursion() -> Result<()> {
+        struct Reset;
+        impl Drop for Reset {
+            fn drop(&mut self) {
+                ALTER_NESTED_PHASE.set(None);
+            }
+        }
+        type Cycle = Profiled<Pasta, NestedPhases>;
+        let app = ApplicationBuilder::<Cycle, Rk, 2>::new()
+            .register(UnitStep)?
+            .finalize(crate::pasta::baked_aggregator())?;
+        let mut rng = StdRng::seed_from_u64(0x6261);
+        let (child, ()) = app.seed(&mut rng, UnitStep, ())?;
+        verify_profile(&app, &child, &mut rng, true)?;
+        let (parent, ()) = app.fuse(&mut rng, UnitStep, (), child.clone(), child.clone())?;
+        let bytes = parent.proof().to_bytes().expect("encode phased batch");
+        let decoded = Proof::<Cycle, Rk>::from_bytes(&bytes)
+            .expect("decode phased batch")
+            .carry::<()>(());
+        verify_profile(&app, &decoded, &mut rng, true)?;
+        for phase in 0..4 {
+            // Only the transcript copies are altered; the state used to build the
+            // quotient, helper and actual point fold remains honest.
+            let (bad, ()) = {
+                assert!(ALTER_NESTED_PHASE.replace(Some(phase)).is_none());
+                let _reset = Reset;
+                app.seed(&mut rng, UnitStep, ())?
+            };
+            verify_profile(&app, &bad, &mut rng, false)?;
+            let (bad_parent, ()) = app.fuse(&mut rng, UnitStep, (), bad, child.clone())?;
+            verify_profile(&app, &bad_parent, &mut rng, false)?;
+            let mut proof = child.proof().clone();
+            proof.nested_online_commitments[phase] = -proof.nested_online_commitments[phase];
+            let bad = proof.carry::<()>(());
+            verify_profile(&app, &bad, &mut rng, false)?;
+            let (bad_parent, ()) = app.fuse(&mut rng, UnitStep, (), child.clone(), bad)?;
+            verify_profile(&app, &bad_parent, &mut rng, false)?;
+        }
+        let (bad, ()) = {
+            struct ResetQuery;
+            impl Drop for ResetQuery {
+                fn drop(&mut self) {
+                    ALTER_NESTED_QUERY.set(false);
+                }
+            }
+            assert!(!ALTER_NESTED_QUERY.replace(true));
+            let _reset = ResetQuery;
+            app.seed(&mut rng, UnitStep, ())?
+        };
+        verify_profile(&app, &bad, &mut rng, false)?;
+        let (parent, ()) = app.fuse(&mut rng, UnitStep, (), child, bad)?;
+        verify_profile(&app, &parent, &mut rng, false)?;
+        Ok(())
+    }
 }

@@ -252,7 +252,7 @@ where
         // Test hook: this runs on the thread that calls `fuse`, outside its
         // parallel jobs, as the hook's thread-local requires.
         #[cfg(test)]
-        super::tests::mutate_nested_ipa_rounds(&mut rounds);
+        super::test_hook::mutate_nested_ipa_rounds(&mut rounds);
         sparse::Polynomial::from_coeffs(crate::ipa::challenge_polynomial(&rounds))
     }
 

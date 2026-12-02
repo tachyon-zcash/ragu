@@ -248,285 +248,8 @@ mod tests {
     };
     use udon::field::Field;
 
-    use super::{INPUT_VAR_OFFSET, Poly, encode_trace, normalize};
-    use crate::{
-        expr::{Expr, Op},
-        instance::CircuitInstance,
-    };
-
-    /// Structural mirror of the encoded trace, recovered by [`decode_trace`].
-    #[derive(Debug, PartialEq)]
-    struct AstPoly(Vec<(Vec<u64>, [u8; 32])>);
-
-    #[derive(Debug, PartialEq)]
-    enum AstOp {
-        Witness(u64),
-        Assert(AstPoly),
-    }
-
-    #[derive(Debug, PartialEq)]
-    struct AstTrace {
-        modulus: [u8; 32],
-        input_len: u64,
-        ops: Vec<AstOp>,
-        outputs: Vec<AstPoly>,
-    }
-
-    /// Strict cursor over the digest preimage; panics on malformed input.
-    struct Parser<'a> {
-        bytes: &'a [u8],
-        pos: usize,
-    }
-
-    impl<'a> Parser<'a> {
-        fn take(&mut self, n: usize) -> &'a [u8] {
-            let slice = &self.bytes[self.pos..self.pos + n];
-            self.pos += n;
-            slice
-        }
-
-        fn byte(&mut self) -> u8 {
-            self.take(1)[0]
-        }
-
-        fn u64(&mut self) -> u64 {
-            u64::from_le_bytes(self.take(8).try_into().unwrap())
-        }
-
-        fn bytes32(&mut self) -> [u8; 32] {
-            self.take(32).try_into().unwrap()
-        }
-    }
-
-    fn decode_poly(p: &mut Parser) -> AstPoly {
-        let terms = p.u64();
-        AstPoly(
-            (0..terms)
-                .map(|_| {
-                    let degree = p.u64();
-                    let monomial = (0..degree).map(|_| p.u64()).collect();
-                    (monomial, p.bytes32())
-                })
-                .collect(),
-        )
-    }
-
-    /// Decode a digest preimage produced by [`encode_trace`], asserting that
-    /// every byte is consumed.
-    fn decode_trace(bytes: &[u8]) -> AstTrace {
-        let mut p = Parser { bytes, pos: 0 };
-        assert_eq!(p.take(super::DOMAIN_TAG.len()), super::DOMAIN_TAG);
-        let modulus = p.bytes32();
-        let input_len = p.u64();
-        let output_len = p.u64();
-        let op_count = p.u64();
-        let ops = (0..op_count)
-            .map(|_| match p.byte() {
-                0x01 => AstOp::Witness(p.u64()),
-                0x02 => AstOp::Assert(decode_poly(&mut p)),
-                tag => panic!("unknown operation tag {tag:#x}"),
-            })
-            .collect();
-        let outputs = (0..output_len).map(|_| decode_poly(&mut p)).collect();
-        assert_eq!(p.pos, bytes.len(), "trailing bytes after outputs");
-        AstTrace {
-            modulus,
-            input_len,
-            ops,
-            outputs,
-        }
-    }
-
-    /// Build the AST the decoder is expected to recover from a normalized
-    /// polynomial.
-    fn expected_poly<F: Field>(poly: &Poly<F>) -> AstPoly {
-        AstPoly(
-            poly.terms()
-                .map(|(monomial, coeff)| {
-                    let mut buf = Vec::new();
-                    super::push_field_element(&mut buf, *coeff);
-                    (monomial.clone(), buf.try_into().unwrap())
-                })
-                .collect(),
-        )
-    }
-
-    /// Encode an instance's trace and decode it back, asserting the decoder
-    /// recovers exactly the normalized trace. This demonstrates that the
-    /// encoding is uniquely decodable — and therefore injective on normal
-    /// forms — over the exported corpus.
-    fn assert_roundtrip<I: CircuitInstance>() {
-        let trace = I::extracted_trace();
-        let decoded = decode_trace(&encode_trace::<I::Field>(
-            trace.input_len,
-            &trace.ops,
-            &trace.outputs,
-        ));
-
-        let mut modulus = Vec::new();
-        super::push_modulus::<I::Field>(&mut modulus);
-        let expected = AstTrace {
-            modulus: modulus.try_into().unwrap(),
-            input_len: trace.input_len as u64,
-            ops: trace
-                .ops
-                .iter()
-                .map(|op| match op {
-                    Op::Witness { count } => AstOp::Witness(*count as u64),
-                    Op::Assert(expr) => AstOp::Assert(expected_poly(&normalize(expr))),
-                })
-                .collect(),
-            outputs: trace
-                .outputs
-                .iter()
-                .map(|expr| expected_poly(&normalize(expr)))
-                .collect(),
-        };
-        assert_eq!(decoded, expected);
-    }
-
-    #[test]
-    fn encoding_roundtrips_for_every_instance() {
-        use ragu_core::pasta::{EqAffine, Fq};
-
-        use crate::instances::{
-            boolean_alloc::BooleanAllocInstance,
-            boolean_and::BooleanAndInstance,
-            boolean_conditional_enforce_equal::BooleanConditionalEnforceEqualInstance,
-            boolean_conditional_select::BooleanConditionalSelectInstance,
-            boolean_consistent::BooleanConsistentInstance,
-            core_mul::CoreMulInstance,
-            element_alloc::ElementAllocInstance,
-            element_alloc_square::ElementAllocSquareInstance,
-            element_div_nonzero::ElementDivNonzeroInstance,
-            element_enforce_invertible::ElementEnforceInvertibleInstance,
-            element_enforce_nonzero::ElementEnforceNonzeroInstance,
-            element_enforce_root_of_unity::{
-                ElementEnforceRootOfUnityInstanceK2, ElementEnforceRootOfUnityInstanceK5,
-            },
-            element_enforce_zero::ElementEnforceZeroInstance,
-            element_fold::{
-                ElementFoldInstanceN2, ElementFoldInstanceN3, ElementFoldInstanceN7,
-                ElementFoldInstanceN19,
-            },
-            element_invert::ElementInvertInstance,
-            element_invert_with::ElementInvertWithInstance,
-            element_invertible::ElementInvertibleInstance,
-            element_invertible_consistent::ElementInvertibleConsistentInstance,
-            element_is_equal::ElementIsEqualInstance,
-            element_is_zero::ElementIsZeroInstance,
-            element_mul::ElementMulInstance,
-            element_square::ElementSquareInstance,
-            endoscalar_alloc::EndoscalarAllocInstance,
-            endoscalar_extract::EndoscalarExtractInstance,
-            endoscalar_group_scale::EndoscalarGroupScaleInstance,
-            endoscalar_lift::EndoscalarLiftInstance,
-            hoisted_endoscalar_alloc::HoistedEndoscalarAllocInstance,
-            hoisted_endoscalar_consistent::HoistedEndoscalarConsistentInstance,
-            hoisted_endoscalar_group_scale::HoistedEndoscalarGroupScaleInstance,
-            hoisted_endoscalar_hoist::HoistedEndoscalarHoistInstance,
-            hoisted_endoscalar_lift::HoistedEndoscalarLiftInstance,
-            horner::{HornerInstanceN3, HornerInstanceN7, HornerInstanceN19, HornerKyInstanceN3},
-            nonzero_bank_scope::{
-                NonzeroBankScopeInstanceK0, NonzeroBankScopeInstanceK1, NonzeroBankScopeInstanceK2,
-            },
-            point_add_incomplete::PointAddIncompleteInstance,
-            point_alloc::{PointAllocInstanceFp, PointAllocInstanceFq},
-            point_conditional_endo::PointConditionalEndoInstance,
-            point_conditional_negate::PointConditionalNegateInstance,
-            point_consistent::{PointConsistentInstanceFp, PointConsistentInstanceFq},
-            point_double::PointDoubleInstance,
-            point_double_and_add_incomplete::PointDoubleAndAddIncompleteInstance,
-            poseidon_sponge::{
-                PoseidonBlocks1Tail2InstanceFp, PoseidonBlocks2Squeeze3InstanceFp,
-                PoseidonHash1InstanceFp, PoseidonHash1InstanceFq, PoseidonHash4InstanceFp,
-                PoseidonInterleavedInstanceFp, PoseidonSaveResumeInstanceFp,
-            },
-        };
-
-        macro_rules! assert_registered_roundtrips {
-            ($($name:literal => $instance:ty),+ $(,)?) => {{
-                $(assert_roundtrip::<$instance>();)+
-                [$($name),+]
-            }};
-        }
-
-        let tested_names = assert_registered_roundtrips! {
-            "Ragu.Instances.Point.AllocFp" => PointAllocInstanceFp,
-            "Ragu.Instances.Point.AllocFq" => PointAllocInstanceFq,
-            "Ragu.Instances.Point.Double" => PointDoubleInstance,
-            "Ragu.Instances.Point.DoubleAndAddIncomplete" => PointDoubleAndAddIncompleteInstance,
-            "Ragu.Instances.Point.AddIncomplete" => PointAddIncompleteInstance,
-            "Ragu.Instances.Point.ConditionalEndo" => PointConditionalEndoInstance,
-            "Ragu.Instances.Point.ConditionalNegate" => PointConditionalNegateInstance,
-            "Ragu.Instances.Point.ConsistentFp" => PointConsistentInstanceFp,
-            "Ragu.Instances.Point.ConsistentFq" => PointConsistentInstanceFq,
-            "Ragu.Instances.Element.Mul" => ElementMulInstance,
-            "Ragu.Instances.Element.Square" => ElementSquareInstance,
-            "Ragu.Instances.Element.Alloc" => ElementAllocInstance,
-            "Ragu.Instances.Element.AllocSquare" => ElementAllocSquareInstance,
-            "Ragu.Instances.Element.DivNonzero" => ElementDivNonzeroInstance,
-            "Ragu.Instances.Element.FoldN2" => ElementFoldInstanceN2,
-            "Ragu.Instances.Element.FoldN3" => ElementFoldInstanceN3,
-            "Ragu.Instances.Element.FoldN7" => ElementFoldInstanceN7,
-            "Ragu.Instances.Element.FoldN19" => ElementFoldInstanceN19,
-            "Ragu.Instances.Element.EnforceRootOfUnityK2" => ElementEnforceRootOfUnityInstanceK2,
-            "Ragu.Instances.Element.EnforceRootOfUnityK5" => ElementEnforceRootOfUnityInstanceK5,
-            "Ragu.Instances.Element.EnforceZero" => ElementEnforceZeroInstance,
-            "Ragu.Instances.Element.EnforceInvertible" => ElementEnforceInvertibleInstance,
-            "Ragu.Instances.Element.Invertible" => ElementInvertibleInstance,
-            "Ragu.Instances.Element.InvertibleConsistent" => ElementInvertibleConsistentInstance,
-            "Ragu.Instances.Element.Invert" => ElementInvertInstance,
-            "Ragu.Instances.Element.InvertWith" => ElementInvertWithInstance,
-            "Ragu.Instances.Element.EnforceNonzero" => ElementEnforceNonzeroInstance,
-            "Ragu.Instances.NonzeroBank.ScopeK0" => NonzeroBankScopeInstanceK0,
-            "Ragu.Instances.NonzeroBank.ScopeK1" => NonzeroBankScopeInstanceK1,
-            "Ragu.Instances.NonzeroBank.ScopeK2" => NonzeroBankScopeInstanceK2,
-            "Ragu.Instances.Element.IsEqual" => ElementIsEqualInstance,
-            "Ragu.Instances.Element.IsZero" => ElementIsZeroInstance,
-            "Ragu.Instances.Core.Mul" => CoreMulInstance,
-            "Ragu.Instances.Boolean.Alloc" => BooleanAllocInstance,
-            "Ragu.Instances.Boolean.And" => BooleanAndInstance,
-            "Ragu.Instances.Boolean.ConditionalSelect" => BooleanConditionalSelectInstance,
-            "Ragu.Instances.Boolean.Consistent" => BooleanConsistentInstance,
-            "Ragu.Instances.Boolean.ConditionalEnforceEqual" => BooleanConditionalEnforceEqualInstance,
-            "Ragu.Instances.Endoscalar.Alloc" => EndoscalarAllocInstance,
-            "Ragu.Instances.Endoscalar.AllocFq" => EndoscalarAllocInstance<Fq>,
-            "Ragu.Instances.Endoscalar.Extract" => EndoscalarExtractInstance,
-            "Ragu.Instances.Endoscalar.ExtractFq" => EndoscalarExtractInstance<Fq>,
-            "Ragu.Instances.Endoscalar.GroupScale" => EndoscalarGroupScaleInstance,
-            "Ragu.Instances.Endoscalar.GroupScaleFq" => EndoscalarGroupScaleInstance<EqAffine>,
-            "Ragu.Instances.Endoscalar.Lift" => EndoscalarLiftInstance,
-            "Ragu.Instances.Endoscalar.LiftFq" => EndoscalarLiftInstance<Fq>,
-            "Ragu.Instances.Endoscalar.HoistedAlloc" => HoistedEndoscalarAllocInstance,
-            "Ragu.Instances.Endoscalar.HoistedAllocFq" => HoistedEndoscalarAllocInstance<Fq>,
-            "Ragu.Instances.Endoscalar.HoistedGroupScale" => HoistedEndoscalarGroupScaleInstance,
-            "Ragu.Instances.Endoscalar.HoistedGroupScaleFq" => HoistedEndoscalarGroupScaleInstance<EqAffine>,
-            "Ragu.Instances.Endoscalar.HoistedLift" => HoistedEndoscalarLiftInstance,
-            "Ragu.Instances.Endoscalar.HoistedLiftFq" => HoistedEndoscalarLiftInstance<Fq>,
-            "Ragu.Instances.Endoscalar.Hoist" => HoistedEndoscalarHoistInstance,
-            "Ragu.Instances.Endoscalar.HoistFq" => HoistedEndoscalarHoistInstance<Fq>,
-            "Ragu.Instances.Endoscalar.HoistedConsistent" => HoistedEndoscalarConsistentInstance,
-            "Ragu.Instances.Endoscalar.HoistedConsistentFq" => HoistedEndoscalarConsistentInstance<Fq>,
-            "Ragu.Instances.Horner.N3" => HornerInstanceN3,
-            "Ragu.Instances.Horner.N7" => HornerInstanceN7,
-            "Ragu.Instances.Horner.N19" => HornerInstanceN19,
-            "Ragu.Instances.Horner.KyN3" => HornerKyInstanceN3,
-            "Ragu.Instances.Poseidon.Hash1Fp" => PoseidonHash1InstanceFp,
-            "Ragu.Instances.Poseidon.Hash4Fp" => PoseidonHash4InstanceFp,
-            "Ragu.Instances.Poseidon.Hash1Fq" => PoseidonHash1InstanceFq,
-            "Ragu.Instances.Poseidon.Blocks2Squeeze3Fp" => PoseidonBlocks2Squeeze3InstanceFp,
-            "Ragu.Instances.Poseidon.Hash1SaveResumeFp" => PoseidonSaveResumeInstanceFp,
-            "Ragu.Instances.Poseidon.InterleavedFp" => PoseidonInterleavedInstanceFp,
-            "Ragu.Instances.Poseidon.Blocks1Tail2Squeeze2Fp" => PoseidonBlocks1Tail2InstanceFp,
-        };
-        let registered_names = crate::EXPORT_TARGETS
-            .iter()
-            .map(|target| target.name)
-            .collect::<Vec<_>>();
-
-        assert_eq!(tested_names.as_slice(), registered_names.as_slice());
-    }
+    use super::{INPUT_VAR_OFFSET, normalize};
+    use crate::expr::Expr;
 
     /// The modulus encoding must round-trip through the canonical field
     /// element representation: `-1` is `modulus - 1`.
@@ -632,5 +355,294 @@ mod tests {
         assert_eq!(terms.len(), 1);
         assert_eq!(terms[0].0, &vec![0]);
         assert_eq!(*terms[0].1, Fp::from(2).pow_u64(64));
+    }
+
+    #[cfg(ragu_tier_ci)]
+    mod ci {
+        use super::{
+            super::{Poly, encode_trace},
+            *,
+        };
+        use crate::{expr::Op, instance::CircuitInstance};
+
+        /// Structural mirror of the encoded trace, recovered by [`decode_trace`].
+        #[derive(Debug, PartialEq)]
+        struct AstPoly(Vec<(Vec<u64>, [u8; 32])>);
+
+        #[derive(Debug, PartialEq)]
+        enum AstOp {
+            Witness(u64),
+            Assert(AstPoly),
+        }
+
+        #[derive(Debug, PartialEq)]
+        struct AstTrace {
+            modulus: [u8; 32],
+            input_len: u64,
+            ops: Vec<AstOp>,
+            outputs: Vec<AstPoly>,
+        }
+
+        /// Strict cursor over the digest preimage; panics on malformed input.
+        struct Parser<'a> {
+            bytes: &'a [u8],
+            pos: usize,
+        }
+
+        impl<'a> Parser<'a> {
+            fn take(&mut self, n: usize) -> &'a [u8] {
+                let slice = &self.bytes[self.pos..self.pos + n];
+                self.pos += n;
+                slice
+            }
+
+            fn byte(&mut self) -> u8 {
+                self.take(1)[0]
+            }
+
+            fn u64(&mut self) -> u64 {
+                u64::from_le_bytes(self.take(8).try_into().unwrap())
+            }
+
+            fn bytes32(&mut self) -> [u8; 32] {
+                self.take(32).try_into().unwrap()
+            }
+        }
+
+        fn decode_poly(p: &mut Parser) -> AstPoly {
+            let terms = p.u64();
+            AstPoly(
+                (0..terms)
+                    .map(|_| {
+                        let degree = p.u64();
+                        let monomial = (0..degree).map(|_| p.u64()).collect();
+                        (monomial, p.bytes32())
+                    })
+                    .collect(),
+            )
+        }
+
+        /// Decode a digest preimage produced by [`encode_trace`], asserting that
+        /// every byte is consumed.
+        fn decode_trace(bytes: &[u8]) -> AstTrace {
+            let mut p = Parser { bytes, pos: 0 };
+            assert_eq!(
+                p.take(super::super::DOMAIN_TAG.len()),
+                super::super::DOMAIN_TAG
+            );
+            let modulus = p.bytes32();
+            let input_len = p.u64();
+            let output_len = p.u64();
+            let op_count = p.u64();
+            let ops = (0..op_count)
+                .map(|_| match p.byte() {
+                    0x01 => AstOp::Witness(p.u64()),
+                    0x02 => AstOp::Assert(decode_poly(&mut p)),
+                    tag => panic!("unknown operation tag {tag:#x}"),
+                })
+                .collect();
+            let outputs = (0..output_len).map(|_| decode_poly(&mut p)).collect();
+            assert_eq!(p.pos, bytes.len(), "trailing bytes after outputs");
+            AstTrace {
+                modulus,
+                input_len,
+                ops,
+                outputs,
+            }
+        }
+
+        /// Build the AST the decoder is expected to recover from a normalized
+        /// polynomial.
+        fn expected_poly<F: Field>(poly: &Poly<F>) -> AstPoly {
+            AstPoly(
+                poly.terms()
+                    .map(|(monomial, coeff)| {
+                        let mut buf = Vec::new();
+                        super::super::push_field_element(&mut buf, *coeff);
+                        (monomial.clone(), buf.try_into().unwrap())
+                    })
+                    .collect(),
+            )
+        }
+
+        /// Encode an instance's trace and decode it back, asserting the decoder
+        /// recovers exactly the normalized trace. This demonstrates that the
+        /// encoding is uniquely decodable — and therefore injective on normal
+        /// forms — over the exported corpus.
+        fn assert_roundtrip<I: CircuitInstance>() {
+            let trace = I::extracted_trace();
+            let decoded = decode_trace(&encode_trace::<I::Field>(
+                trace.input_len,
+                &trace.ops,
+                &trace.outputs,
+            ));
+
+            let mut modulus = Vec::new();
+            super::super::push_modulus::<I::Field>(&mut modulus);
+            let expected = AstTrace {
+                modulus: modulus.try_into().unwrap(),
+                input_len: trace.input_len as u64,
+                ops: trace
+                    .ops
+                    .iter()
+                    .map(|op| match op {
+                        Op::Witness { count } => AstOp::Witness(*count as u64),
+                        Op::Assert(expr) => AstOp::Assert(expected_poly(&normalize(expr))),
+                    })
+                    .collect(),
+                outputs: trace
+                    .outputs
+                    .iter()
+                    .map(|expr| expected_poly(&normalize(expr)))
+                    .collect(),
+            };
+            assert_eq!(decoded, expected);
+        }
+
+        #[test]
+        fn encoding_roundtrips_for_every_instance() {
+            use ragu_core::pasta::{EqAffine, Fq};
+
+            use crate::instances::{
+                boolean_alloc::BooleanAllocInstance,
+                boolean_and::BooleanAndInstance,
+                boolean_conditional_enforce_equal::BooleanConditionalEnforceEqualInstance,
+                boolean_conditional_select::BooleanConditionalSelectInstance,
+                boolean_consistent::BooleanConsistentInstance,
+                core_mul::CoreMulInstance,
+                element_alloc::ElementAllocInstance,
+                element_alloc_square::ElementAllocSquareInstance,
+                element_div_nonzero::ElementDivNonzeroInstance,
+                element_enforce_invertible::ElementEnforceInvertibleInstance,
+                element_enforce_nonzero::ElementEnforceNonzeroInstance,
+                element_enforce_root_of_unity::{
+                    ElementEnforceRootOfUnityInstanceK2, ElementEnforceRootOfUnityInstanceK5,
+                },
+                element_enforce_zero::ElementEnforceZeroInstance,
+                element_fold::{
+                    ElementFoldInstanceN2, ElementFoldInstanceN3, ElementFoldInstanceN7,
+                    ElementFoldInstanceN19,
+                },
+                element_invert::ElementInvertInstance,
+                element_invert_with::ElementInvertWithInstance,
+                element_invertible::ElementInvertibleInstance,
+                element_invertible_consistent::ElementInvertibleConsistentInstance,
+                element_is_equal::ElementIsEqualInstance,
+                element_is_zero::ElementIsZeroInstance,
+                element_mul::ElementMulInstance,
+                element_square::ElementSquareInstance,
+                endoscalar_alloc::EndoscalarAllocInstance,
+                endoscalar_extract::EndoscalarExtractInstance,
+                endoscalar_group_scale::EndoscalarGroupScaleInstance,
+                endoscalar_lift::EndoscalarLiftInstance,
+                hoisted_endoscalar_alloc::HoistedEndoscalarAllocInstance,
+                hoisted_endoscalar_consistent::HoistedEndoscalarConsistentInstance,
+                hoisted_endoscalar_group_scale::HoistedEndoscalarGroupScaleInstance,
+                hoisted_endoscalar_hoist::HoistedEndoscalarHoistInstance,
+                hoisted_endoscalar_lift::HoistedEndoscalarLiftInstance,
+                horner::{
+                    HornerInstanceN3, HornerInstanceN7, HornerInstanceN19, HornerKyInstanceN3,
+                },
+                nonzero_bank_scope::{
+                    NonzeroBankScopeInstanceK0, NonzeroBankScopeInstanceK1,
+                    NonzeroBankScopeInstanceK2,
+                },
+                point_add_incomplete::PointAddIncompleteInstance,
+                point_alloc::{PointAllocInstanceFp, PointAllocInstanceFq},
+                point_conditional_endo::PointConditionalEndoInstance,
+                point_conditional_negate::PointConditionalNegateInstance,
+                point_consistent::{PointConsistentInstanceFp, PointConsistentInstanceFq},
+                point_double::PointDoubleInstance,
+                point_double_and_add_incomplete::PointDoubleAndAddIncompleteInstance,
+                poseidon_sponge::{
+                    PoseidonBlocks1Tail2InstanceFp, PoseidonBlocks2Squeeze3InstanceFp,
+                    PoseidonHash1InstanceFp, PoseidonHash1InstanceFq, PoseidonHash4InstanceFp,
+                    PoseidonInterleavedInstanceFp, PoseidonSaveResumeInstanceFp,
+                },
+            };
+
+            macro_rules! assert_registered_roundtrips {
+                ($($name:literal => $instance:ty),+ $(,)?) => {{
+                    $(assert_roundtrip::<$instance>();)+
+                    [$($name),+]
+                }};
+            }
+
+            let tested_names = assert_registered_roundtrips! {
+                "Ragu.Instances.Point.AllocFp" => PointAllocInstanceFp,
+                "Ragu.Instances.Point.AllocFq" => PointAllocInstanceFq,
+                "Ragu.Instances.Point.Double" => PointDoubleInstance,
+                "Ragu.Instances.Point.DoubleAndAddIncomplete" => PointDoubleAndAddIncompleteInstance,
+                "Ragu.Instances.Point.AddIncomplete" => PointAddIncompleteInstance,
+                "Ragu.Instances.Point.ConditionalEndo" => PointConditionalEndoInstance,
+                "Ragu.Instances.Point.ConditionalNegate" => PointConditionalNegateInstance,
+                "Ragu.Instances.Point.ConsistentFp" => PointConsistentInstanceFp,
+                "Ragu.Instances.Point.ConsistentFq" => PointConsistentInstanceFq,
+                "Ragu.Instances.Element.Mul" => ElementMulInstance,
+                "Ragu.Instances.Element.Square" => ElementSquareInstance,
+                "Ragu.Instances.Element.Alloc" => ElementAllocInstance,
+                "Ragu.Instances.Element.AllocSquare" => ElementAllocSquareInstance,
+                "Ragu.Instances.Element.DivNonzero" => ElementDivNonzeroInstance,
+                "Ragu.Instances.Element.FoldN2" => ElementFoldInstanceN2,
+                "Ragu.Instances.Element.FoldN3" => ElementFoldInstanceN3,
+                "Ragu.Instances.Element.FoldN7" => ElementFoldInstanceN7,
+                "Ragu.Instances.Element.FoldN19" => ElementFoldInstanceN19,
+                "Ragu.Instances.Element.EnforceRootOfUnityK2" => ElementEnforceRootOfUnityInstanceK2,
+                "Ragu.Instances.Element.EnforceRootOfUnityK5" => ElementEnforceRootOfUnityInstanceK5,
+                "Ragu.Instances.Element.EnforceZero" => ElementEnforceZeroInstance,
+                "Ragu.Instances.Element.EnforceInvertible" => ElementEnforceInvertibleInstance,
+                "Ragu.Instances.Element.Invertible" => ElementInvertibleInstance,
+                "Ragu.Instances.Element.InvertibleConsistent" => ElementInvertibleConsistentInstance,
+                "Ragu.Instances.Element.Invert" => ElementInvertInstance,
+                "Ragu.Instances.Element.InvertWith" => ElementInvertWithInstance,
+                "Ragu.Instances.Element.EnforceNonzero" => ElementEnforceNonzeroInstance,
+                "Ragu.Instances.NonzeroBank.ScopeK0" => NonzeroBankScopeInstanceK0,
+                "Ragu.Instances.NonzeroBank.ScopeK1" => NonzeroBankScopeInstanceK1,
+                "Ragu.Instances.NonzeroBank.ScopeK2" => NonzeroBankScopeInstanceK2,
+                "Ragu.Instances.Element.IsEqual" => ElementIsEqualInstance,
+                "Ragu.Instances.Element.IsZero" => ElementIsZeroInstance,
+                "Ragu.Instances.Core.Mul" => CoreMulInstance,
+                "Ragu.Instances.Boolean.Alloc" => BooleanAllocInstance,
+                "Ragu.Instances.Boolean.And" => BooleanAndInstance,
+                "Ragu.Instances.Boolean.ConditionalSelect" => BooleanConditionalSelectInstance,
+                "Ragu.Instances.Boolean.Consistent" => BooleanConsistentInstance,
+                "Ragu.Instances.Boolean.ConditionalEnforceEqual" => BooleanConditionalEnforceEqualInstance,
+                "Ragu.Instances.Endoscalar.Alloc" => EndoscalarAllocInstance,
+                "Ragu.Instances.Endoscalar.AllocFq" => EndoscalarAllocInstance<Fq>,
+                "Ragu.Instances.Endoscalar.Extract" => EndoscalarExtractInstance,
+                "Ragu.Instances.Endoscalar.ExtractFq" => EndoscalarExtractInstance<Fq>,
+                "Ragu.Instances.Endoscalar.GroupScale" => EndoscalarGroupScaleInstance,
+                "Ragu.Instances.Endoscalar.GroupScaleFq" => EndoscalarGroupScaleInstance<EqAffine>,
+                "Ragu.Instances.Endoscalar.Lift" => EndoscalarLiftInstance,
+                "Ragu.Instances.Endoscalar.LiftFq" => EndoscalarLiftInstance<Fq>,
+                "Ragu.Instances.Endoscalar.HoistedAlloc" => HoistedEndoscalarAllocInstance,
+                "Ragu.Instances.Endoscalar.HoistedAllocFq" => HoistedEndoscalarAllocInstance<Fq>,
+                "Ragu.Instances.Endoscalar.HoistedGroupScale" => HoistedEndoscalarGroupScaleInstance,
+                "Ragu.Instances.Endoscalar.HoistedGroupScaleFq" => HoistedEndoscalarGroupScaleInstance<EqAffine>,
+                "Ragu.Instances.Endoscalar.HoistedLift" => HoistedEndoscalarLiftInstance,
+                "Ragu.Instances.Endoscalar.HoistedLiftFq" => HoistedEndoscalarLiftInstance<Fq>,
+                "Ragu.Instances.Endoscalar.Hoist" => HoistedEndoscalarHoistInstance,
+                "Ragu.Instances.Endoscalar.HoistFq" => HoistedEndoscalarHoistInstance<Fq>,
+                "Ragu.Instances.Endoscalar.HoistedConsistent" => HoistedEndoscalarConsistentInstance,
+                "Ragu.Instances.Endoscalar.HoistedConsistentFq" => HoistedEndoscalarConsistentInstance<Fq>,
+                "Ragu.Instances.Horner.N3" => HornerInstanceN3,
+                "Ragu.Instances.Horner.N7" => HornerInstanceN7,
+                "Ragu.Instances.Horner.N19" => HornerInstanceN19,
+                "Ragu.Instances.Horner.KyN3" => HornerKyInstanceN3,
+                "Ragu.Instances.Poseidon.Hash1Fp" => PoseidonHash1InstanceFp,
+                "Ragu.Instances.Poseidon.Hash4Fp" => PoseidonHash4InstanceFp,
+                "Ragu.Instances.Poseidon.Hash1Fq" => PoseidonHash1InstanceFq,
+                "Ragu.Instances.Poseidon.Blocks2Squeeze3Fp" => PoseidonBlocks2Squeeze3InstanceFp,
+                "Ragu.Instances.Poseidon.Hash1SaveResumeFp" => PoseidonSaveResumeInstanceFp,
+                "Ragu.Instances.Poseidon.InterleavedFp" => PoseidonInterleavedInstanceFp,
+                "Ragu.Instances.Poseidon.Blocks1Tail2Squeeze2Fp" => PoseidonBlocks1Tail2InstanceFp,
+            };
+            let registered_names = crate::EXPORT_TARGETS
+                .iter()
+                .map(|target| target.name)
+                .collect::<Vec<_>>();
+
+            assert_eq!(tested_names.as_slice(), registered_names.as_slice());
+        }
     }
 }

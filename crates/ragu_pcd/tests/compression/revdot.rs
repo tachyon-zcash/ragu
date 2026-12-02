@@ -174,57 +174,6 @@ fn verify_native_round(
 }
 
 #[test]
-fn native_reduction_verifies() {
-    let app = create_test_app();
-    let round = native_round(&app, 1);
-    let openings =
-        verify_native_round(&app, &round, &round.reduction).expect("the honest reduction holds");
-    let generators = Pasta::host_generators(crate::pasta::baked());
-    check_openings(
-        &openings,
-        &round.reduction,
-        &round.witness,
-        generators,
-        round.z,
-    );
-    assert_eq!(
-        round.reduction.p,
-        sparse::Polynomial::<Fp, TestR>::from_coeffs(round.witness.p.clone())
-            .commit_to_affine(generators)
-    );
-}
-
-#[test]
-fn native_reduction_rejects_tampering() {
-    let app = create_test_app();
-    let round = native_round(&app, 2);
-
-    // A wrong weighted error sum moves the folded target.
-    let mut tampered = round.reduction.clone();
-    tampered.fold.inner_epsilon += Fp::ONE;
-    assert!(verify_native_round(&app, &round, &tampered).is_none());
-
-    // A different error commitment moves the weights, so the folded
-    // openings no longer match.
-    let mut tampered = round.reduction.clone();
-    tampered.fold.outer = tampered.fold.inner;
-    assert!(verify_native_round(&app, &round, &tampered).is_none());
-
-    let mut tampered = round.reduction.clone();
-    tampered.openings[Derived::Dilated as usize] += Fp::ONE;
-    assert!(verify_native_round(&app, &round, &tampered).is_none());
-
-    let mut tampered = round.reduction.clone();
-    tampered.p_at_inverse_r += Fp::ONE;
-    assert!(verify_native_round(&app, &round, &tampered).is_none());
-
-    // A different commitment moves r, so the openings no longer match.
-    let mut tampered = round.reduction.clone();
-    tampered.q = tampered.p;
-    assert!(verify_native_round(&app, &round, &tampered).is_none());
-}
-
-#[test]
 fn layout_groups_the_claims() {
     let layout = Layout::new(2 * GROUP + 3);
     assert_eq!(layout.groups(), 3);
@@ -237,115 +186,171 @@ fn layout_groups_the_claims() {
     assert_eq!(layout.outer().last(), Some((2, 1)));
 }
 
-#[test]
-fn nested_reduction_verifies() {
-    let app = create_test_app();
-    let pcd = app.bootstrap_pcd();
-    let proof = pcd.proof();
-    let mut rng = StdRng::seed_from_u64(3);
-    let (y, z) = (
-        Fq::random(|bytes| rng.fill_bytes(bytes)),
-        Fq::random(|bytes| rng.fill_bytes(bytes)),
-    );
-    let generators = Pasta::nested_generators(crate::pasta::baked());
+#[cfg(ragu_tier_ci)]
+mod ci {
+    use super::*;
 
-    let mut t = transcript();
-    let (reduction, witness) = reduce_nested::<Pasta, TestR, ReferenceBackend>(
-        proof,
-        &app.nested_registry,
-        &Committer::<_, _, ReferenceBackend>::new::<TestR>(generators, false, None),
-        y,
-        z,
-        &[],
-        &mut t.nested(),
-    )
-    .unwrap();
-
-    let targets = NestedKy {
-        c: proof.nested_c(),
-        unified: ky::nested_ky(proof, y).unwrap(),
-        compute_v: ky::nested_ky(proof, y).unwrap(),
-        online_helper: None,
-        binding: None,
-    };
-    let commitment = |component| match component {
-        nested::RxComponent::AbA => proof.nested_a_commitment(),
-        nested::RxComponent::AbB => proof.nested_b_commitment(),
-        nested::RxComponent::Rx(index) => proof.nested_rx_commitment(index),
-    };
-    let verify = |reduction: &Reduction<_>| {
-        let mut t = transcript();
-        verify_nested::<Pasta, TestR, ReferenceBackend>(
-            commitment,
-            &app.nested_registry,
-            y,
-            z,
-            &targets,
-            &[],
-            reduction,
-            &mut t.nested(),
-        )
-        .unwrap()
-    };
-
-    let openings = verify(&reduction).expect("the honest reduction holds");
-    check_openings(&openings, &reduction, &witness, generators, z);
-
-    let mut tampered = reduction;
-    tampered.openings[Derived::A as usize] += Fq::ONE;
-    assert!(verify(&tampered).is_none());
-}
-
-/// The reduction reads each circuit's restriction as the registry point
-/// $m(\omega^i, r, y)$. It must equal the restriction $s_i(X, y)$ the
-/// decider's claim builder materializes, evaluated at $r$, for every circuit
-/// the claims name on either registry: the internal circuits and the stage
-/// masks, and natively the application circuit as well.
-#[test]
-fn point_restriction_matches_the_materialized_one() {
-    use ragu_backend::Backend;
-    use ragu_circuits::{
-        polynomials::Rank,
-        registry::{CircuitIndex, Registry},
-    };
-
-    use crate::internal::native;
-
-    fn check<F: Field, R: Rank>(
-        registry: &Registry<'_, F, R>,
-        circuits: impl IntoIterator<Item = CircuitIndex>,
-        rng: &mut StdRng,
-    ) {
-        let (r, y) = (
-            F::random(|bytes| rng.fill_bytes(bytes)),
-            F::random(|bytes| rng.fill_bytes(bytes)),
+    #[test]
+    fn native_reduction_verifies() {
+        let app = create_test_app();
+        let round = native_round(&app, 1);
+        let openings = verify_native_round(&app, &round, &round.reduction)
+            .expect("the honest reduction holds");
+        let generators = Pasta::host_generators(crate::pasta::baked());
+        check_openings(
+            &openings,
+            &round.reduction,
+            &round.witness,
+            generators,
+            round.z,
         );
-        for circuit in circuits {
-            let materialized = ReferenceBackend::sparse_eval(
-                &ReferenceBackend::registry_circuit_y(registry, circuit, y),
-                r,
-            );
-            let point = ReferenceBackend::registry_wxy(registry, circuit.omega_j(), r, y);
-            assert_eq!(materialized, point, "circuit {}", usize::from(circuit));
-        }
+        assert_eq!(
+            round.reduction.p,
+            sparse::Polynomial::<Fp, TestR>::from_coeffs(round.witness.p.clone())
+                .commit_to_affine(generators)
+        );
     }
 
-    let app = create_test_app();
-    let mut rng = StdRng::seed_from_u64(4);
-    let circuit_id = app.bootstrap_pcd().proof().circuit_id();
-    check(
-        &app.native_registry,
-        native::InternalCircuitIndex::ALL
-            .iter()
-            .map(|id| id.circuit_index::<crate::profile::Standard>())
-            .chain([circuit_id]),
-        &mut rng,
-    );
-    check(
-        &app.nested_registry,
-        nested::InternalCircuitIndex::ALL
-            .iter()
-            .map(|id| id.circuit_index::<crate::profile::Standard>()),
-        &mut rng,
-    );
+    #[test]
+    fn native_reduction_rejects_tampering() {
+        let app = create_test_app();
+        let round = native_round(&app, 2);
+
+        // A wrong weighted error sum moves the folded target.
+        let mut tampered = round.reduction.clone();
+        tampered.fold.inner_epsilon += Fp::ONE;
+        assert!(verify_native_round(&app, &round, &tampered).is_none());
+
+        // A different error commitment moves the weights, so the folded
+        // openings no longer match.
+        let mut tampered = round.reduction.clone();
+        tampered.fold.outer = tampered.fold.inner;
+        assert!(verify_native_round(&app, &round, &tampered).is_none());
+
+        let mut tampered = round.reduction.clone();
+        tampered.openings[Derived::Dilated as usize] += Fp::ONE;
+        assert!(verify_native_round(&app, &round, &tampered).is_none());
+
+        let mut tampered = round.reduction.clone();
+        tampered.p_at_inverse_r += Fp::ONE;
+        assert!(verify_native_round(&app, &round, &tampered).is_none());
+
+        // A different commitment moves r, so the openings no longer match.
+        let mut tampered = round.reduction.clone();
+        tampered.q = tampered.p;
+        assert!(verify_native_round(&app, &round, &tampered).is_none());
+    }
+
+    #[test]
+    fn nested_reduction_verifies() {
+        let app = create_test_app();
+        let pcd = app.bootstrap_pcd();
+        let proof = pcd.proof();
+        let mut rng = StdRng::seed_from_u64(3);
+        let (y, z) = (
+            Fq::random(|bytes| rng.fill_bytes(bytes)),
+            Fq::random(|bytes| rng.fill_bytes(bytes)),
+        );
+        let generators = Pasta::nested_generators(crate::pasta::baked());
+
+        let mut t = transcript();
+        let (reduction, witness) = reduce_nested::<Pasta, TestR, ReferenceBackend>(
+            proof,
+            &app.nested_registry,
+            &Committer::<_, _, ReferenceBackend>::new::<TestR>(generators, false, None),
+            y,
+            z,
+            &[],
+            &mut t.nested(),
+        )
+        .unwrap();
+
+        let targets = NestedKy {
+            c: proof.nested_c(),
+            unified: ky::nested_ky(proof, y).unwrap(),
+            compute_v: ky::nested_ky(proof, y).unwrap(),
+            online_helper: None,
+            binding: None,
+        };
+        let commitment = |component| match component {
+            nested::RxComponent::AbA => proof.nested_a_commitment(),
+            nested::RxComponent::AbB => proof.nested_b_commitment(),
+            nested::RxComponent::Rx(index) => proof.nested_rx_commitment(index),
+        };
+        let verify = |reduction: &Reduction<_>| {
+            let mut t = transcript();
+            verify_nested::<Pasta, TestR, ReferenceBackend>(
+                commitment,
+                &app.nested_registry,
+                y,
+                z,
+                &targets,
+                &[],
+                reduction,
+                &mut t.nested(),
+            )
+            .unwrap()
+        };
+
+        let openings = verify(&reduction).expect("the honest reduction holds");
+        check_openings(&openings, &reduction, &witness, generators, z);
+
+        let mut tampered = reduction;
+        tampered.openings[Derived::A as usize] += Fq::ONE;
+        assert!(verify(&tampered).is_none());
+    }
+
+    /// The reduction reads each circuit's restriction as the registry point
+    /// $m(\omega^i, r, y)$. It must equal the restriction $s_i(X, y)$ the
+    /// decider's claim builder materializes, evaluated at $r$, for every circuit
+    /// the claims name on either registry: the internal circuits and the stage
+    /// masks, and natively the application circuit as well.
+    #[test]
+    fn point_restriction_matches_the_materialized_one() {
+        use ragu_backend::Backend;
+        use ragu_circuits::{
+            polynomials::Rank,
+            registry::{CircuitIndex, Registry},
+        };
+
+        use crate::internal::native;
+
+        fn check<F: Field, R: Rank>(
+            registry: &Registry<'_, F, R>,
+            circuits: impl IntoIterator<Item = CircuitIndex>,
+            rng: &mut StdRng,
+        ) {
+            let (r, y) = (
+                F::random(|bytes| rng.fill_bytes(bytes)),
+                F::random(|bytes| rng.fill_bytes(bytes)),
+            );
+            for circuit in circuits {
+                let materialized = ReferenceBackend::sparse_eval(
+                    &ReferenceBackend::registry_circuit_y(registry, circuit, y),
+                    r,
+                );
+                let point = ReferenceBackend::registry_wxy(registry, circuit.omega_j(), r, y);
+                assert_eq!(materialized, point, "circuit {}", usize::from(circuit));
+            }
+        }
+
+        let app = create_test_app();
+        let mut rng = StdRng::seed_from_u64(4);
+        let circuit_id = app.bootstrap_pcd().proof().circuit_id();
+        check(
+            &app.native_registry,
+            native::InternalCircuitIndex::ALL
+                .iter()
+                .map(|id| id.circuit_index::<crate::profile::Standard>())
+                .chain([circuit_id]),
+            &mut rng,
+        );
+        check(
+            &app.nested_registry,
+            nested::InternalCircuitIndex::ALL
+                .iter()
+                .map(|id| id.circuit_index::<crate::profile::Standard>()),
+            &mut rng,
+        );
+    }
 }

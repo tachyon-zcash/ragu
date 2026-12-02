@@ -47,6 +47,18 @@ jobs:
             exit 1
           fi
 
+  # Test tiers are declared on modules only, and `#[ignore]` gives a reason
+  # (`just qa_lint`; the tiers are described at the top of the justfile).
+  test-tiers:
+    name: test tier declarations
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check test tier declarations
+        run: python3 scripts/check_test_tiers.py
+
   # Regenerate the Poseidon round constants and MDS matrices from the Grain
   # LFSR and fail if the pinned tables differ. The permutation and every proof
   # over it are generic in the parameters; the golden fixtures notice a changed

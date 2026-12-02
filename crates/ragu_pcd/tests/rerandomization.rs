@@ -1,3 +1,5 @@
+#![cfg(ragu_tier_ci)]
+
 use ragu_circuits::polynomials::WalletRank;
 use ragu_core::{
     Cycle, Result,

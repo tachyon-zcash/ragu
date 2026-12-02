@@ -17,8 +17,8 @@
 //! `verify_compressed` accept the decoded proof, that exact proof is fused as
 //! both children of a parent, which must verify.
 //!
-//! This suite is compiled and run by the
-//! dedicated Linux PR job with `--test corruption -- --include-ignored`.
+//! This suite is a `test = false` target: the dedicated Linux PR job
+//! selects it with `--test corruption`.
 //!
 //! What is deliberately *not* a fixture is
 //! [`dummy_proof`](ragu_pcd::Application::test_dummy_proof):
@@ -524,37 +524,31 @@ macro_rules! corruption_tests {
             use super::*;
 
             #[test]
-            #[ignore = "corruption suite: run by the Linux corruption job"]
             fn headers_and_challenges_reject() {
                 check_corruptions($shape, CorruptionGroup::CircuitIdAndChallenges);
             }
 
             #[test]
-            #[ignore = "corruption suite: run by the Linux corruption job"]
             fn commitments_and_accumulators_reject() {
                 check_corruptions($shape, CorruptionGroup::CommitmentsAndAccumulators);
             }
 
             #[test]
-            #[ignore = "corruption suite: run by the Linux corruption job"]
             fn native_polynomials_reject() {
                 check_corruptions($shape, CorruptionGroup::NativePolynomials);
             }
 
             #[test]
-            #[ignore = "corruption suite: run by the Linux corruption job"]
             fn nested_polynomials_reject() {
                 check_corruptions($shape, CorruptionGroup::NestedPolynomials);
             }
 
             #[test]
-            #[ignore = "corruption suite: run by the Linux corruption job"]
             fn no_op_edits_verify() {
                 check_no_op_edits($shape);
             }
 
             #[test]
-            #[ignore = "corruption suite: run by the Linux corruption job"]
             fn decoded_proofs_fuse_when_accepted() {
                 check_decoded_proofs_fuse_when_accepted($shape);
             }
@@ -569,7 +563,6 @@ corruption_tests!(deep, Shape::Deep);
 /// checks every stored challenge even though the compressed statement omits
 /// them, because recursive reuse consumes the original proof's caches.
 #[test]
-#[ignore = "corruption suite: run by the Linux corruption job"]
 fn stored_challenge_edits_bind_both_verification_paths() {
     let app = app();
     for shape in [Shape::Leaf, Shape::Deep] {
@@ -602,7 +595,6 @@ fn stored_challenge_edits_bind_both_verification_paths() {
 /// to hold the child's instance to, so each edit leaves the parent's claims
 /// inconsistent.
 #[test]
-#[ignore = "corruption suite: run by the Linux corruption job"]
 fn a_parent_rejects_a_child_with_edited_online_data() {
     use ragu_core::{Cycle, pasta::Pasta};
     use ragu_testing::pcd::nontrivial::Hash2;
@@ -673,7 +665,6 @@ fn a_parent_rejects_a_child_with_edited_online_data() {
 /// directly, and compression before proving the statement, so an edited
 /// polynomial neither verifies nor compresses.
 #[test]
-#[ignore = "corruption suite: run by the Linux corruption job"]
 fn online_polynomial_edits_bind_both_verifiers() {
     let app = app();
     for shape in [Shape::Leaf, Shape::Deep] {
@@ -706,7 +697,6 @@ fn online_polynomial_edits_bind_both_verifiers() {
 /// their fixtures with `seed` and `fuse` and check each one verifies for
 /// exactly this reason.
 #[test]
-#[ignore = "corruption suite: run by the Linux corruption job"]
 fn the_dummy_proof_does_not_verify() {
     for verifier in [empty_app(), app()] {
         let proof = verifier.test_dummy_proof();
@@ -732,7 +722,6 @@ fn the_dummy_proof_does_not_verify() {
 /// header edit twice with opposite deltas restores the honest proof, which
 /// the verifier is then right to accept.
 #[test]
-#[ignore = "corruption suite: run by the Linux corruption job"]
 fn coordinated_corruptions_reject_and_cancelling_ones_do_not() {
     let app = app();
     let fixture = fixture(&app, Shape::Deep);

@@ -1,0 +1,35 @@
+name: Test split
+
+# Tests outside the fast tier carry `ragu_tier_ci`. Every week, check that
+# no test the fast tier runs takes 20 s or more (`just test_split`). The
+# runner is slower than a development machine, where the limit is 5 s, and
+# its timings vary too much to gate pull requests on: the same test took
+# 15.5 s on one run and 8.3 s on another.
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: Test split-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Check the test split
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Setup Rust
+        uses: $/.github/actions/rust-setup
+        with:
+          cache-suffix: test-split
+          cargo-tools: just@1.43.1,cargo-nextest@0.9.151
+      - name: Check the test split
+        run: just test_split --slow 20

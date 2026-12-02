@@ -609,99 +609,6 @@ fn plans<F: Field>(plans: &[Option<Planned<F>>]) -> Vec<(Layout, Stages, usize)>
         .collect()
 }
 
-#[test]
-fn pages_and_carry_stages_are_held_to_their_gates() -> Result<()> {
-    let params = crate::pasta::baked();
-    let app = ApplicationBuilder::<C, R, HEADER_SIZE>::new()
-        .register(UnitStep)?
-        .finalize(params)?;
-    let mut rng = StdRng::seed_from_u64(0x0009_a6ed);
-    let (left, ()) = app.seed(&mut rng, UnitStep, ())?;
-    let (right, ()) = app.seed(&mut rng, UnitStep, ())?;
-    let (parent, ()) = app.fuse(&mut rng, UnitStep, (), left, right)?;
-    assert!(app.verify_uncompressed(&parent, &mut rng)?);
-    let honest = parent.proof().clone();
-
-    // The native side.
-    {
-        let points = (
-            Fp::random(|bytes| rng.fill_bytes(bytes)),
-            Fp::random(|bytes| rng.fill_bytes(bytes)),
-        );
-        let placements = placements::<AllPaged>(false);
-        let mut labels: Labels<native::InternalCircuitIndex, native::RxComponent> =
-            Labels(Vec::new());
-        native::claims::build::<AllPaged, _, _>(&NativeNames, &mut labels)?;
-        let clean = native_values(&app, &honest, points)?;
-        assert_eq!(labels.0.len(), clean.len(), "a value for each claim");
-        holds(
-            &Side {
-                name: "native",
-                placements: &placements,
-                plans: &plans(&app.native_plans.fuse),
-                claims: &labels.0,
-                circuit: native_circuit,
-                mask: native::InternalCircuitIndex::ExtensionMask,
-                page: native_page,
-                stage: |stage| native::RxComponent::Rx(native::RxIndex::ExtensionStage(stage)),
-                every_circuit_paged: true,
-                later_step: None,
-            },
-            |polynomial, gate, wire| {
-                let native::RxComponent::Rx(index) = polynomial else {
-                    unreachable!("a claim's polynomials are rx polynomials")
-                };
-                let mut proof = honest.clone();
-                proof
-                    .native_component_mut(NativeComponent::Rx(NativeRx::from_internal(index)))
-                    .add_assign(&planted(gate, wire));
-                let values = native_values(&app, &proof, points)?;
-                Ok(values.iter().zip(&clean).map(|(a, b)| a != b).collect())
-            },
-        )?;
-    }
-
-    // The nested side.
-    {
-        let points = (
-            Fq::random(|bytes| rng.fill_bytes(bytes)),
-            Fq::random(|bytes| rng.fill_bytes(bytes)),
-        );
-        let placements = placements::<AllPaged>(true);
-        let mut labels: Labels<nested::InternalCircuitIndex, nested::RxComponent> =
-            Labels(Vec::new());
-        nested::claims::build::<AllPaged, _, _>(&NestedNames, &mut labels)?;
-        let clean = nested_values(&app, &honest, points)?;
-        assert_eq!(labels.0.len(), clean.len(), "a value for each claim");
-        holds(
-            &Side {
-                name: "nested",
-                placements: &placements,
-                plans: &plans(&app.nested_plans.fuse),
-                claims: &labels.0,
-                circuit: nested_circuit,
-                mask: nested::InternalCircuitIndex::ExtensionMask,
-                page: nested_page,
-                stage: |stage| nested::RxComponent::Rx(nested::RxIndex::ExtensionStage(stage)),
-                every_circuit_paged: true,
-                later_step: None,
-            },
-            |polynomial, gate, wire| {
-                let nested::RxComponent::Rx(index) = polynomial else {
-                    unreachable!("a page's claim sums rx polynomials")
-                };
-                let mut proof = honest.clone();
-                proof
-                    .nested_rx_mut(NestedRx::from_internal(index))
-                    .add_assign(&planted(gate, wire));
-                let values = nested_values(&app, &proof, points)?;
-                Ok(values.iter().zip(&clean).map(|(a, b)| a != b).collect())
-            },
-        )?;
-    }
-    Ok(())
-}
-
 /// A registry has a slot for each page its profile pins, so pages are held
 /// to the pinned count before they are checked or registered: a cut of the
 /// same circuit into one page more is a valid cut whose pages check, and
@@ -762,29 +669,6 @@ fn a_registered_page_is_held_to_one() -> Result<()> {
         );
     }
     Ok(())
-}
-
-#[test]
-fn extension_pages_share_their_stages_and_stay_inside_the_user_declaration() {
-    use super::{ExtensionPages, Registrar};
-    use crate::decompress::{common, nested::Nested};
-
-    type Profile = Aggregator<HEADER_SIZE>;
-    let checked = common::checked::<Pasta, Nested, WalletRank, AggregatorRank, HEADER_SIZE>(
-        crate::pasta::baked_aggregator(),
-    )
-    .unwrap();
-    let group = |first| ExtensionPages::new(first, &checked);
-    let registrar = || Registrar::new::<Profile>(true);
-    registrar().declare(vec![group(0).unwrap()]).unwrap();
-    assert!(group(u32::MAX).is_err());
-    // The next circuit belongs to the online helper.
-    assert!(registrar().declare(vec![group(1).unwrap()]).is_err());
-
-    let mut different = registrar();
-    // A different commitment may have exactly the same gate range.
-    *different.user_stages[1].last_mut().unwrap() += 1;
-    assert!(different.declare(vec![group(0).unwrap()]).is_err());
 }
 
 /// Circuits of so many empty constraints and no gates, for sizing a page's
@@ -1002,4 +886,125 @@ fn extension_pages_refuse_a_circuit_that_ends_with_a_wire() -> Result<()> {
     };
     assert!(format!("{error:?}").contains("constant zero"), "{error:?}");
     Ok(())
+}
+
+#[cfg(ragu_tier_ci)]
+mod ci {
+    use super::*;
+
+    #[test]
+    fn pages_and_carry_stages_are_held_to_their_gates() -> Result<()> {
+        let params = crate::pasta::baked();
+        let app = ApplicationBuilder::<C, R, HEADER_SIZE>::new()
+            .register(UnitStep)?
+            .finalize(params)?;
+        let mut rng = StdRng::seed_from_u64(0x0009_a6ed);
+        let (left, ()) = app.seed(&mut rng, UnitStep, ())?;
+        let (right, ()) = app.seed(&mut rng, UnitStep, ())?;
+        let (parent, ()) = app.fuse(&mut rng, UnitStep, (), left, right)?;
+        assert!(app.verify_uncompressed(&parent, &mut rng)?);
+        let honest = parent.proof().clone();
+
+        // The native side.
+        {
+            let points = (
+                Fp::random(|bytes| rng.fill_bytes(bytes)),
+                Fp::random(|bytes| rng.fill_bytes(bytes)),
+            );
+            let placements = placements::<AllPaged>(false);
+            let mut labels: Labels<native::InternalCircuitIndex, native::RxComponent> =
+                Labels(Vec::new());
+            native::claims::build::<AllPaged, _, _>(&NativeNames, &mut labels)?;
+            let clean = native_values(&app, &honest, points)?;
+            assert_eq!(labels.0.len(), clean.len(), "a value for each claim");
+            holds(
+                &Side {
+                    name: "native",
+                    placements: &placements,
+                    plans: &plans(&app.native_plans.fuse),
+                    claims: &labels.0,
+                    circuit: native_circuit,
+                    mask: native::InternalCircuitIndex::ExtensionMask,
+                    page: native_page,
+                    stage: |stage| native::RxComponent::Rx(native::RxIndex::ExtensionStage(stage)),
+                    every_circuit_paged: true,
+                    later_step: None,
+                },
+                |polynomial, gate, wire| {
+                    let native::RxComponent::Rx(index) = polynomial else {
+                        unreachable!("a claim's polynomials are rx polynomials")
+                    };
+                    let mut proof = honest.clone();
+                    proof
+                        .native_component_mut(NativeComponent::Rx(NativeRx::from_internal(index)))
+                        .add_assign(&planted(gate, wire));
+                    let values = native_values(&app, &proof, points)?;
+                    Ok(values.iter().zip(&clean).map(|(a, b)| a != b).collect())
+                },
+            )?;
+        }
+
+        // The nested side.
+        {
+            let points = (
+                Fq::random(|bytes| rng.fill_bytes(bytes)),
+                Fq::random(|bytes| rng.fill_bytes(bytes)),
+            );
+            let placements = placements::<AllPaged>(true);
+            let mut labels: Labels<nested::InternalCircuitIndex, nested::RxComponent> =
+                Labels(Vec::new());
+            nested::claims::build::<AllPaged, _, _>(&NestedNames, &mut labels)?;
+            let clean = nested_values(&app, &honest, points)?;
+            assert_eq!(labels.0.len(), clean.len(), "a value for each claim");
+            holds(
+                &Side {
+                    name: "nested",
+                    placements: &placements,
+                    plans: &plans(&app.nested_plans.fuse),
+                    claims: &labels.0,
+                    circuit: nested_circuit,
+                    mask: nested::InternalCircuitIndex::ExtensionMask,
+                    page: nested_page,
+                    stage: |stage| nested::RxComponent::Rx(nested::RxIndex::ExtensionStage(stage)),
+                    every_circuit_paged: true,
+                    later_step: None,
+                },
+                |polynomial, gate, wire| {
+                    let nested::RxComponent::Rx(index) = polynomial else {
+                        unreachable!("a page's claim sums rx polynomials")
+                    };
+                    let mut proof = honest.clone();
+                    proof
+                        .nested_rx_mut(NestedRx::from_internal(index))
+                        .add_assign(&planted(gate, wire));
+                    let values = nested_values(&app, &proof, points)?;
+                    Ok(values.iter().zip(&clean).map(|(a, b)| a != b).collect())
+                },
+            )?;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn extension_pages_share_their_stages_and_stay_inside_the_user_declaration() {
+        use super::super::{ExtensionPages, Registrar};
+        use crate::decompress::{common, nested::Nested};
+
+        type Profile = Aggregator<HEADER_SIZE>;
+        let checked = common::checked::<Pasta, Nested, WalletRank, AggregatorRank, HEADER_SIZE>(
+            crate::pasta::baked_aggregator(),
+        )
+        .unwrap();
+        let group = |first| ExtensionPages::new(first, &checked);
+        let registrar = || Registrar::new::<Profile>(true);
+        registrar().declare(vec![group(0).unwrap()]).unwrap();
+        assert!(group(u32::MAX).is_err());
+        // The next circuit belongs to the online helper.
+        assert!(registrar().declare(vec![group(1).unwrap()]).is_err());
+
+        let mut different = registrar();
+        // A different commitment may have exactly the same gate range.
+        *different.user_stages[1].last_mut().unwrap() += 1;
+        assert!(different.declare(vec![group(0).unwrap()]).is_err());
+    }
 }

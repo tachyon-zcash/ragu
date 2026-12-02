@@ -474,188 +474,6 @@ fn verify<P: Profile>(
     }
     Ok(())
 }
-#[cfg(ragu_pcd_nightly_tests)]
-#[test]
-#[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
-fn both_source_meshes_close_at_the_root_and_survive_ordinary_steps() -> Result<()> {
-    let source = ApplicationBuilder::<Pasta, WalletRank, 2>::new()
-        .register(UnitStep)?
-        .finalize(crate::pasta::baked())?;
-    let app = ApplicationBuilder::<C, Rk, 2>::new()
-        .register(UnitStep)?
-        .with_source_registries(
-            Some(SourceRegistry::new::<_, ReferenceBackend>(
-                source.native_registry(),
-            )),
-            Some(SourceRegistry::new::<_, ReferenceBackend>(
-                source.nested_registry(),
-            )),
-        )
-        .finalize(crate::pasta::baked_aggregator())?;
-    let mut rng = StdRng::seed_from_u64(0x606060);
-    let (child, ()) = app.seed(&mut rng, UnitStep, ())?;
-    assert!(app.verify_uncompressed(&child, &mut rng)?);
-    let compressed = app.compress(&child, &mut rng)?;
-    let bytes = compressed.proof().to_bytes().expect("encode source mesh");
-    let compressed = crate::CompressedProof::<C>::from_bytes(&bytes)
-        .expect("decode source mesh")
-        .carry::<()>(());
-    assert!(app.verify_compressed(&compressed)?);
-    let (parent, ()) = app.fuse(&mut rng, UnitStep, (), child.clone(), child.clone())?;
-    let (grandparent, ()) = app.fuse(&mut rng, UnitStep, (), parent.clone(), child.clone())?;
-    verify(&app, &grandparent, &mut rng, true)?;
-    // A restriction, a helper and the outgoing restriction on each field.
-    let outgoing = SourceCapacity::NATIVE_MESH.expect("mesh declared").outgoing;
-    crate::online_batch_tests::check_identity_online_commitments(
-        &app,
-        &child,
-        &mut rng,
-        &[0, 12, outgoing],
-        &[0, 12, outgoing],
-    )?;
-    let decoded = crate::Proof::<C, Rk>::from_bytes(
-        &parent
-            .proof()
-            .to_bytes()
-            .expect("encode retained source polynomials"),
-    )
-    .expect("decode retained source polynomials")
-    .carry::<()>(());
-    verify(&app, &decoded, &mut rng, true)?;
-    // Reuse each source tag so that the terminal check has to distinguish
-    // the registry polynomials themselves.
-    let wrong_native = RegistryBuilder::<Fp, WalletRank>::new()
-        .register_circuit(())?
-        .with_tag(source.native_registry().tag())
-        .finalize()?;
-    let wrong_nested = RegistryBuilder::<Fq, WalletRank>::new()
-        .register_circuit(())?
-        .with_tag(source.nested_registry().tag())
-        .finalize()?;
-    assert_ne!(
-        wrong_native.wxy(Fp::from(2), Fp::from(3), Fp::from(5)),
-        source
-            .native_registry()
-            .wxy(Fp::from(2), Fp::from(3), Fp::from(5)),
-    );
-    assert_ne!(
-        wrong_nested.wxy(Fq::from(2), Fq::from(3), Fq::from(5)),
-        source
-            .nested_registry()
-            .wxy(Fq::from(2), Fq::from(3), Fq::from(5)),
-    );
-    for side in 0..2 {
-        let receiving = ApplicationBuilder::<C, Rk, 2>::new()
-            .register(UnitStep)?
-            .with_source_registries(
-                Some(SourceRegistry::new::<_, ReferenceBackend>(if side == 0 {
-                    &wrong_native
-                } else {
-                    source.native_registry()
-                })),
-                Some(SourceRegistry::new::<_, ReferenceBackend>(if side == 1 {
-                    &wrong_nested
-                } else {
-                    source.nested_registry()
-                })),
-            )
-            .finalize(crate::pasta::baked_aggregator())?;
-        assert_eq!(
-            receiving.native_registry().tag(),
-            app.native_registry().tag()
-        );
-        assert_eq!(
-            receiving.nested_registry().tag(),
-            app.nested_registry().tag()
-        );
-        assert!(!receiving.verify_uncompressed(&child, &mut rng)?);
-        assert!(
-            !receiving.verify_compressed(&compressed)?,
-            "accepted the sender's compressed proof with source substitution on side {side}"
-        );
-    }
-    // The only source-polynomial witnesses retained for a parent are the two outgoing restrictions.
-    assert_eq!(child.proof().native_source_out.len(), 1);
-    assert_eq!(child.proof().nested_source_out.len(), 1);
-    assert_eq!(child.proof().native_online_commitments.len(), 21);
-    assert_eq!(child.proof().nested_online_commitments.len(), 21);
-    for side in 0..2 {
-        for coordinate_or_edge in [0, 4, 16, 34] {
-            let mut proof = child.proof().clone();
-            if side == 0 {
-                proof.native_mesh_claims[coordinate_or_edge] += Fp::ONE;
-            } else {
-                proof.nested_mesh_claims[coordinate_or_edge] += Fq::ONE;
-            }
-            let bad = proof.carry::<()>(());
-            verify(&app, &bad, &mut rng, false)?;
-            if coordinate_or_edge == 0 {
-                let (next, ()) = app.fuse(&mut rng, UnitStep, (), bad, child.clone())?;
-                verify(&app, &next, &mut rng, false)?;
-            }
-        }
-        for slot in [0, 12, 19, 20] {
-            let mut proof = child.proof().clone();
-            if side == 0 {
-                proof.native_online_commitments[slot] =
-                    altered_point(proof.native_online_commitments[slot]);
-            } else {
-                proof.nested_online_commitments[slot] =
-                    altered_point(proof.nested_online_commitments[slot]);
-            }
-            let bad = proof.carry::<()>(());
-            verify(&app, &bad, &mut rng, false)?;
-            if slot == 19 {
-                let parent = app.fuse(&mut rng, UnitStep, (), child.clone(), bad);
-                if side == 0 {
-                    // The native before-x commitment is in the ab bridge.
-                    assert!(matches!(parent, Err(ragu_core::Error::InvalidWitness(_))));
-                } else {
-                    let (next, ()) = app.fuse(&mut rng, UnitStep, (), parent?.0, child.clone())?;
-                    verify(&app, &next, &mut rng, false)?;
-                }
-            }
-        }
-        let mut proof = child.proof().clone();
-        if side == 0 {
-            proof.native_source_out[0] = sparse::Polynomial::new();
-        } else {
-            proof.nested_source_out[0] = sparse::Polynomial::new();
-        }
-        let bad = proof.carry::<()>(());
-        verify(&app, &bad, &mut rng, false)?;
-        assert!(
-            app.fuse(&mut rng, UnitStep, (), child.clone(), bad)
-                .is_err()
-        );
-    }
-    Ok(())
-}
-/// An empty source registry with a zero tag restricts to the zero
-/// polynomial, whose commitment the walk cannot take, so setup rejects it
-/// rather than the first proof failing.
-#[test]
-fn a_source_registry_whose_restrictions_vanish_is_rejected_at_setup() -> Result<()> {
-    let native = RegistryBuilder::<Fp, WalletRank>::new()
-        .with_tag(Fp::ZERO)
-        .finalize()?;
-    let nested = RegistryBuilder::<Fq, WalletRank>::new()
-        .with_tag(Fq::ZERO)
-        .finalize()?;
-    let result = ApplicationBuilder::<C, Rk, 2>::new()
-        .register(UnitStep)?
-        .with_source_registries(
-            Some(SourceRegistry::new::<_, ReferenceBackend>(&native)),
-            Some(SourceRegistry::new::<_, ReferenceBackend>(&nested)),
-        )
-        .finalize(crate::pasta::baked_aggregator());
-    assert!(matches!(
-        result,
-        Err(ragu_core::Error::Initialization(message)) if alloc::format!("{message}").contains("vanish")
-    ));
-    Ok(())
-}
-
 /// The smallest mesh: the two inherited restrictions, their helpers, U and
 /// the outgoing restriction, with the slots starting at `base`.
 macro_rules! small_mesh {
@@ -924,16 +742,6 @@ where
     verify(&app, &proof.carry::<()>(()), &mut rng, false)
 }
 
-#[test]
-fn a_native_mesh_alone_closes_and_rejects_corruption() -> Result<()> {
-    one_sided_mesh::<NativeMeshOnly>(true, 0x606070)
-}
-
-#[test]
-fn a_nested_mesh_alone_at_other_slots_closes_and_rejects_corruption() -> Result<()> {
-    one_sided_mesh::<NestedMeshOnly>(false, 0x606071)
-}
-
 /// What a prover whose source registry is not the verifier's tries.
 #[derive(Clone, Copy)]
 enum Substitution {
@@ -1107,26 +915,6 @@ where
     Ok(())
 }
 
-#[test]
-fn a_native_root_restricting_another_registry_is_rejected() -> Result<()> {
-    substituted_source::<NativeMeshOnly>(true, Substitution::Root, 0x606080)
-}
-
-#[test]
-fn a_nested_root_restricting_another_registry_is_rejected() -> Result<()> {
-    substituted_source::<NestedMeshOnly>(false, Substitution::Root, 0x606081)
-}
-
-#[test]
-fn a_false_native_obligation_cannot_be_replaced_by_the_true_restriction() -> Result<()> {
-    substituted_source::<NativeMeshOnly>(true, Substitution::Replaced, 0x606082)
-}
-
-#[test]
-fn a_false_nested_obligation_cannot_be_replaced_by_the_true_restriction() -> Result<()> {
-    substituted_source::<NestedMeshOnly>(false, Substitution::Replaced, 0x606083)
-}
-
 std::thread_local! { static ALTER_INHERITED: Cell<Option<usize>> = const { Cell::new(None) }; }
 
 /// Replaces one child's coordinates $(x, y)$ by $(2x, y / 2)$ in the inputs
@@ -1247,15 +1035,238 @@ where
     Ok(())
 }
 
-#[test]
-fn native_inherited_coordinates_are_the_childs_own() -> Result<()> {
-    inherited_coordinates_are_the_childs_own::<NativeMeshOnly>(true, 0x606084)
-}
-
-#[test]
-fn nested_inherited_coordinates_are_the_childs_own() -> Result<()> {
-    inherited_coordinates_are_the_childs_own::<NestedMeshOnly>(false, 0x606085)
-}
-
+#[cfg(ragu_tier_ci)]
 #[path = "source_mesh_costs.rs"]
 mod costs;
+
+#[cfg(ragu_tier_ci)]
+mod ci {
+    use super::*;
+
+    /// An empty source registry with a zero tag restricts to the zero
+    /// polynomial, whose commitment the walk cannot take, so setup rejects it
+    /// rather than the first proof failing.
+    #[test]
+    fn a_source_registry_whose_restrictions_vanish_is_rejected_at_setup() -> Result<()> {
+        let native = RegistryBuilder::<Fp, WalletRank>::new()
+            .with_tag(Fp::ZERO)
+            .finalize()?;
+        let nested = RegistryBuilder::<Fq, WalletRank>::new()
+            .with_tag(Fq::ZERO)
+            .finalize()?;
+        let result = ApplicationBuilder::<C, Rk, 2>::new()
+            .register(UnitStep)?
+            .with_source_registries(
+                Some(SourceRegistry::new::<_, ReferenceBackend>(&native)),
+                Some(SourceRegistry::new::<_, ReferenceBackend>(&nested)),
+            )
+            .finalize(crate::pasta::baked_aggregator());
+        assert!(matches!(
+            result,
+            Err(ragu_core::Error::Initialization(message)) if alloc::format!("{message}").contains("vanish")
+        ));
+        Ok(())
+    }
+
+    #[test]
+    fn a_native_mesh_alone_closes_and_rejects_corruption() -> Result<()> {
+        one_sided_mesh::<NativeMeshOnly>(true, 0x606070)
+    }
+
+    #[test]
+    fn a_nested_mesh_alone_at_other_slots_closes_and_rejects_corruption() -> Result<()> {
+        one_sided_mesh::<NestedMeshOnly>(false, 0x606071)
+    }
+
+    #[test]
+    fn a_native_root_restricting_another_registry_is_rejected() -> Result<()> {
+        substituted_source::<NativeMeshOnly>(true, Substitution::Root, 0x606080)
+    }
+
+    #[test]
+    fn a_nested_root_restricting_another_registry_is_rejected() -> Result<()> {
+        substituted_source::<NestedMeshOnly>(false, Substitution::Root, 0x606081)
+    }
+
+    #[test]
+    fn a_false_native_obligation_cannot_be_replaced_by_the_true_restriction() -> Result<()> {
+        substituted_source::<NativeMeshOnly>(true, Substitution::Replaced, 0x606082)
+    }
+
+    #[test]
+    fn a_false_nested_obligation_cannot_be_replaced_by_the_true_restriction() -> Result<()> {
+        substituted_source::<NestedMeshOnly>(false, Substitution::Replaced, 0x606083)
+    }
+
+    #[test]
+    fn native_inherited_coordinates_are_the_childs_own() -> Result<()> {
+        inherited_coordinates_are_the_childs_own::<NativeMeshOnly>(true, 0x606084)
+    }
+
+    #[test]
+    fn nested_inherited_coordinates_are_the_childs_own() -> Result<()> {
+        inherited_coordinates_are_the_childs_own::<NestedMeshOnly>(false, 0x606085)
+    }
+}
+
+#[cfg(ragu_tier_full)]
+mod full {
+    use super::*;
+
+    #[test]
+    fn both_source_meshes_close_at_the_root_and_survive_ordinary_steps() -> Result<()> {
+        let source = ApplicationBuilder::<Pasta, WalletRank, 2>::new()
+            .register(UnitStep)?
+            .finalize(crate::pasta::baked())?;
+        let app = ApplicationBuilder::<C, Rk, 2>::new()
+            .register(UnitStep)?
+            .with_source_registries(
+                Some(SourceRegistry::new::<_, ReferenceBackend>(
+                    source.native_registry(),
+                )),
+                Some(SourceRegistry::new::<_, ReferenceBackend>(
+                    source.nested_registry(),
+                )),
+            )
+            .finalize(crate::pasta::baked_aggregator())?;
+        let mut rng = StdRng::seed_from_u64(0x606060);
+        let (child, ()) = app.seed(&mut rng, UnitStep, ())?;
+        assert!(app.verify_uncompressed(&child, &mut rng)?);
+        let compressed = app.compress(&child, &mut rng)?;
+        let bytes = compressed.proof().to_bytes().expect("encode source mesh");
+        let compressed = crate::CompressedProof::<C>::from_bytes(&bytes)
+            .expect("decode source mesh")
+            .carry::<()>(());
+        assert!(app.verify_compressed(&compressed)?);
+        let (parent, ()) = app.fuse(&mut rng, UnitStep, (), child.clone(), child.clone())?;
+        let (grandparent, ()) = app.fuse(&mut rng, UnitStep, (), parent.clone(), child.clone())?;
+        verify(&app, &grandparent, &mut rng, true)?;
+        // A restriction, a helper and the outgoing restriction on each field.
+        let outgoing = SourceCapacity::NATIVE_MESH.expect("mesh declared").outgoing;
+        crate::online_batch_tests::check_identity_online_commitments(
+            &app,
+            &child,
+            &mut rng,
+            &[0, 12, outgoing],
+            &[0, 12, outgoing],
+        )?;
+        let decoded = crate::Proof::<C, Rk>::from_bytes(
+            &parent
+                .proof()
+                .to_bytes()
+                .expect("encode retained source polynomials"),
+        )
+        .expect("decode retained source polynomials")
+        .carry::<()>(());
+        verify(&app, &decoded, &mut rng, true)?;
+        // Reuse each source tag so that the terminal check has to distinguish
+        // the registry polynomials themselves.
+        let wrong_native = RegistryBuilder::<Fp, WalletRank>::new()
+            .register_circuit(())?
+            .with_tag(source.native_registry().tag())
+            .finalize()?;
+        let wrong_nested = RegistryBuilder::<Fq, WalletRank>::new()
+            .register_circuit(())?
+            .with_tag(source.nested_registry().tag())
+            .finalize()?;
+        assert_ne!(
+            wrong_native.wxy(Fp::from(2), Fp::from(3), Fp::from(5)),
+            source
+                .native_registry()
+                .wxy(Fp::from(2), Fp::from(3), Fp::from(5)),
+        );
+        assert_ne!(
+            wrong_nested.wxy(Fq::from(2), Fq::from(3), Fq::from(5)),
+            source
+                .nested_registry()
+                .wxy(Fq::from(2), Fq::from(3), Fq::from(5)),
+        );
+        for side in 0..2 {
+            let receiving = ApplicationBuilder::<C, Rk, 2>::new()
+                .register(UnitStep)?
+                .with_source_registries(
+                    Some(SourceRegistry::new::<_, ReferenceBackend>(if side == 0 {
+                        &wrong_native
+                    } else {
+                        source.native_registry()
+                    })),
+                    Some(SourceRegistry::new::<_, ReferenceBackend>(if side == 1 {
+                        &wrong_nested
+                    } else {
+                        source.nested_registry()
+                    })),
+                )
+                .finalize(crate::pasta::baked_aggregator())?;
+            assert_eq!(
+                receiving.native_registry().tag(),
+                app.native_registry().tag()
+            );
+            assert_eq!(
+                receiving.nested_registry().tag(),
+                app.nested_registry().tag()
+            );
+            assert!(!receiving.verify_uncompressed(&child, &mut rng)?);
+            assert!(
+                !receiving.verify_compressed(&compressed)?,
+                "accepted the sender's compressed proof with source substitution on side {side}"
+            );
+        }
+        // The only source-polynomial witnesses retained for a parent are the two outgoing restrictions.
+        assert_eq!(child.proof().native_source_out.len(), 1);
+        assert_eq!(child.proof().nested_source_out.len(), 1);
+        assert_eq!(child.proof().native_online_commitments.len(), 21);
+        assert_eq!(child.proof().nested_online_commitments.len(), 21);
+        for side in 0..2 {
+            for coordinate_or_edge in [0, 4, 16, 34] {
+                let mut proof = child.proof().clone();
+                if side == 0 {
+                    proof.native_mesh_claims[coordinate_or_edge] += Fp::ONE;
+                } else {
+                    proof.nested_mesh_claims[coordinate_or_edge] += Fq::ONE;
+                }
+                let bad = proof.carry::<()>(());
+                verify(&app, &bad, &mut rng, false)?;
+                if coordinate_or_edge == 0 {
+                    let (next, ()) = app.fuse(&mut rng, UnitStep, (), bad, child.clone())?;
+                    verify(&app, &next, &mut rng, false)?;
+                }
+            }
+            for slot in [0, 12, 19, 20] {
+                let mut proof = child.proof().clone();
+                if side == 0 {
+                    proof.native_online_commitments[slot] =
+                        altered_point(proof.native_online_commitments[slot]);
+                } else {
+                    proof.nested_online_commitments[slot] =
+                        altered_point(proof.nested_online_commitments[slot]);
+                }
+                let bad = proof.carry::<()>(());
+                verify(&app, &bad, &mut rng, false)?;
+                if slot == 19 {
+                    let parent = app.fuse(&mut rng, UnitStep, (), child.clone(), bad);
+                    if side == 0 {
+                        // The native before-x commitment is in the ab bridge.
+                        assert!(matches!(parent, Err(ragu_core::Error::InvalidWitness(_))));
+                    } else {
+                        let (next, ()) =
+                            app.fuse(&mut rng, UnitStep, (), parent?.0, child.clone())?;
+                        verify(&app, &next, &mut rng, false)?;
+                    }
+                }
+            }
+            let mut proof = child.proof().clone();
+            if side == 0 {
+                proof.native_source_out[0] = sparse::Polynomial::new();
+            } else {
+                proof.nested_source_out[0] = sparse::Polynomial::new();
+            }
+            let bad = proof.carry::<()>(());
+            verify(&app, &bad, &mut rng, false)?;
+            assert!(
+                app.fuse(&mut rng, UnitStep, (), child.clone(), bad)
+                    .is_err()
+            );
+        }
+        Ok(())
+    }
+}

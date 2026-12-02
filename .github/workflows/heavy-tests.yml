@@ -1,8 +1,9 @@
 name: Heavy tests
 
-# Build the all-feature workspace test targets once and run every ignored
-# test at eight cases per property. Rust CI selects the opt-out integration
-# targets (corruption and online_fp_oracles) in its exhaustive job.
+# Build the all-feature workspace test targets of the full test tier once and
+# run them at eight cases per property. Rust CI selects the opt-out
+# integration targets (corruption and online_fp_oracles) in its exhaustive
+# job.
 
 on:
   schedule:
@@ -51,14 +52,14 @@ jobs:
       # the archive step then reuses them.
       - name: Build unit tests
         env:
-          RAGU_PCD_NIGHTLY_TESTS: '1'
+          RAGU_TEST_TIER: 'full'
         run: >-
           cargo test --release --locked --workspace --all-features --lib --no-run --jobs 1
           --config .github/actions/rust-setup/ci-release.toml
       - name: Build and archive the workspace tests
         shell: bash
         env:
-          RAGU_PCD_NIGHTLY_TESTS: '1'
+          RAGU_TEST_TIER: 'full'
         run: >-
           cargo nextest archive --release --locked --workspace --all-features --tests
           --config .github/actions/rust-setup/ci-release.toml
@@ -74,8 +75,8 @@ jobs:
           # Keep the archive available for GitHub's 30-day rerun window.
           retention-days: 30
 
-  ignored:
-    name: Ignored tests (${{ matrix.shard }}/${{ strategy.job-total }})
+  full:
+    name: Full tier (${{ matrix.shard }}/${{ strategy.job-total }})
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 360
@@ -96,7 +97,7 @@ jobs:
         with:
           artifact-ids: ${{ needs.build.outputs.artifact-id || 'missing heavy test artifact ID' }}
           path: ${{ runner.temp }}
-      - name: Run an ignored-test partition
+      - name: Run a full-tier partition
         shell: bash
         env:
           PARTITION: slice:${{ matrix.shard }}/${{ strategy.job-total }}
@@ -104,4 +105,4 @@ jobs:
         run: >-
           cargo-nextest nextest run --archive-file "$RUNNER_TEMP/heavy-tests.tar.zst"
           --workspace-remap "$GITHUB_WORKSPACE" --partition "$PARTITION"
-          --ignore-default-filter --no-fail-fast --no-tests fail -- --ignored
+          --ignore-default-filter --no-fail-fast --no-tests fail

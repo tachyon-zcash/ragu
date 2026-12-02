@@ -12,6 +12,74 @@ build_release *ARGS:
 
 _nightly := "nightly-2026-05-23"
 
+# Tests run in three tiers; each includes the one before it.
+#
+#   fast  `just test`        before every commit; seconds when warm
+#   ci    `just test_ci`     PR CI; plain `cargo test` runs this tier
+#   full  `just test_full`   scheduled CI; long proving regressions
+#
+# Before every commit run `just test`; before pushing, `just pre_push`. ARGS
+# go to libtest, so `just test_ci proof::` runs fewer tests.
+#
+# A test in `ragu_pcd` declares its tier on its module, never on itself:
+#
+#   #[test] fn quick() {}               // every tier: no marker
+#
+#   #[cfg(ragu_tier_ci)]
+#   mod ci { use super::*; ... }        // ci and full
+#
+#   #[cfg(ragu_tier_full)]
+#   mod full { use super::*; ... }      // full only
+#
+# A file whose tests are all slow puts `#![cfg(ragu_tier_ci)]` (or
+# `#![cfg(ragu_tier_full)]`) at its top, or on the `mod` that includes it.
+# `#[ignore = "how to run it"]` is only for tools run by hand, such as
+# timings. `qa_lint` checks these rules; `test_split` flags a slow fast test.
+
+# clippy over every target of every tier, as CI lints them (rust.yml: clippy)
+[group('dev')]
+check *ARGS:
+  RAGU_TEST_TIER=full cargo clippy --workspace --lib --tests --benches --locked --all-features {{ARGS}} -- -D warnings
+  RAGU_TEST_TIER=full cargo clippy --workspace --locked --all-features --test corruption --test online_fp_oracles {{ARGS}} -- -D warnings
+
+# fast tier: unit, integration and doc tests, slow suites left out, 32 cases per proptest; ARGS go to libtest
+[group('dev')]
+test *ARGS: (_test "fast" ARGS)
+
+# ci tier: what PR CI tests; ARGS go to libtest
+[group('dev')]
+test_ci *ARGS: (_test "ci" ARGS)
+
+# full tier: the ci tier and the scheduled regressions; ARGS go to libtest
+[group('dev')]
+test_full *ARGS: (_test "full" ARGS)
+
+# The test recipes run unit, integration and bin tests through cargo-nextest,
+# installed on first use, which runs the tests of every binary in one pool,
+# each in its own process; on a warm fast tier it took 8 s where `cargo test`
+# took 12.5 s. Doctests, which nextest does not run, go through `cargo test`.
+# ARGS go after `--`, where nextest takes libtest's filters, `--ignored`,
+# `--include-ignored`, `--exact` and `--nocapture`.
+#
+# `test` builds in the default target directory; `test_ci` and `test_full`
+# build in `target/test-ci` and `target/test-full`. A tier change rebuilds
+# `ragu_pcd` and what depends on it, about ten minutes for the ci tier, so
+# each tier keeps its own build. The fast tier runs 32 cases of each proptest
+# that takes its case count from `PROPTEST_CASES` (proptest's default is 256);
+# set `PROPTEST_CASES` to run more.
+_test TIER *ARGS: _nextest_setup
+  {{ if TIER == "fast" { "PROPTEST_CASES=${PROPTEST_CASES:-32}" } else { "" } }} RAGU_TEST_TIER={{TIER}} cargo nextest run --cargo-profile fast-test {{ if TIER == "fast" { "" } else { '--target-dir "${CARGO_TARGET_DIR:-target}/test-' + TIER + '"' } }} --workspace --all-features --locked -- {{ARGS}}
+  {{ if TIER == "fast" { "PROPTEST_CASES=${PROPTEST_CASES:-32}" } else { "" } }} RAGU_TEST_TIER={{TIER}} cargo test --profile fast-test {{ if TIER == "fast" { "" } else { '--target-dir "${CARGO_TARGET_DIR:-target}/test-' + TIER + '"' } }} --workspace --all-features --locked --doc -- {{ARGS}}
+
+# fails on any fast-tier test that takes 5 s or more (test-split.yml); `--slow SECONDS` moves the limit
+[group('dev')]
+test_split *ARGS:
+  python3 scripts/check_test_split.py {{ARGS}}
+
+# before pushing: rustfmt, clippy and the fast tier
+[group('dev')]
+pre_push: fmt_check check test
+
 # static checks CI enforces: rustfmt, every clippy configuration, rustdoc, QA source checks, book
 [group('dev')]
 lint: fmt_check clippy docs qa_lint fuzz_lint fv_lint _book_build
@@ -28,6 +96,10 @@ _install_binstall:
 _book_setup: _install_binstall
   @cargo binstall --quiet --no-confirm mdbook@0.4.52 mdbook-katex@0.9.4 mdbook-mermaid@0.16.2 mdbook-linkcheck@0.7.7 mdbook-admonish@1.20.0
 
+# the version CI installs (heavy-tests.yml), when none is installed
+_nextest_setup: _install_binstall
+  @command -v cargo-nextest > /dev/null || cargo binstall --quiet --no-confirm cargo-nextest@0.9.151
+
 _typos_setup: _install_binstall
   @cargo binstall --quiet --no-confirm typos-cli
 
@@ -40,48 +112,6 @@ _flamegraph_setup: _install_binstall
 # locally [build | serve | watch] Ragu book
 book COMMAND: _book_setup
   mdbook {{COMMAND}} ./book --open
-
-# fast per-commit tests (~3 min warm): all unit and integration tests but the slow proving suites in `_test_skip`; ARGS go to libtest, e.g. `just test compress::`
-[group('dev')]
-test *ARGS:
-  cargo test --profile fast-test --workspace --all-features --locked -- {{_test_skip}} {{ARGS}}
-
-# Each pattern is a libtest substring filter. These suites prove with the
-# Aggregator or extension profiles, recurse through several generations, or
-# compare backends. They are about 100 tests but most of the suite's test time,
-# each taking from half a minute to several minutes. What remains still proves end to end
-# (`nontrivial`, `serialization`, `compress::tests`, the standard-profile
-# `verifier::tests`, and others). `ci_test_all`, `backend_lane` and `ci_fixtures`
-# run the skipped ones.
-#
-# The last three are whole suites over custom online profiles and the base case.
-# About 30 `profile::online` unit tests cover the batch, layout, mesh,
-# preparation and claim targets without proving, and `verifier::tests` still
-# confines the base case to a bootstrap proof.
-_test_skip := (
-  "--skip proof::profile_substitution_tests " +
-  "--skip proof::backend_equivalence " +
-  "--skip proof::fuse_fixture_tests " +
-  "--skip setup_binding_tests " +
-  "--skip profile_corruption_tests " +
-  "--skip decompress_statement_tests " +
-  "--skip _binding_holds_the_sides_to_each_other " +
-  "--skip extension_polynomials_are_bound_with_a_ " +
-  "--skip an_extension_proves_verifies_and_compresses " +
-  "--skip proof::app_stage_tests::the_stage_commitment_binds_exactly_the_staged_values " +
-  "--skip proof::app_stage_tests::steps_ " +
-  "--skip noncanonical_unit_children_reject_through_two_generations " +
-  "--skip targets_match_the_decider_across_proof_shapes " +
-  "--skip decider_rejects_malformed_inputs_and_propagates_header_errors " +
-  "--skip test_non_step_slots_reject_application_instances " +
-  "--skip bootstrap_exempts_child_claims_with_consistent_commitments " +
-  "--skip rerandomization_flow " +
-  "--skip multiple_rerandomizations_all_verify " +
-  "--skip both_profiles_prove_in_one_binary " +
-  "--skip online_batch_tests " +
-  "--skip source_mesh_tests " +
-  "--skip proof::base_case_combinations_tests"
-)
 
 # run quicker proptests used for routine local/CI coverage
 proptests_fast *ARGS:
@@ -177,9 +207,7 @@ fmt_check:
 
 # clippy in every configuration CI lints (rust.yml: clippy; backend.yml)
 [group('lint')]
-clippy: backend_clippy
-  RAGU_PCD_NIGHTLY_TESTS=1 cargo clippy --workspace --lib --tests --benches --locked --all-features -- -D warnings
-  RAGU_PCD_NIGHTLY_TESTS=1 cargo clippy --workspace --locked --all-features --test corruption --test online_fp_oracles -- -D warnings
+clippy: backend_clippy check
   cargo clippy -p ragu_pcd --lib --locked -- -D warnings
   cargo clippy -p ragu_pcd --lib --locked --features baked,multicore -- -D warnings
 
@@ -188,7 +216,7 @@ clippy: backend_clippy
 docs:
   RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all --locked --all-features --document-private-items
 
-# source checks with no compilation step (lint.yml)
+# source checks with no compilation step, test tier declarations among them (lint.yml)
 [group('lint')]
 qa_lint:
   #!/usr/bin/env bash
@@ -198,6 +226,7 @@ qa_lint:
     exit 1
   fi
   PYTHONDONTWRITEBYTECODE=1 python3 qa/params/check_poseidon_params.py
+  python3 scripts/check_test_tiers.py
 
 # fuzz target census, circuit source lint against its baseline, harness compiles (rust.yml: fuzz-check; fuzz-cron.yml: source-lint)
 [group('lint')]
@@ -222,28 +251,26 @@ _book_build: _book_setup
 
 # every CI check runnable on this machine, serially; only the Windows/macOS matrix legs are left out. Expect well over an hour.
 [group('ci')]
-ci_local: lint ci_test_all ci_test_default ci_corruption ci_debug proptests_fast ci_bitrot ci_fuzz_harness backend_lane ci_fixtures ci_fv ci_supply_chain
+ci_local: lint test_ci ci_test_default ci_corruption ci_debug proptests_fast ci_bitrot ci_fuzz_harness backend_lane ci_fixtures ci_fv ci_supply_chain
   @echo "All CI checks passed!"
 
-# full test suite, all features (rust.yml: all-feature)
-[group('ci')]
-ci_test_all:
-  cargo test --release --all --locked --all-features
+# The all-feature job (rust.yml: all-feature) runs the tests `just test_ci`
+# runs.
 
-# full test suite, default features (rust.yml: default-feature)
+# the ci tier with default features (rust.yml: default-feature)
 [group('ci')]
 ci_test_default:
   cargo test --release --all --locked
 
-# ignored corruption and online-oracle suites, recursive regression seeds (rust.yml: test-corruption)
+# opt-in corruption and online-oracle suites, recursive regression seeds (rust.yml: test-corruption)
 [group('ci')]
 ci_corruption:
-  cargo test --release -p ragu_pcd --locked --all-features --test corruption -- --include-ignored
-  cargo test --release -p ragu_pcd --locked --all-features --test online_fp_oracles -- --include-ignored
-  PROPTEST_CASES=1 cargo test --release -p ragu_pcd --locked --all-features --lib -- --ignored --test-threads=1 \
-    proof::recursive_boundary_tests::stages::same_lift_bit_substitutions_reject_through_two_generations \
-    proof::recursive_boundary_tests::stages::corrupted_hoisted_products_reject_through_two_generations \
-    proof::recursive_binding_tests::challenge_binding::partial_and_pre_beta_substitutions_reject_through_two_generations
+  cargo test --release -p ragu_pcd --locked --all-features --test corruption
+  cargo test --release -p ragu_pcd --locked --all-features --test online_fp_oracles
+  PROPTEST_CASES=1 RAGU_TEST_TIER=full cargo test --release -p ragu_pcd --locked --all-features --lib -- --test-threads=1 \
+    proof::recursive_boundary_tests::stages::full::same_lift_bit_substitutions_reject_through_two_generations \
+    proof::recursive_boundary_tests::stages::full::corrupted_hoisted_products_reject_through_two_generations \
+    proof::recursive_binding_tests::challenge_binding::full::partial_and_pre_beta_substitutions_reject_through_two_generations
 
 # PCD debug-assertion regressions, optimized (rust.yml: test-debug-assertions)
 [group('ci')]
@@ -323,8 +350,8 @@ _supply_chain_setup: _install_binstall
 [group('backend')]
 backend_clippy:
   cargo clippy -p ragu_acceleration --lib --tests --no-default-features -- -D warnings
-  RAGU_PCD_NIGHTLY_TESTS=1 cargo clippy -p ragu_pcd --lib --tests --benches --no-default-features -- -D warnings
-  RAGU_PCD_NIGHTLY_TESTS=1 cargo clippy -p ragu_pcd --no-default-features --test online_fp_oracles -- -D warnings
+  RAGU_TEST_TIER=full cargo clippy -p ragu_pcd --lib --tests --benches --no-default-features -- -D warnings
+  RAGU_TEST_TIER=full cargo clippy -p ragu_pcd --no-default-features --test online_fp_oracles -- -D warnings
   CLIPPY_CONF_DIR=qa/backend cargo clippy -p ragu_pcd --lib --no-deps --all-features -- -D clippy::disallowed_methods
 
 # backend lane: the PCD end-to-end equivalence, serially

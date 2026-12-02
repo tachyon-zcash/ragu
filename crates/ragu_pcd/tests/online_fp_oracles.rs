@@ -55,9 +55,10 @@
 //!
 //! ## Running
 //!
-//! The suite proves at the production rank, so its tests are ignored in the
-//! platform matrix. CI runs it in the `corruption (exhaustive)` job:
-//! `cargo test --release -p ragu_pcd --all-features --test online_fp_oracles -- --include-ignored`.
+//! The suite proves at the production rank, so it is a `test = false`
+//! target that the platform matrix leaves out. CI runs it in the
+//! `corruption (exhaustive)` job:
+//! `cargo test --release -p ragu_pcd --all-features --test online_fp_oracles`.
 
 use ragu_circuits::polynomials::WalletRank;
 use ragu_core::{
@@ -934,7 +935,6 @@ fn check<H: Header<Fp>>(
 /// merge them (T1), and prove membership and non-membership (T4).
 /// Rerandomization keeps the polynomial.
 #[test]
-#[ignore = "proves at production rank; run in the PR job"]
 fn sets_prove_and_verify() -> Result<()> {
     let app = app();
     let mut rng = StdRng::seed_from_u64(0xacc);
@@ -981,7 +981,6 @@ fn sets_prove_and_verify() -> Result<()> {
 /// The membership step consumes a set polynomial and leaves both output
 /// slots padded. The published proof retains only their padding commitments.
 #[test]
-#[ignore = "proves at production rank; run in the PR job"]
 fn padded_publication() -> Result<()> {
     let app = app();
     let mut rng = StdRng::seed_from_u64(0x9ad);
@@ -1019,7 +1018,6 @@ fn padded_publication() -> Result<()> {
 /// T5: an anchor chain over two blocks' sets. Each anchor the proofs carry
 /// equals the one recomputed outside the circuit from the sets alone.
 #[test]
-#[ignore = "proves at production rank; run in the PR job"]
 fn anchor_chain_hashes_set_commitments() -> Result<()> {
     let app = app();
     let mut rng = StdRng::seed_from_u64(0xa4c);
@@ -1051,7 +1049,6 @@ fn anchor_chain_hashes_set_commitments() -> Result<()> {
 /// inputs'. Moving any slot's point or value, or editing either of the
 /// step's own polynomials, is rejected.
 #[test]
-#[ignore = "proves at production rank; run in the PR job"]
 fn every_slot_proves_and_verifies() -> Result<()> {
     let app = app();
     let mut rng = StdRng::seed_from_u64(0x51075);
@@ -1104,7 +1101,6 @@ fn rejected<H: Header<Fp>>(app: &App, pcd: Pcd<C, R, H>, what: &str) {
 /// A membership claim about an element the set does not hold, or a
 /// non-membership claim about one it does, is refused.
 #[test]
-#[ignore = "proves at production rank; run in the PR job"]
 fn a_false_membership_claim_cannot_prove() -> Result<()> {
     let app = app();
     let mut rng = StdRng::seed_from_u64(0xfa15e);
@@ -1230,7 +1226,6 @@ impl Step<C> for UnitAt2 {
 /// one its circuit claims yields a proof the verifier rejects: the oracle
 /// answers for the committed polynomial, so the circuit's relation fails.
 #[test]
-#[ignore = "proves at production rank; run in the PR job"]
 fn a_misstated_polynomial_cannot_prove() -> Result<()> {
     fn attempt<const FAULT: u8>() -> (App, Result<Pcd<C, R, TgSetHeader>>) {
         let app = ApplicationBuilder::<C, R, HEADER_SIZE>::new()

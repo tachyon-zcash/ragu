@@ -326,13 +326,6 @@ fn standard_verifier_uses_its_registered_application_circuits() -> Result<()> {
     check_application_circuits::<Standard>()
 }
 
-#[cfg(ragu_pcd_nightly_tests)]
-#[test]
-#[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
-fn twin_verifier_uses_its_registered_application_circuits() -> Result<()> {
-    check_application_circuits::<Twin>()
-}
-
 fn check_extension_circuit<const NATIVE: bool>() -> Result<()> {
     let verifier = verifier::<ExtensionPolicy<true, NATIVE>, R<14>>()?;
     let local = local_control(&verifier)?;
@@ -354,4 +347,14 @@ fn verifier_uses_its_registered_native_extension_circuit() -> Result<()> {
 #[test]
 fn verifier_uses_its_registered_nested_extension_circuit() -> Result<()> {
     check_extension_circuit::<false>()
+}
+
+#[cfg(ragu_tier_full)]
+mod full {
+    use super::*;
+
+    #[test]
+    fn twin_verifier_uses_its_registered_application_circuits() -> Result<()> {
+        check_application_circuits::<Twin>()
+    }
 }

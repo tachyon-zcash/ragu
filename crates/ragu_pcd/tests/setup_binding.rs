@@ -13,8 +13,6 @@ use ragu_core::{
 use rand::{SeedableRng, rngs::StdRng};
 use udon::field::Field;
 
-#[cfg(ragu_pcd_nightly_tests)]
-use crate::profile::{Profiled, testing::Twin};
 use crate::{
     Application, ApplicationBuilder, Pcd,
     ipa::IpaCycle,
@@ -133,16 +131,18 @@ fn standard_nested_setup_binding() -> Result<()> {
     check_setup_binding::<Pasta>(ChangedTag::Nested)
 }
 
-#[cfg(ragu_pcd_nightly_tests)]
-#[test]
-#[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
-fn twin_native_setup_binding() -> Result<()> {
-    check_setup_binding::<Profiled<Pasta, Twin>>(ChangedTag::Native)
-}
+#[cfg(ragu_tier_full)]
+mod full {
+    use super::*;
+    use crate::profile::{Profiled, testing::Twin};
 
-#[cfg(ragu_pcd_nightly_tests)]
-#[test]
-#[ignore = "proof regressions run in the scheduled Heavy tests workflow"]
-fn twin_nested_setup_binding() -> Result<()> {
-    check_setup_binding::<Profiled<Pasta, Twin>>(ChangedTag::Nested)
+    #[test]
+    fn twin_native_setup_binding() -> Result<()> {
+        check_setup_binding::<Profiled<Pasta, Twin>>(ChangedTag::Native)
+    }
+
+    #[test]
+    fn twin_nested_setup_binding() -> Result<()> {
+        check_setup_binding::<Profiled<Pasta, Twin>>(ChangedTag::Nested)
+    }
 }

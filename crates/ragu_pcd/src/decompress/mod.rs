@@ -282,5 +282,9 @@ pub(crate) mod prover;
 pub(crate) mod stages;
 
 #[cfg(test)]
+#[path = "../../tests/decompression_hook.rs"]
+pub(crate) mod test_hook;
+
+#[cfg(all(test, ragu_tier_ci))]
 #[path = "../../tests/decompression.rs"]
 pub(crate) mod tests;
