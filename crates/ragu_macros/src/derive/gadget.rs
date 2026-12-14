@@ -242,7 +242,13 @@ pub fn derive(
             FieldType::Gadget => {
                 quote! { #ragu_core_path::gadgets::Gadget::map(&this.#id, wm)? }
             }
-            FieldType::Phantom => quote! { ::core::marker::PhantomData },
+            FieldType::Phantom => quote! {
+                {
+                    let tmp = ::core::marker::PhantomData;
+                    is_send(&tmp);
+                    tmp
+                }
+            },
         };
         quote! { #id: #init }
     });
@@ -522,7 +528,11 @@ mod tests {
                             },
                             wire_field: ::ragu_core::convert::WireMap::convert_wire(wm, &this.wire_field)?,
                             map_field: ::ragu_core::gadgets::Gadget::map(&this.map_field, wm)?,
-                            phantom_field: ::core::marker::PhantomData,
+                            phantom_field: {
+                                let tmp = ::core::marker::PhantomData;
+                                is_send(&tmp);
+                                tmp
+                            },
                         })
                     }
 
