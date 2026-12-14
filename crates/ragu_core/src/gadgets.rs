@@ -326,6 +326,21 @@ pub unsafe trait GadgetKind<F: Field>: 'static {
 ///   optional since this is the default behavior.
 /// * `#[ragu(phantom)]` for `PhantomData` fields.
 ///
+/// Phantom fields must be [`Send`], as [`GadgetKind`] requires:
+///
+/// ```compile_fail,E0277
+/// # use core::marker::PhantomData;
+/// # use std::rc::Rc;
+/// # use ragu_core::{drivers::Driver, gadgets::Gadget};
+/// #[derive(Gadget)]
+/// struct Tagged<'dr, D: Driver<'dr>> {
+///     #[ragu(wire)]
+///     wire: D::Wire,
+///     #[ragu(phantom)]
+///     tag: PhantomData<Rc<()>>,
+/// }
+/// ```
+///
 /// The macro assumes by default that the driver type is `D` and determines the
 /// lifetime by analyzing the bounds. It is possible to override the default
 /// type parameter used as the driver for the gadget by annotating it with

@@ -18,6 +18,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   precomputed fixed-base multiples, and `MsmWorkspace` for explicitly scoped
   MSM scratch.
 
+### Fixed
+
+- The `Gadget` derive requires `#[ragu(phantom)]` fields to be `Send`, as the
+  `GadgetKind` safety contract assumes.
+
 ## [0.0.0] - 2025-07-29
 
 ### Added
